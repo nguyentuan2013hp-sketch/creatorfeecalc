@@ -10,9 +10,24 @@
 
   body {
     @apply bg-slate-50 text-slate-900 antialiased;
+    background-image: radial-gradient(
+      ellipse 80% 40% at 50% -10%,
+      rgba(16, 185, 129, 0.08),
+      transparent 70%
+    );
+    background-repeat: no-repeat;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

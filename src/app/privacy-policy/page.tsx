@@ -1,13 +1,8 @@
 import type { Metadata } from "next";
-import { SITE_CONFIG } from "@/lib/site";
-import { PrivacyPolicyPageView } from "@/components/TrustPageViews";
+import { buildTrustMetadata, renderTrustPage } from "@/lib/pageBuilders";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy",
-  description: `Privacy Policy for ${SITE_CONFIG.name}. All fee calculations run locally in your browser.`,
-  alternates: { canonical: "/privacy-policy" },
-};
+export const metadata: Metadata = buildTrustMetadata("privacy", "/privacy-policy", "en");
 
 export default function PrivacyPolicyPage() {
-  return <PrivacyPolicyPageView />;
+  return renderTrustPage("privacy", "en");
 }

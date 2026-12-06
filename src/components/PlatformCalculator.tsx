@@ -1,10 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Info, Sparkles, TrendingDown } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Info,
+  Link2,
+  Sparkles,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
 import {
   ALL_PLATFORM_IDS,
+  calculateBreakEvenCrossover,
   calculatePlatformFee,
   calculateReversePrice,
   comparePlatforms,
@@ -16,40 +29,90 @@ import {
   type PlatformId,
 } from "@/lib/fees";
 import { PLATFORMS } from "@/data/platforms";
-import { UI_COPY, useLanguage } from "@/lib/i18n";
-import { localizeFeeResult } from "@/data/zhContent";
+import { localizeFeeResult, localizeTierLabel } from "@/data/locales/feesI18n";
+import {
+  formatAltBreakEvenText,
+  formatMixedSplitText,
+  formatTaxBannerText,
+} from "@/data/locales/ui";
+import {
+  formatLocalInputUsdEquiv,
+  formatNegativeNetNotice,
+  formatOpenPlatformCalcAria,
+  formatOpenPlatformOfficialPageBtn,
+  formatPlatformShareSummary,
+} from "@/data/locales/formatters";
+import { localizePath, type Locale } from "@/lib/locales";
+import { PRESERVE_DRAFT_KEY, UI_COPY, useLanguage } from "@/lib/i18n";
+import { buildLocalQuickPrices, formatRateDisplay, useCurrency } from "@/lib/currency";
+import { buildCalcHref, parseCalcSearchParams } from "@/lib/queryParams";
+import { useRates } from "@/lib/rates";
+import { TaxAndRatesBox } from "@/components/TaxAndRatesBox";
+import { CurrencyConverterBox } from "@/components/CurrencyConverterBox";
+import { trackEvent } from "@/lib/analytics";
+import { parsePriceInput, parseSalesInput } from "@/lib/inputValidation";
+import { useValidatedNumericField, validationBorderClass } from "@/lib/useValidatedField";
+import { InputValidationNotice } from "@/components/InputValidationNotice";
 
 interface Props {
   platformId: PlatformId;
+  locale?: Locale;
 }
 
-export function PlatformCalculator({ platformId }: Props) {
-  const { locale, isZh } = useLanguage();
+export function PlatformCalculator({ platformId, locale: explicitLocale }: Props) {
+  const { locale: ctxLocale } = useLanguage();
+  const locale = explicitLocale ?? ctxLocale;
+  const lp = (path: string) => localizePath(path, locale);
+  const { currency, currencyMeta, activeRate, formatLocal } = useCurrency();
+  const { taxRatePct, taxPricingMode, platformRates, rateOverrides } = useRates();
+  const showLocal = currency !== "USD";
   const t = UI_COPY[locale];
 
   const meta = PLATFORMS[platformId];
   const [mode, setMode] = useState<"forward" | "reverse">("forward");
-  const [priceInput, setPriceInput] = useState<string>(
-    String(meta.quickPrices[2] ?? 29)
+  const priceField = useValidatedNumericField(
+    "price",
+    String(meta.quickPrices[2] ?? 29),
+    locale
   );
-  const [salesInput, setSalesInput] = useState<string>("50");
+  const salesField = useValidatedNumericField("sales", "50", locale);
+  const priceInput = priceField.raw;
+  const salesInput = salesField.raw;
+  const { setProgrammatic: setPriceInput } = priceField;
+  const { setProgrammatic: setSalesInput } = salesField;
+
+  const [priceInputCur, setPriceInputCur] = useState<"USD" | "LOCAL">("USD");
+  const [localPriceDraft, setLocalPriceDraft] = useState<string>("");
+  const isLocalInput = showLocal && priceInputCur === "LOCAL";
+  const priceDecimals = currencyMeta.decimals;
+  const priceInputFocusedRef = useRef(false);
+  const prevLocalSyncRef = useRef({ currency, activeRate, isLocalInput: false });
+  const draftHydratedRef = useRef(false);
+  const draftKey = `cfc_draft:plat:${platformId}`;
+
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("card");
+  const [paypalSharePct, setPaypalSharePct] = useState<number>(25);
   const [isInternational, setIsInternational] = useState<boolean>(false);
   const [isSubscription, setIsSubscription] = useState<boolean>(
     platformId === "substack" || platformId === "patreon"
   );
   const [isNonUsdPayout, setIsNonUsdPayout] = useState<boolean>(false);
+  const [copiedMode, setCopiedMode] = useState<"none" | "link" | "summary">("none");
 
   // Platform-specific controls
   const [gumroadChannel, setGumroadChannel] = useState<"direct" | "discover">("direct");
   const [polarTier, setPolarTier] = useState<"starter" | "pro" | "growth" | "scale">("starter");
   const [payhipTier, setPayhipTier] = useState<"free" | "plus" | "pro">("free");
+  const [stanTier, setStanTier] = useState<"creator" | "pro" | "max">("creator");
   const [patreonTier, setPatreonTier] = useState<
     "standard" | "legacy-founders" | "legacy-pro" | "legacy-pro-merch"
   >("standard");
   const [kofiMode, setKofiMode] = useState<"standard" | "free-tip" | "free-shop" | "gold">(
     "standard"
   );
+  const [paypalMode, setPaypalMode] = useState<"checkout" | "card" | "advanced">("checkout");
+  const [creemPayout, setCreemPayout] = useState<"none" | "bank" | "usdc">("bank");
+  const [bmacSupporterCoversFee, setBmacSupporterCoversFee] = useState<boolean>(false);
   const [iosRate, setIosRate] = useState<0.15 | 0.3>(0.15);
   const [whopAddons, setWhopAddons] = useState({
     fraudAnd3ds: true,
@@ -57,9 +120,217 @@ export function PlatformCalculator({ platformId }: Props) {
     taxRemittance: false,
     gatedApp: false,
   });
+  const [stripeAddons, setStripeAddons] = useState({
+    billing: false,
+    taxBasic: false,
+  });
 
-  const numericPrice = Math.max(0.5, parseFloat(priceInput) || 0);
-  const numericSales = Math.max(1, Math.round(parseFloat(salesInput) || 1));
+  const showPayPal =
+    platformId === "gumroad" ||
+    platformId === "lemon-squeezy" ||
+    platformId === "dodo" ||
+    platformId === "payhip" ||
+    platformId === "stan-store" ||
+    platformId === "kofi" ||
+    platformId === "patreon" ||
+    platformId === "paddle";
+  const showAch =
+    platformId === "stripe" || platformId === "whop" || platformId === "paddle";
+  const showIos = platformId === "substack" || platformId === "patreon";
+
+  // Hydrate draft (after language switch) or URL query string on mount
+  useEffect(() => {
+    try {
+      const preserveTs = window.sessionStorage.getItem(PRESERVE_DRAFT_KEY);
+      const isPreserveFresh =
+        preserveTs !== null && Date.now() - Number(preserveTs) < 15_000;
+      if (isPreserveFresh) {
+        const rawDraft = window.sessionStorage.getItem(draftKey);
+        if (rawDraft) {
+          const d = JSON.parse(rawDraft);
+          if (d && typeof d === "object") {
+            if (d.mode === "forward" || d.mode === "reverse") setMode(d.mode);
+            if (typeof d.priceInput === "string") setPriceInput(d.priceInput);
+            if (typeof d.salesInput === "string") setSalesInput(d.salesInput);
+            if (d.priceInputCur === "USD" || d.priceInputCur === "LOCAL") {
+              setPriceInputCur(d.priceInputCur);
+            }
+            if (typeof d.localPriceDraft === "string") setLocalPriceDraft(d.localPriceDraft);
+            if (
+              d.paymentMethod === "card" ||
+              (d.paymentMethod === "paypal" && showPayPal) ||
+              (d.paymentMethod === "mixed" && showPayPal) ||
+              (d.paymentMethod === "ach" && showAch) ||
+              (d.paymentMethod === "ios" && showIos)
+            ) {
+              setPaymentMethod(d.paymentMethod);
+            }
+            if (typeof d.paypalSharePct === "number") setPaypalSharePct(d.paypalSharePct);
+            if (typeof d.isInternational === "boolean") setIsInternational(d.isInternational);
+            if (typeof d.isSubscription === "boolean") setIsSubscription(d.isSubscription);
+            if (typeof d.isNonUsdPayout === "boolean") setIsNonUsdPayout(d.isNonUsdPayout);
+            if (d.gumroadChannel === "direct" || d.gumroadChannel === "discover") {
+              setGumroadChannel(d.gumroadChannel);
+            }
+            if (d.polarTier) setPolarTier(d.polarTier);
+            if (d.payhipTier) setPayhipTier(d.payhipTier);
+            if (d.stanTier) setStanTier(d.stanTier);
+            if (d.patreonTier) setPatreonTier(d.patreonTier);
+            if (d.kofiMode) setKofiMode(d.kofiMode);
+            if (d.paypalMode) setPaypalMode(d.paypalMode);
+            if (d.creemPayout) setCreemPayout(d.creemPayout);
+            if (typeof d.bmacSupporterCoversFee === "boolean") {
+              setBmacSupporterCoversFee(d.bmacSupporterCoversFee);
+            }
+            if (d.iosRate === 0.15 || d.iosRate === 0.3) setIosRate(d.iosRate);
+            if (d.whopAddons && typeof d.whopAddons === "object") {
+              setWhopAddons((prev) => ({ ...prev, ...d.whopAddons }));
+            }
+            if (d.stripeAddons && typeof d.stripeAddons === "object") {
+              setStripeAddons((prev) => ({ ...prev, ...d.stripeAddons }));
+            }
+            window.setTimeout(() => {
+              try { window.sessionStorage.removeItem(PRESERVE_DRAFT_KEY); } catch {}
+            }, 400);
+            return;
+          }
+        }
+      }
+
+      const parsed = parseCalcSearchParams(window.location.search);
+      if (parsed.price !== undefined) {
+        setPriceInput(parsePriceInput(String(parsed.price)).normalized);
+      }
+      if (parsed.sales !== undefined) {
+        setSalesInput(parseSalesInput(String(parsed.sales)).normalized);
+      }
+      if (parsed.mode) setMode(parsed.mode);
+      if (parsed.curIn === "local") setPriceInputCur("LOCAL");
+      if (parsed.pay) {
+        if (parsed.pay === "card") setPaymentMethod("card");
+        else if (parsed.pay === "paypal" && showPayPal) setPaymentMethod("paypal");
+        else if (parsed.pay === "mixed" && showPayPal) setPaymentMethod("mixed");
+        else if (parsed.pay === "ach" && showAch) setPaymentMethod("ach");
+        else if (parsed.pay === "ios" && showIos) setPaymentMethod("ios");
+      }
+      if (parsed.pp !== undefined) setPaypalSharePct(parsed.pp);
+      if (parsed.intl !== undefined) setIsInternational(parsed.intl);
+      if (parsed.sub !== undefined) setIsSubscription(parsed.sub);
+      if (parsed.fx !== undefined) setIsNonUsdPayout(parsed.fx);
+      if (platformId === "gumroad" && parsed.gc) setGumroadChannel(parsed.gc);
+      if (platformId === "polar" && parsed.pt) setPolarTier(parsed.pt);
+      if (platformId === "payhip" && parsed.pht) setPayhipTier(parsed.pht);
+      if (platformId === "stan-store" && parsed.st) setStanTier(parsed.st);
+      if (platformId === "patreon" && parsed.pat) setPatreonTier(parsed.pat);
+      if (platformId === "kofi" && parsed.km) setKofiMode(parsed.km);
+      if (platformId === "paypal" && parsed.ppm) setPaypalMode(parsed.ppm);
+      if (platformId === "creem" && parsed.cp) setCreemPayout(parsed.cp);
+      if (platformId === "buymeacoffee" && parsed.bmac !== undefined) {
+        setBmacSupporterCoversFee(parsed.bmac);
+      }
+      if ((platformId === "substack" || platformId === "patreon") && parsed.ios) {
+        setIosRate(parsed.ios);
+      }
+      if (platformId === "whop" && (parsed.wf !== undefined || parsed.wb !== undefined || parsed.wt !== undefined || parsed.wg !== undefined)) {
+        setWhopAddons((prev) => ({
+          fraudAnd3ds: parsed.wf ?? prev.fraudAnd3ds,
+          billing: parsed.wb ?? prev.billing,
+          taxRemittance: parsed.wt ?? prev.taxRemittance,
+          gatedApp: parsed.wg ?? prev.gatedApp,
+        }));
+      }
+      if (platformId === "stripe" && (parsed.sb !== undefined || parsed.stax !== undefined)) {
+        setStripeAddons((prev) => ({
+          billing: parsed.sb ?? prev.billing,
+          taxBasic: parsed.stax ?? prev.taxBasic,
+        }));
+      }
+    } catch {
+      // Ignore query/storage parsing issues
+    } finally {
+      draftHydratedRef.current = true;
+    }
+  }, [draftKey, platformId, showPayPal, showAch, showIos, setPriceInput, setSalesInput]);
+
+  // Keep localPriceDraft in sync when currency or FX rate changes while input is unfocused
+  useEffect(() => {
+    const prev = prevLocalSyncRef.current;
+    if (
+      isLocalInput &&
+      !priceInputFocusedRef.current &&
+      (!prev.isLocalInput ||
+        prev.currency !== currency ||
+        Math.abs(prev.activeRate - activeRate) > 1e-6)
+    ) {
+      setLocalPriceDraft((priceField.numericValue * activeRate).toFixed(priceDecimals));
+    }
+    prevLocalSyncRef.current = { currency, activeRate, isLocalInput };
+  }, [isLocalInput, currency, activeRate, priceField.numericValue, priceDecimals]);
+
+  // Persist draft to sessionStorage for seamless language switching
+  useEffect(() => {
+    if (!draftHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          mode,
+          priceInput,
+          salesInput,
+          priceInputCur,
+          localPriceDraft,
+          paymentMethod,
+          paypalSharePct,
+          isInternational,
+          isSubscription,
+          isNonUsdPayout,
+          gumroadChannel,
+          polarTier,
+          payhipTier,
+          stanTier,
+          patreonTier,
+          kofiMode,
+          paypalMode,
+          creemPayout,
+          bmacSupporterCoversFee,
+          iosRate,
+          whopAddons,
+          stripeAddons,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [
+    draftKey,
+    mode,
+    priceInput,
+    salesInput,
+    priceInputCur,
+    localPriceDraft,
+    paymentMethod,
+    paypalSharePct,
+    isInternational,
+    isSubscription,
+    isNonUsdPayout,
+    gumroadChannel,
+    polarTier,
+    payhipTier,
+    stanTier,
+    patreonTier,
+    kofiMode,
+    paypalMode,
+    creemPayout,
+    bmacSupporterCoversFee,
+    iosRate,
+    whopAddons,
+    stripeAddons,
+  ]);
+
+  const numericPrice = priceField.numericValue;
+  const numericSales = salesField.numericValue;
+  const isGumroadDiscover = platformId === "gumroad" && gumroadChannel === "discover";
+  const effectiveNonUsdPayout = isGumroadDiscover ? false : isNonUsdPayout;
 
   const sharedInput: Partial<CalculatorInput> = useMemo(
     () => ({
@@ -67,31 +338,49 @@ export function PlatformCalculator({ platformId }: Props) {
       price: numericPrice,
       monthlySales: numericSales,
       paymentMethod,
+      paypalSharePct,
       isInternational,
       isSubscription,
-      isNonUsdPayout,
+      isNonUsdPayout: effectiveNonUsdPayout,
+      taxRatePct,
+      taxPricingMode,
+      rateOverrides,
       gumroadChannel,
       polarTier,
       payhipTier,
+      stanTier,
       patreonTier,
       kofiMode,
+      paypalMode,
+      creemPayout,
+      bmacSupporterCoversFee,
       iosRate,
       whopAddons,
+      stripeAddons,
     }),
     [
       numericPrice,
       numericSales,
       paymentMethod,
+      paypalSharePct,
       isInternational,
       isSubscription,
-      isNonUsdPayout,
+      effectiveNonUsdPayout,
+      taxRatePct,
+      taxPricingMode,
+      rateOverrides,
       gumroadChannel,
       polarTier,
       payhipTier,
+      stanTier,
       patreonTier,
       kofiMode,
+      paypalMode,
+      creemPayout,
+      bmacSupporterCoversFee,
       iosRate,
       whopAddons,
+      stripeAddons,
     ]
   );
 
@@ -110,45 +399,243 @@ export function PlatformCalculator({ platformId }: Props) {
 
   const { result, requiredPrice } = computed;
 
+  const carryParams = useMemo(
+    () => ({
+      price: Number(result.grossPerSale.toFixed(2)),
+      sales: numericSales,
+      pay: paymentMethod === "ios" ? ("card" as PaymentMethod) : paymentMethod,
+      pp: paymentMethod === "mixed" ? paypalSharePct : undefined,
+      intl: isInternational,
+      sub: isSubscription,
+      fx: effectiveNonUsdPayout,
+      tax: taxRatePct,
+      taxMode: taxPricingMode,
+      cur: currency,
+      curIn: isLocalInput ? ("local" as const) : undefined,
+      lang: locale,
+    }),
+    [
+      result.grossPerSale,
+      numericSales,
+      paymentMethod,
+      paypalSharePct,
+      isInternational,
+      isSubscription,
+      effectiveNonUsdPayout,
+      taxRatePct,
+      taxPricingMode,
+      currency,
+      isLocalInput,
+      locale,
+    ]
+  );
+
   const alternatives = useMemo(() => {
     const benchmarkInput: Partial<CalculatorInput> = {
-      ...sharedInput,
       price: result.grossPerSale,
+      monthlySales: numericSales,
       paymentMethod: paymentMethod === "ios" ? "card" : paymentMethod,
+      paypalSharePct,
+      isInternational,
+      isSubscription,
+      isNonUsdPayout: effectiveNonUsdPayout,
+      taxRatePct,
+      taxPricingMode,
+      autoOptimizeTier: true,
+      creemPayout: "bank",
+      rateOverrides,
     };
     const ranked = comparePlatforms(
       ALL_PLATFORM_IDS.filter((id) => id !== platformId),
       benchmarkInput
     );
     return ranked
-      .map((alt) => ({
-        alt,
-        meta: PLATFORMS[alt.platformId],
-        annualDiff: alt.annualNet - result.annualNet,
-      }))
-      .filter((x) => x.annualDiff > 10)
+      .map((alt) => {
+        const cross = calculateBreakEvenCrossover(platformId, alt.platformId, {
+          ...sharedInput,
+          price: result.grossPerSale,
+          paymentMethod: paymentMethod === "ios" ? "card" : paymentMethod,
+        });
+        return {
+          alt,
+          meta: PLATFORMS[alt.platformId],
+          annualDiff: alt.annualNet - result.annualNet,
+          cross,
+        };
+      })
+      .filter((x) => x.alt.paymentMethodSupported && x.annualDiff > 10)
       .slice(0, 3);
-  }, [platformId, sharedInput, result.grossPerSale, result.annualNet, paymentMethod]);
+  }, [
+    platformId,
+    result.grossPerSale,
+    result.annualNet,
+    numericSales,
+    paymentMethod,
+    paypalSharePct,
+    isInternational,
+    isSubscription,
+    effectiveNonUsdPayout,
+    taxRatePct,
+    taxPricingMode,
+    rateOverrides,
+    sharedInput,
+  ]);
 
-  const keepPct = Math.max(0, Math.min(100, 100 - result.effectiveRatePct));
+  const buildPlatformShareUrl = () => {
+    const href = buildCalcHref(`/${meta.slug}`, {
+      price: numericPrice,
+      sales: numericSales,
+      pay: paymentMethod,
+      pp: paymentMethod === "mixed" ? paypalSharePct : undefined,
+      intl: isInternational,
+      sub: isSubscription,
+      fx: effectiveNonUsdPayout,
+      tax: taxRatePct,
+      taxMode: taxPricingMode,
+      cur: currency,
+      curIn: isLocalInput ? "local" : undefined,
+      lang: locale,
+      mode,
+      explicitShare: true,
+      ...(platformId === "gumroad" ? { gc: gumroadChannel } : {}),
+      ...(platformId === "polar" ? { pt: polarTier } : {}),
+      ...(platformId === "payhip" ? { pht: payhipTier } : {}),
+      ...(platformId === "stan-store" ? { st: stanTier } : {}),
+      ...(platformId === "patreon" ? { pat: patreonTier } : {}),
+      ...(platformId === "kofi" ? { km: kofiMode } : {}),
+      ...(platformId === "paypal" ? { ppm: paypalMode } : {}),
+      ...(platformId === "creem" ? { cp: creemPayout } : {}),
+      ...(platformId === "buymeacoffee" ? { bmac: bmacSupporterCoversFee } : {}),
+      ...((platformId === "substack" || platformId === "patreon") && paymentMethod === "ios"
+        ? { ios: iosRate }
+        : {}),
+      ...(platformId === "whop"
+        ? {
+            wf: whopAddons.fraudAnd3ds,
+            wb: whopAddons.billing,
+            wt: whopAddons.taxRemittance,
+            wg: whopAddons.gatedApp,
+          }
+        : {}),
+      ...(platformId === "stripe"
+        ? { sb: stripeAddons.billing, stax: stripeAddons.taxBasic }
+        : {}),
+    });
+    return `${window.location.origin}${href}`;
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(buildPlatformShareUrl());
+      setCopiedMode("link");
+      trackEvent("share_copy", { plat: platformId, val: "link" });
+      window.setTimeout(() => setCopiedMode("none"), 2200);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const handleCopySummary = async () => {
+    try {
+      const fxNote = showLocal
+        ? ` (≈ ${formatLocal(result.monthlyNet, true)}${t.moSuffix} · 1 USD = ${formatRateDisplay(activeRate, currency)} ${currency})`
+        : "";
+      const localizedPageUrl = buildPlatformShareUrl();
+      const text = formatPlatformShareSummary({
+        locale,
+        platformName: meta.name,
+        grossPerSale: result.grossPerSale,
+        monthlySales: numericSales,
+        taxRatePct,
+        taxPricingMode,
+        effRateStr: formatPercent(result.effectiveRatePct),
+        netPerSaleStr: formatCurrency(result.netPerSale),
+        monthlyNetStr: formatCurrency(result.monthlyNet),
+        fxNote,
+        pageUrl: localizedPageUrl,
+      });
+      await navigator.clipboard.writeText(text);
+      setCopiedMode("summary");
+      window.setTimeout(() => setCopiedMode("none"), 2200);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const handleLocalPriceChange = (rawLocal: string) => {
+    setLocalPriceDraft(rawLocal);
+    if (rawLocal.trim() === "") {
+      priceField.handleChange("");
+      return;
+    }
+    const parsed = Number(rawLocal);
+    if (Number.isFinite(parsed)) {
+      const usdVal = parsed <= 0 ? 0 : Math.round((parsed / activeRate) * 100) / 100;
+      priceField.handleChange(usdVal.toFixed(2));
+    }
+  };
+
+  const handleLocalPriceCommit = () => {
+    const parsed = Number(localPriceDraft);
+    const usdRaw =
+      Number.isFinite(parsed) && parsed > 0
+        ? (Math.round((parsed / activeRate) * 100) / 100).toFixed(2)
+        : "0.00";
+    const res = parsePriceInput(usdRaw);
+    priceField.commit();
+    setLocalPriceDraft((res.value * activeRate).toFixed(priceDecimals));
+  };
+
+  const isNegativeNet = result.netPerSale <= 0;
+  const negativeNetAlert =
+    mode === "forward" && isNegativeNet
+      ? formatNegativeNetNotice(
+          locale,
+          formatCurrency(result.grossPerSale),
+          formatCurrency(result.totalFeePerSale + result.taxPerSale)
+        )
+      : null;
+
+  const keepPct = result.grossPerSale > 0 ? (result.netPerSale / result.grossPerSale) * 100 : 0;
+  const keepBarPct = Math.max(0, Math.min(100, keepPct));
   const platformPct =
     result.grossPerSale > 0
-      ? Math.min(100 - keepPct, (result.platformFeePerSale / result.grossPerSale) * 100)
+      ? Math.max(
+          0,
+          Math.min(100 - keepBarPct, (result.platformFeePerSale / result.grossPerSale) * 100)
+        )
       : 0;
-  const otherFeePct = Math.max(0, 100 - keepPct - platformPct);
+  const otherFeePct = Math.max(0, 100 - keepBarPct - platformPct);
 
-  const showPayPal =
-    platformId === "gumroad" ||
-    platformId === "lemon-squeezy" ||
-    platformId === "payhip" ||
-    platformId === "kofi";
-  const showIos = platformId === "substack" || platformId === "patreon";
+  const supportsFxToggle = !isGumroadDiscover && paymentMethod !== "ios";
+  const fxSurchargeTag =
+    platformId === "paddle"
+      ? "(~2%)"
+      : platformId === "paypal"
+        ? "(~3.5%)"
+        : platformId === "dodo" || platformId === "lemon-squeezy"
+          ? "(~1.5%)"
+          : (platformId === "gumroad" ||
+                platformId === "stan-store" ||
+                platformId === "patreon" ||
+                platformId === "payhip" ||
+                platformId === "kofi") &&
+              paymentMethod === "paypal"
+            ? "(~3%)"
+            : (platformId === "gumroad" ||
+                  platformId === "stan-store" ||
+                  platformId === "patreon" ||
+                  platformId === "payhip" ||
+                  platformId === "kofi") &&
+                paymentMethod === "mixed"
+              ? "(+1%~3%)"
+              : "(+1%)";
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Controls */}
-        <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
+      <div className="grid gap-6 lg:grid-cols-12 items-start">
+        {/* Left: Sticky Controls */}
+        <section className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm">
           {/* Mode Switch */}
           <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold sm:text-sm">
             <button
@@ -156,7 +643,7 @@ export function PlatformCalculator({ platformId }: Props) {
               onClick={() => setMode("forward")}
               className={`rounded-lg py-2 px-3 transition-all ${
                 mode === "forward"
-                  ? "bg-white text-slate-900 shadow-sm"
+                  ? "bg-white text-slate-950 shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -164,10 +651,13 @@ export function PlatformCalculator({ platformId }: Props) {
             </button>
             <button
               type="button"
-              onClick={() => setMode("reverse")}
+              onClick={() => {
+                setMode("reverse");
+                trackEvent("pricing_mode", { plat: platformId, val: "reverse" });
+              }}
               className={`rounded-lg py-2 px-3 transition-all ${
                 mode === "reverse"
-                  ? "bg-white text-slate-900 shadow-sm"
+                  ? "bg-white text-slate-950 shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -178,41 +668,110 @@ export function PlatformCalculator({ platformId }: Props) {
           <div className="mt-5 space-y-4">
             {/* Price / Target Net */}
             <div>
-              <label
-                htmlFor="calc-price"
-                className="block text-sm font-semibold text-slate-800"
-              >
-                {mode === "forward" ? t.labelForwardPrice : t.labelReversePrice}
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="calc-price"
+                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                >
+                  {mode === "forward" ? t.labelForwardPrice : t.labelReversePrice}
+                </label>
+                {showLocal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isLocalInput) {
+                        setPriceInputCur("USD");
+                      } else {
+                        setLocalPriceDraft((numericPrice * activeRate).toFixed(priceDecimals));
+                        setPriceInputCur("LOCAL");
+                      }
+                    }}
+                    className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50 transition-colors"
+                  >
+                    {isLocalInput ? `${currency} → USD` : `USD ⇄ ${currency}`}
+                  </button>
+                )}
+              </div>
               <div className="relative mt-1.5">
-                <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400 font-semibold">
-                  $
+                <span
+                  className={`pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 font-semibold ${
+                    isLocalInput && currencyMeta.symbol.length > 2 ? "text-xs" : "text-sm"
+                  }`}
+                >
+                  {isLocalInput ? currencyMeta.symbol : "$"}
                 </span>
                 <input
                   id="calc-price"
                   type="number"
-                  min={0.5}
-                  step="0.5"
-                  value={priceInput}
-                  onChange={(e) => setPriceInput(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-8 pr-4 font-mono text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                  min={isLocalInput ? undefined : 0.5}
+                  step={isLocalInput && priceDecimals === 0 ? "1" : "0.01"}
+                  value={isLocalInput ? localPriceDraft : priceInput}
+                  aria-invalid={priceField.isInvalid || undefined}
+                  onChange={(e) =>
+                    isLocalInput
+                      ? handleLocalPriceChange(e.target.value)
+                      : priceField.handleChange(e.target.value)
+                  }
+                  onFocus={() => {
+                    priceInputFocusedRef.current = true;
+                  }}
+                  onBlur={() => {
+                    priceInputFocusedRef.current = false;
+                    if (isLocalInput) handleLocalPriceCommit();
+                    else priceField.commit();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      if (isLocalInput) handleLocalPriceCommit();
+                      else priceField.commit();
+                    }
+                  }}
+                  className={`w-full rounded-xl border py-2.5 pr-4 font-mono text-base font-bold text-slate-950 focus:outline-none ${
+                    isLocalInput && currencyMeta.symbol.length > 1 ? "pl-10" : "pl-8"
+                  } ${validationBorderClass(priceField.isInvalid)}`}
                 />
               </div>
+              {isLocalInput && (
+                <p className="mt-1 font-mono text-[11px] text-slate-500">
+                  {formatLocalInputUsdEquiv(locale, formatCurrency(numericPrice))}
+                </p>
+              )}
+              <InputValidationNotice fields={[priceField]} className="mt-1.5" />
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {meta.quickPrices.map((qp) => (
-                  <button
-                    key={qp}
-                    type="button"
-                    onClick={() => setPriceInput(String(qp))}
-                    className={`rounded-md border px-2.5 py-1 text-xs font-mono font-medium transition-colors ${
-                      Number(priceInput) === qp
-                        ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                        : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
-                    }`}
-                  >
-                    ${qp}
-                  </button>
-                ))}
+                {isLocalInput
+                  ? buildLocalQuickPrices(meta.quickPrices, currencyMeta.symbol, activeRate, priceDecimals).map(
+                      (lqp) => (
+                        <button
+                          key={lqp.localVal}
+                          type="button"
+                          onClick={() => {
+                            setLocalPriceDraft(lqp.draftStr);
+                            setPriceInput(lqp.usdStr);
+                          }}
+                          className={`rounded-md border px-2.5 py-1 text-xs font-mono font-medium transition-colors ${
+                            Number(localPriceDraft) === lqp.localVal
+                              ? "border-emerald-600 bg-emerald-50 text-emerald-800"
+                              : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
+                          }`}
+                        >
+                          {lqp.label}
+                        </button>
+                      )
+                    )
+                  : meta.quickPrices.map((qp) => (
+                      <button
+                        key={qp}
+                        type="button"
+                        onClick={() => setPriceInput(String(qp))}
+                        className={`rounded-md border px-2.5 py-1 text-xs font-mono font-medium transition-colors ${
+                          Number(priceInput) === qp
+                            ? "border-emerald-600 bg-emerald-50 text-emerald-800"
+                            : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
+                        }`}
+                      >
+                        ${qp}
+                      </button>
+                    ))}
               </div>
             </div>
 
@@ -220,7 +779,7 @@ export function PlatformCalculator({ platformId }: Props) {
             <div>
               <label
                 htmlFor="calc-sales"
-                className="block text-sm font-semibold text-slate-800"
+                className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
               >
                 {t.labelMonthlyVolume}
               </label>
@@ -230,27 +789,84 @@ export function PlatformCalculator({ platformId }: Props) {
                 min={1}
                 step={1}
                 value={salesInput}
-                onChange={(e) => setSalesInput(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3.5 font-mono text-base font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                aria-invalid={salesField.isInvalid || undefined}
+                onChange={(e) => salesField.handleChange(e.target.value)}
+                onBlur={salesField.commit}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") salesField.commit();
+                }}
+                className={`mt-1.5 w-full rounded-xl border py-2.5 px-3.5 font-mono text-base font-bold text-slate-950 focus:outline-none ${validationBorderClass(
+                  salesField.isInvalid
+                )}`}
               />
+              <InputValidationNotice fields={[salesField]} className="mt-1.5" />
             </div>
 
-            {/* Platform-Specific Tier / Channel Selectors */}
+            {/* Platform-Specific Controls */}
+            {platformId === "creem" && (
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  {t.labelCreemPayout}
+                </label>
+                <select
+                  value={creemPayout}
+                  onChange={(e) =>
+                    setCreemPayout(e.target.value as "none" | "bank" | "usdc")
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
+                >
+                  <option value="none">{t.creemOptNone}</option>
+                  <option value="bank">{t.creemOptBank}</option>
+                  <option value="usdc">{t.creemOptUsdc}</option>
+                </select>
+              </div>
+            )}
+
+            {platformId === "paypal" && (
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  {t.labelPaypalMode}
+                </label>
+                <select
+                  value={paypalMode}
+                  onChange={(e) =>
+                    setPaypalMode(e.target.value as "checkout" | "card" | "advanced")
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
+                >
+                  <option value="checkout">{t.paypalOptCheckout}</option>
+                  <option value="card">{t.paypalOptCard}</option>
+                  <option value="advanced">{t.paypalOptAdvanced}</option>
+                </select>
+              </div>
+            )}
+
+            {platformId === "stan-store" && (
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  {t.labelStanTier}
+                </label>
+                <select
+                  value={stanTier}
+                  onChange={(e) => setStanTier(e.target.value as "creator" | "pro" | "max")}
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
+                >
+                  <option value="creator">{t.stanOptCreator}</option>
+                  <option value="pro">{t.stanOptPro}</option>
+                  <option value="max">{t.stanOptMax}</option>
+                </select>
+              </div>
+            )}
+
             {platformId === "gumroad" && (
               <div>
-                <span className="block text-sm font-semibold text-slate-800">
+                <span className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
                   {t.labelSalesChannel}
                 </span>
                 <div className="mt-1.5 grid grid-cols-2 gap-2">
                   {[
-                    {
-                      id: "direct",
-                      label: isZh ? "直客销售 (10%+$0.50)" : "Direct (10% + $0.50)",
-                    },
-                    {
-                      id: "discover",
-                      label: isZh ? "Discover 市场 (30% 全包)" : "Discover (30% all-in)",
-                    },
+                    { id: "direct", label: t.gumroadOptDirect },
+                    { id: "discover", label: t.gumroadOptDiscover },
                   ].map((opt) => (
                     <button
                       key={opt.id}
@@ -271,7 +887,7 @@ export function PlatformCalculator({ platformId }: Props) {
 
             {platformId === "polar" && (
               <div>
-                <label className="block text-sm font-semibold text-slate-800">
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
                   {t.labelPolarTier}
                 </label>
                 <select
@@ -281,25 +897,17 @@ export function PlatformCalculator({ platformId }: Props) {
                   }
                   className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
                 >
-                  <option value="starter">
-                    {isZh ? "Starter — $0/月 (5.0% + $0.50)" : "Starter — $0/mo (5.0% + $0.50)"}
-                  </option>
-                  <option value="pro">
-                    {isZh ? "Pro — $20/月 (3.8% + $0.40)" : "Pro — $20/mo (3.8% + $0.40)"}
-                  </option>
-                  <option value="growth">
-                    {isZh ? "Growth — $100/月 (3.6% + $0.35)" : "Growth — $100/mo (3.6% + $0.35)"}
-                  </option>
-                  <option value="scale">
-                    {isZh ? "Scale — $400/月 (3.4% + $0.30)" : "Scale — $400/mo (3.4% + $0.30)"}
-                  </option>
+                  <option value="starter">{t.polarOptStarter}</option>
+                  <option value="pro">{t.polarOptPro}</option>
+                  <option value="growth">{t.polarOptGrowth}</option>
+                  <option value="scale">{t.polarOptScale}</option>
                 </select>
               </div>
             )}
 
             {platformId === "payhip" && (
               <div>
-                <label className="block text-sm font-semibold text-slate-800">
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
                   {t.labelPayhipTier}
                 </label>
                 <select
@@ -307,22 +915,16 @@ export function PlatformCalculator({ platformId }: Props) {
                   onChange={(e) => setPayhipTier(e.target.value as "free" | "plus" | "pro")}
                   className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
                 >
-                  <option value="free">
-                    {isZh ? "Free 免费档 — $0/月 + 5%" : "Free Forever — $0/mo + 5%"}
-                  </option>
-                  <option value="plus">
-                    {isZh ? "Plus — $29/月 + 2%" : "Plus — $29/mo + 2%"}
-                  </option>
-                  <option value="pro">
-                    {isZh ? "Pro — $99/月 + 0%" : "Pro — $99/mo + 0%"}
-                  </option>
+                  <option value="free">{t.payhipOptFree}</option>
+                  <option value="plus">{t.payhipOptPlus}</option>
+                  <option value="pro">{t.payhipOptPro}</option>
                 </select>
               </div>
             )}
 
             {platformId === "patreon" && (
               <div>
-                <label className="block text-sm font-semibold text-slate-800">
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
                   {t.labelPatreonTier}
                 </label>
                 <select
@@ -338,25 +940,17 @@ export function PlatformCalculator({ platformId }: Props) {
                   }
                   className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
                 >
-                  <option value="standard">
-                    {isZh ? "Standard（2025.8 后新号）— 10%" : "Standard (Post-Aug 2025) — 10%"}
-                  </option>
-                  <option value="legacy-pro">
-                    {isZh ? "老账号 Legacy Pro — 8%" : "Legacy Pro — 8%"}
-                  </option>
-                  <option value="legacy-founders">
-                    {isZh ? "老账号 Legacy Founders — 5%" : "Legacy Founders — 5%"}
-                  </option>
-                  <option value="legacy-pro-merch">
-                    {isZh ? "老账号 Legacy Pro + Merch — 11%" : "Legacy Pro + Merch — 11%"}
-                  </option>
+                  <option value="standard">{t.patreonOptStandard}</option>
+                  <option value="legacy-pro">{t.patreonOptLegacyPro}</option>
+                  <option value="legacy-founders">{t.patreonOptLegacyFounders}</option>
+                  <option value="legacy-pro-merch">{t.patreonOptLegacyMerch}</option>
                 </select>
               </div>
             )}
 
             {platformId === "kofi" && (
               <div>
-                <label className="block text-sm font-semibold text-slate-800">
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
                   {t.labelKofiMode}
                 </label>
                 <select
@@ -368,58 +962,70 @@ export function PlatformCalculator({ platformId }: Props) {
                   }
                   className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
                 >
-                  <option value="standard">
-                    {isZh
-                      ? "Standard / Contributor（默认）— 全单 5%"
-                      : "Standard / Contributor (Default) — 5% all"}
-                  </option>
-                  <option value="free-tip">
-                    {isZh
-                      ? "免费模式（已关闭 Standard）— 一次性打赏 0%"
-                      : "Free Mode (Standard OFF) — 0% 1-time tips"}
-                  </option>
-                  <option value="free-shop">
-                    {isZh
-                      ? "免费模式 — 商店 / 会员抽 5%"
-                      : "Free Mode — 5% Shop / Memberships"}
-                  </option>
-                  <option value="gold">
-                    {isZh ? "Ko-fi Gold ($12/月) — 全单 0% 平台费" : "Ko-fi Gold ($12/mo) — 0% all"}
-                  </option>
+                  <option value="standard">{t.kofiOptStandard}</option>
+                  <option value="free-tip">{t.kofiOptFreeTip}</option>
+                  <option value="free-shop">{t.kofiOptFreeShop}</option>
+                  <option value="gold">{t.kofiOptGold}</option>
                 </select>
               </div>
             )}
 
             {/* Payment Method Selector */}
-            {(showPayPal || showIos) &&
+            {(showPayPal || showAch || showIos) &&
               !(platformId === "gumroad" && gumroadChannel === "discover") && (
                 <div>
-                  <span className="block text-sm font-semibold text-slate-800">
+                  <span className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
                     {t.labelCheckoutMethod}
                   </span>
-                  <div className="mt-1.5 flex flex-wrap gap-2">
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
                     <button
                       type="button"
                       onClick={() => setPaymentMethod("card")}
                       className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                         paymentMethod === "card"
                           ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                          : "border-slate-200 bg-white text-slate-700"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
                       }`}
                     >
                       {t.card}
                     </button>
                     {showPayPal && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod("mixed")}
+                          className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                            paymentMethod === "mixed"
+                              ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                          }`}
+                        >
+                          {t.mixed}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod("paypal")}
+                          className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                            paymentMethod === "paypal"
+                              ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                          }`}
+                        >
+                          {t.paypal}
+                        </button>
+                      </>
+                    )}
+                    {showAch && (
                       <button
                         type="button"
-                        onClick={() => setPaymentMethod("paypal")}
+                        onClick={() => setPaymentMethod("ach")}
                         className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                          paymentMethod === "paypal"
-                            ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                            : "border-slate-200 bg-white text-slate-700"
+                          paymentMethod === "ach"
+                            ? "border-sky-600 bg-sky-50 text-sky-900"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
                         }`}
                       >
-                        {t.paypal}
+                        {t.ach}
                       </button>
                     )}
                     {showIos && (
@@ -428,14 +1034,50 @@ export function PlatformCalculator({ platformId }: Props) {
                         onClick={() => setPaymentMethod("ios")}
                         className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
                           paymentMethod === "ios"
-                            ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                            : "border-slate-200 bg-white text-slate-700"
+                            ? "border-amber-600 bg-amber-50 text-amber-950"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
                         }`}
                       >
                         {t.appleIos}
                       </button>
                     )}
                   </div>
+                  {showPayPal && paymentMethod === "mixed" && (
+                    <div className="mt-2 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3 space-y-2">
+                      <div className="flex items-center justify-between text-xs font-semibold text-emerald-950">
+                        <span>{formatMixedSplitText(paypalSharePct, locale)}</span>
+                        <span className="font-mono text-emerald-700">
+                          PayPal {paypalSharePct}%
+                        </span>
+                      </div>
+                      <input
+                        aria-label={t.paypalShareAria}
+                        type="range"
+                        min={5}
+                        max={95}
+                        step={5}
+                        value={paypalSharePct}
+                        onChange={(e) => setPaypalSharePct(Number(e.target.value))}
+                        className="w-full accent-emerald-600 cursor-pointer"
+                      />
+                      <div className="flex items-center justify-end gap-1.5">
+                        {[20, 30, 50].map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => setPaypalSharePct(pct)}
+                            className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                              paypalSharePct === pct
+                                ? "border-emerald-600 bg-emerald-600 text-white"
+                                : "border-slate-200 bg-white text-slate-600 hover:border-emerald-400"
+                            }`}
+                          >
+                            {pct}% PayPal
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {showIos && paymentMethod === "ios" && (
                     <div className="mt-2 flex gap-2 text-xs">
                       <button
@@ -447,7 +1089,7 @@ export function PlatformCalculator({ platformId }: Props) {
                             : "border-slate-200 text-slate-600"
                         }`}
                       >
-                        {isZh ? "苹果小微企业 (15%)" : "Apple Small Biz (15%)"}
+                        {t.iosOpt15}
                       </button>
                       <button
                         type="button"
@@ -458,7 +1100,7 @@ export function PlatformCalculator({ platformId }: Props) {
                             : "border-slate-200 text-slate-600"
                         }`}
                       >
-                        {isZh ? "标准苹果税 (30%)" : "Standard App Store (30%)"}
+                        {t.iosOpt30}
                       </button>
                     </div>
                   )}
@@ -468,19 +1110,39 @@ export function PlatformCalculator({ platformId }: Props) {
             {/* Common Toggles */}
             {!(platformId === "gumroad" && gumroadChannel === "discover") && (
               <div className="space-y-2.5 border-t border-slate-100 pt-4">
-                {platformId !== "paddle" && paymentMethod !== "ios" && (
-                  <label className="flex items-center justify-between gap-3 text-sm text-slate-700 cursor-pointer">
-                    <span>{t.labelIntlCard}</span>
+                {platformId === "buymeacoffee" && (
+                  <label className="flex items-center justify-between gap-3 text-sm font-medium text-emerald-900 bg-emerald-50/70 rounded-xl px-3 py-2 border border-emerald-200 cursor-pointer">
+                    <span>{t.labelBmacSupporter}</span>
                     <input
                       type="checkbox"
-                      checked={isInternational}
-                      onChange={(e) => setIsInternational(e.target.checked)}
+                      checked={bmacSupporterCoversFee}
+                      onChange={(e) => setBmacSupporterCoversFee(e.target.checked)}
                       className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
                     />
                   </label>
                 )}
 
-                {platformId === "lemon-squeezy" && (
+                {platformId !== "paddle" &&
+                  platformId !== "creem" &&
+                  paymentMethod !== "ios" &&
+                  paymentMethod !== "ach" &&
+                  !(platformId === "buymeacoffee" && bmacSupporterCoversFee) && (
+                    <label className="flex items-center justify-between gap-3 text-sm text-slate-700 cursor-pointer">
+                      <span>
+                        {platformId === "buymeacoffee" ? t.labelIntlBmac : t.labelIntlCard}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={isInternational}
+                        onChange={(e) => setIsInternational(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
+                      />
+                    </label>
+                  )}
+
+                {(platformId === "lemon-squeezy" ||
+                  platformId === "dodo" ||
+                  (platformId === "buymeacoffee" && !bmacSupporterCoversFee)) && (
                   <label className="flex items-center justify-between gap-3 text-sm text-slate-700 cursor-pointer">
                     <span>{t.labelRecurringSub}</span>
                     <input
@@ -492,13 +1154,10 @@ export function PlatformCalculator({ platformId }: Props) {
                   </label>
                 )}
 
-                {(platformId === "paddle" ||
-                  platformId === "lemon-squeezy" ||
-                  platformId === "whop") && (
+                {supportsFxToggle && (
                   <label className="flex items-center justify-between gap-3 text-sm text-slate-700 cursor-pointer">
                     <span>
-                      {t.labelNonUsdPayout}{" "}
-                      {platformId === "paddle" ? "(~2%)" : platformId === "whop" ? "(+1%)" : "(~1.5%)"}
+                      {t.labelNonUsdPayout} {fxSurchargeTag}
                     </span>
                     <input
                       type="checkbox"
@@ -509,34 +1168,42 @@ export function PlatformCalculator({ platformId }: Props) {
                   </label>
                 )}
 
+                {platformId === "stripe" && (
+                  <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
+                    <p className="font-semibold text-slate-900">{t.labelStripeAddons}</p>
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span>{t.stripeAddonBilling}</span>
+                      <input
+                        type="checkbox"
+                        checked={stripeAddons.billing}
+                        onChange={(e) =>
+                          setStripeAddons((prev) => ({ ...prev, billing: e.target.checked }))
+                        }
+                        className="h-4 w-4 rounded border-slate-300 text-emerald-600"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span>{t.stripeAddonTax}</span>
+                      <input
+                        type="checkbox"
+                        checked={stripeAddons.taxBasic}
+                        onChange={(e) =>
+                          setStripeAddons((prev) => ({ ...prev, taxBasic: e.target.checked }))
+                        }
+                        className="h-4 w-4 rounded border-slate-300 text-emerald-600"
+                      />
+                    </label>
+                  </div>
+                )}
+
                 {platformId === "whop" && (
                   <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
                     <p className="font-semibold text-slate-900">{t.labelWhopAddons}</p>
                     {[
-                      {
-                        key: "fraudAnd3ds",
-                        label: isZh
-                          ? "Radar 防欺诈 ($0.07) + 3DS ($0.03)"
-                          : "Radar fraud ($0.07) + 3DS ($0.03)",
-                      },
-                      {
-                        key: "billing",
-                        label: isZh
-                          ? "订阅计费套件 Billing (+0.5%)"
-                          : "Billing / subscription suite (+0.5%)",
-                      },
-                      {
-                        key: "taxRemittance",
-                        label: isZh
-                          ? "全球税务代报服务 (+2.0%)"
-                          : "Tax & remittance add-on (+2.0%)",
-                      },
-                      {
-                        key: "gatedApp",
-                        label: isZh
-                          ? "门禁社群应用 Discord/Telegram (+3.0%)"
-                          : "Gated app (Discord/Telegram, +3.0%)",
-                      },
+                      { key: "fraudAnd3ds", label: t.whopAddonFraud },
+                      { key: "billing", label: t.whopAddonBilling },
+                      { key: "taxRemittance", label: t.whopAddonTax },
+                      { key: "gatedApp", label: t.whopAddonApp },
                     ].map((item) => (
                       <label
                         key={item.key}
@@ -563,10 +1230,49 @@ export function PlatformCalculator({ platformId }: Props) {
           </div>
         </section>
 
-        {/* Right: Results */}
+        {/* Right: Results + Live FX Conversion */}
         <section className="lg:col-span-7 flex flex-col gap-5">
           {/* Primary Metric Card */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm">
+            {/* Compact Toolbar: Official link + Share / Copy */}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <a
+                href={platformRates[platformId]?.officialUrl || meta.officialUrl}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-colors"
+              >
+                {formatOpenPlatformOfficialPageBtn(locale, meta.name)}
+                <ExternalLink className="h-3 w-3" />
+              </a>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+                >
+                  {copiedMode === "link" ? (
+                    <Check className="h-3 w-3 text-emerald-600" />
+                  ) : (
+                    <Link2 className="h-3 w-3 text-slate-400" />
+                  )}
+                  {copiedMode === "link" ? t.copiedLink : t.copyShareLink}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopySummary}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+                >
+                  {copiedMode === "summary" ? (
+                    <Check className="h-3 w-3 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3 w-3 text-slate-400" />
+                  )}
+                  {copiedMode === "summary" ? t.copiedSummary : t.copySummary}
+                </button>
+              </div>
+            </div>
+
             {mode === "reverse" && requiredPrice !== null && (
               <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
@@ -574,50 +1280,141 @@ export function PlatformCalculator({ platformId }: Props) {
                 </p>
                 <p className="mt-1 font-mono text-3xl font-bold text-emerald-950 tabular-nums">
                   {formatCurrency(requiredPrice)}
+                  {showLocal && (
+                    <span className="ml-2 text-base font-semibold text-emerald-700">
+                      (≈ {formatLocal(requiredPrice)})
+                    </span>
+                  )}
                 </p>
                 <p className="mt-1 text-xs text-emerald-800">
                   {t.reverseNotePrefix} {formatCurrency(requiredPrice)} {t.reverseNoteMid}{" "}
                   {formatCurrency(result.totalFeePerSale)} {t.reverseNoteEnd}{" "}
                   <strong className="font-mono">{formatCurrency(result.netPerSale)}</strong>{" "}
                   {t.perSaleSuffix}
+                  {result.monthlyFixedFee > 0 && (
+                    <span className="ml-1 font-medium text-emerald-900">
+                      ({t.fixedPlanAmortNote} {numericSales} {t.salesUnit})
+                    </span>
+                  )}
                 </p>
               </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-xl bg-emerald-50/70 p-4 border border-emerald-100">
-                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+            {negativeNetAlert && (
+              <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50/90 px-3.5 py-2.5 text-xs text-rose-950">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <div>
+                  <p className="font-bold">{negativeNetAlert.title}</p>
+                  <p className="mt-0.5 leading-relaxed text-rose-900">{negativeNetAlert.body}</p>
+                </div>
+              </div>
+            )}
+
+            {taxRatePct > 0 && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-950">
+                <span>
+                  {formatTaxBannerText(
+                    locale,
+                    taxRatePct,
+                    taxPricingMode,
+                    formatCurrency(result.buyerPaysPerSale),
+                    formatCurrency(result.taxPerSale)
+                  )}
+                </span>
+                <span className="rounded-full bg-white/90 px-2 py-0.5 font-semibold text-[11px] text-amber-900 border border-amber-200">
+                  {meta.isMoR ? t.morAutoRemitsShort : t.sellerSelfFilesShort}
+                </span>
+              </div>
+            )}
+
+            <div className="grid gap-3.5 sm:grid-cols-3">
+              <div
+                className={`rounded-xl p-4 border ${
+                  isNegativeNet
+                    ? "bg-rose-50/80 border-rose-200"
+                    : "bg-emerald-50/70 border-emerald-100"
+                }`}
+              >
+                <p
+                  className={`text-[11px] font-semibold uppercase tracking-wide ${
+                    isNegativeNet ? "text-rose-800" : "text-emerald-800"
+                  }`}
+                >
                   {t.youKeepSale}
                 </p>
-                <p className="mt-1 font-mono text-2xl font-bold text-emerald-900 tabular-nums">
+                <p
+                  className={`mt-1 font-mono text-2xl font-extrabold tabular-nums ${
+                    isNegativeNet ? "text-rose-700" : "text-emerald-950"
+                  }`}
+                >
                   {formatCurrency(result.netPerSale)}
                 </p>
-                <p className="mt-1 text-xs text-emerald-700 tabular-nums">
-                  {formatPercent(keepPct)} {isZh ? "占标价" : "of"}{" "}
-                  {formatCurrency(result.grossPerSale)}
+                {showLocal && (
+                  <p
+                    className={`font-mono text-xs font-bold tabular-nums ${
+                      isNegativeNet ? "text-rose-600" : "text-emerald-700"
+                    }`}
+                  >
+                    ≈ {formatLocal(result.netPerSale)}
+                  </p>
+                )}
+                <p
+                  className={`mt-1 text-xs tabular-nums ${
+                    isNegativeNet ? "text-rose-700" : "text-emerald-700"
+                  }`}
+                >
+                  {formatPercent(keepPct)} {t.ofWord} {formatCurrency(result.grossPerSale)}
                 </p>
               </div>
 
               <div className="rounded-xl bg-rose-50/70 p-4 border border-rose-100">
-                <p className="text-xs font-semibold uppercase tracking-wide text-rose-800">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-800">
                   {t.totalFeesSale}
                 </p>
-                <p className="mt-1 font-mono text-2xl font-bold text-rose-900 tabular-nums">
+                <p className="mt-1 font-mono text-2xl font-extrabold text-rose-950 tabular-nums">
                   {formatCurrency(result.totalFeePerSale)}
                 </p>
+                {showLocal && (
+                  <p className="font-mono text-xs font-semibold text-rose-700 tabular-nums">
+                    ≈ {formatLocal(result.totalFeePerSale)}
+                  </p>
+                )}
                 <p className="mt-1 text-xs text-rose-700 tabular-nums">
                   {t.effectiveRate}: {formatPercent(result.effectiveRatePct)}
                 </p>
               </div>
 
-              <div className="rounded-xl bg-slate-100/80 p-4 border border-slate-200">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <div
+                className={`rounded-xl p-4 border ${
+                  result.monthlyNet <= 0
+                    ? "bg-rose-50/60 border-rose-200"
+                    : "bg-slate-100/80 border-slate-200"
+                }`}
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
                   {t.monthlyNetLabel} ({numericSales} {t.salesUnit})
                 </p>
-                <p className="mt-1 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                <p
+                  className={`mt-1 font-mono text-2xl font-extrabold tabular-nums ${
+                    result.monthlyNet <= 0 ? "text-rose-700" : "text-slate-950"
+                  }`}
+                >
                   {formatCurrency(result.monthlyNet)}
                 </p>
-                <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                {showLocal && (
+                  <p
+                    className={`font-mono text-xs font-bold tabular-nums ${
+                      result.monthlyNet <= 0 ? "text-rose-600" : "text-emerald-700"
+                    }`}
+                  >
+                    ≈ {formatLocal(result.monthlyNet, true)}
+                  </p>
+                )}
+                <p
+                  className={`mt-1 text-xs tabular-nums ${
+                    result.annualNet <= 0 ? "text-rose-700" : "text-slate-600"
+                  }`}
+                >
                   {formatCurrency(result.annualNet)} {t.yrNetSuffix}
                 </p>
               </div>
@@ -627,14 +1424,14 @@ export function PlatformCalculator({ platformId }: Props) {
             <div className="mt-5">
               <div className="flex items-center justify-between text-xs font-medium text-slate-600 mb-1.5">
                 <span>{t.revenueSplit}</span>
-                <span className="tabular-nums">
+                <span className="tabular-nums font-mono">
                   {t.keepWord} {formatPercent(keepPct)} · {t.feesWord}{" "}
                   {formatPercent(result.effectiveRatePct)}
                 </span>
               </div>
               <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
-                  style={{ width: `${keepPct}%` }}
+                  style={{ width: `${keepBarPct}%` }}
                   className="bg-emerald-500 transition-all duration-300"
                 />
                 <div
@@ -682,22 +1479,50 @@ export function PlatformCalculator({ platformId }: Props) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {result.breakdown.map((line) => (
-                    <tr key={line.label}>
-                      <td className="py-2.5 pr-3 text-slate-700">{line.label}</td>
-                      <td className="py-2.5 px-3 text-right font-mono text-rose-700 tabular-nums">
+                    <tr
+                      key={line.label}
+                      className={line.kind === "tax" ? "bg-amber-50/50" : undefined}
+                    >
+                      <td className="py-2.5 pr-3 text-slate-700">
+                        <span className="inline-flex items-center gap-1.5">
+                          {line.kind === "tax" && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                              {t.taxTagBadge}
+                            </span>
+                          )}
+                          <span>{line.label}</span>
+                        </span>
+                      </td>
+                      <td
+                        className={`py-2.5 px-3 text-right font-mono tabular-nums ${
+                          line.kind === "tax" ? "text-amber-800 font-semibold" : "text-rose-700"
+                        }`}
+                      >
                         −{formatCurrency(line.perSale)}
                       </td>
-                      <td className="py-2.5 pl-3 text-right font-mono text-rose-700 tabular-nums">
+                      <td
+                        className={`py-2.5 pl-3 text-right font-mono tabular-nums ${
+                          line.kind === "tax" ? "text-amber-800 font-semibold" : "text-rose-700"
+                        }`}
+                      >
                         −{formatCurrency(line.monthly)}
                       </td>
                     </tr>
                   ))}
                   <tr className="bg-slate-50 font-semibold">
                     <td className="py-2.5 pr-3 text-slate-900">{t.netTakeHome}</td>
-                    <td className="py-2.5 px-3 text-right font-mono text-emerald-700 tabular-nums">
+                    <td
+                      className={`py-2.5 px-3 text-right font-mono tabular-nums ${
+                        isNegativeNet ? "text-rose-700" : "text-emerald-700"
+                      }`}
+                    >
                       {formatCurrency(result.netPerSale)}
                     </td>
-                    <td className="py-2.5 pl-3 text-right font-mono text-emerald-700 tabular-nums">
+                    <td
+                      className={`py-2.5 pl-3 text-right font-mono tabular-nums ${
+                        result.monthlyNet <= 0 ? "text-rose-700" : "text-emerald-700"
+                      }`}
+                    >
                       {formatCurrency(result.monthlyNet)}
                     </td>
                   </tr>
@@ -717,9 +1542,37 @@ export function PlatformCalculator({ platformId }: Props) {
             )}
           </div>
 
+          {/* Live Tax & Fee Rate Sync Module with Refresh Tax Rates Button */}
+          <TaxAndRatesBox
+            variant="panel"
+            locale={locale}
+            platformId={platformId}
+            preview={{
+              listPrice: result.grossPerSale,
+              buyerPaysPerSale: result.buyerPaysPerSale,
+              taxPerSale: result.taxPerSale,
+              monthlyTax: result.monthlyTax,
+              isMoR: meta.isMoR,
+            }}
+          />
+
+          {/* Local FX Conversion Panel when Non-USD currency is selected */}
+          {showLocal && (
+            <CurrencyConverterBox
+              variant="panel"
+              locale={locale}
+              {...(isGumroadDiscover
+                ? {}
+                : {
+                    isNonUsdPayout,
+                    onEnableNonUsdFx: () => setIsNonUsdPayout(true),
+                  })}
+            />
+          )}
+
           {/* Switch & Save Box */}
           {alternatives.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <TrendingDown className="h-4 w-4 text-emerald-600" />
@@ -729,62 +1582,86 @@ export function PlatformCalculator({ platformId }: Props) {
                   </h2>
                 </div>
                 <Link
-                  href="/#compare-all"
-                  className="text-xs font-semibold text-emerald-700 hover:underline"
+                  href={lp("/#compare-all")}
+                  className="text-xs font-semibold text-emerald-700 hover:underline whitespace-nowrap"
                 >
-                  {t.all10Link}
+                  {t.all15Link}
                 </Link>
               </div>
               <div className="mt-3 divide-y divide-slate-100">
-                {alternatives.map(({ alt, meta: altMeta, annualDiff }) => (
-                  <div
-                    key={alt.platformId}
-                    className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        {altMeta.hasStandalonePage ? (
+                {alternatives.map(({ alt, meta: altMeta, annualDiff, cross }) => {
+                  const altHref = buildCalcHref(`/${altMeta.slug}`, carryParams);
+                  return (
+                    <div
+                      key={alt.platformId}
+                      className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Link
-                            href={`/${altMeta.slug}`}
+                            href={altHref}
                             className="text-sm font-semibold text-slate-900 hover:text-emerald-700"
                           >
                             {altMeta.name}
                           </Link>
-                        ) : (
-                          <span className="text-sm font-semibold text-slate-900">
-                            {altMeta.name}
-                          </span>
-                        )}
-                        {altMeta.isMoR && (
-                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                            MoR
-                          </span>
+                          <a
+                            href={platformRates[alt.platformId]?.officialUrl || altMeta.officialUrl}
+                            target="_blank"
+                            rel="noopener noreferrer nofollow"
+                            className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 hover:border-emerald-400 hover:text-emerald-700"
+                          >
+                            {t.officialFeeShort}
+                            <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                          {altMeta.isMoR ? (
+                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              {t.morBadgeShort}
+                            </span>
+                          ) : (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              {t.selfTaxBadgeShort}
+                            </span>
+                          )}
+                          {alt.appliedTierLabel && (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                              {localizeTierLabel(alt.appliedTierLabel, locale)}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          {t.effectiveRate}: {formatPercent(alt.effectiveRatePct)} ·{" "}
+                          {t.netWordShort} {formatCurrency(alt.monthlyNet)}
+                          {t.moSuffix}
+                          {showLocal && ` (≈ ${formatLocal(alt.monthlyNet, true)})`}
+                        </p>
+                        {cross.hasCrossover && cross.crossoverSales && cross.crossoverMonthlyGross && (
+                          <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-800">
+                            <TrendingUp className="h-3 w-3 text-emerald-600 shrink-0" />
+                            {formatAltBreakEvenText(
+                              locale,
+                              cross.crossoverSales,
+                              formatCurrency(cross.crossoverMonthlyGross)
+                            )}
+                          </p>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500">
-                        {t.effectiveRate}: {formatPercent(alt.effectiveRatePct)} ·{" "}
-                        {isZh ? "月净到手" : "Net"} {formatCurrency(alt.monthlyNet)}
-                        {t.moSuffix}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 font-mono text-xs font-bold text-emerald-800 tabular-nums">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        {t.saveYrPrefix} {formatCurrency(annualDiff)}
-                        {t.yrSuffix}
-                      </span>
-                      {altMeta.hasStandalonePage && (
+                      <div className="flex items-center gap-3">
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 font-mono text-xs font-bold text-emerald-800 tabular-nums">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {t.saveYrPrefix} {formatCurrency(annualDiff)}
+                          {t.yrSuffix}
+                        </span>
                         <Link
-                          href={`/${altMeta.slug}`}
-                          className="text-slate-400 hover:text-slate-700"
-                          aria-label={`Open ${altMeta.name} calculator`}
+                          href={altHref}
+                          className="text-slate-400 hover:text-emerald-700"
+                          aria-label={formatOpenPlatformCalcAria(locale, altMeta.name)}
                         >
                           <ArrowRight className="h-4 w-4" />
                         </Link>
-                      )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

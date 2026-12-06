@@ -1,13 +1,8 @@
 import type { Metadata } from "next";
-import { SITE_CONFIG } from "@/lib/site";
-import { ContactPageView } from "@/components/TrustPageViews";
+import { buildTrustMetadata, renderTrustPage } from "@/lib/pageBuilders";
 
-export const metadata: Metadata = {
-  title: "Contact & Report a Fee Update",
-  description: `Contact ${SITE_CONFIG.name} to suggest a new creator platform calculator or report a 2026 fee change.`,
-  alternates: { canonical: "/contact" },
-};
+export const metadata: Metadata = buildTrustMetadata("contact", "/contact", "en");
 
 export default function ContactPage() {
-  return <ContactPageView />;
+  return renderTrustPage("contact", "en");
 }

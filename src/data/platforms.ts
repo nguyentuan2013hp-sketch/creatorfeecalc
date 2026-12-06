@@ -5,13 +5,19 @@ export interface PlatformFaq {
   answer: string;
 }
 
+export type PlatformCategory =
+  | "Merchant of Record"
+  | "Creator Storefront"
+  | "Newsletter & Membership"
+  | "Payment Processor";
+
 export interface PlatformMeta {
   id: PlatformId;
   name: string;
   shortName: string;
   slug: string; // e.g. "gumroad-fee-calculator"
   hasStandalonePage: boolean;
-  category: "Merchant of Record" | "Creator Storefront" | "Newsletter & Membership" | "Payment Processor";
+  category: PlatformCategory;
   isMoR: boolean;
   headlineRate: string;
   monthlyPlanLabel: string;
@@ -19,7 +25,7 @@ export interface PlatformMeta {
   seoDescription: string;
   heroSummary: string;
   officialUrl: string;
-  whatChanged2026: string[];
+  feeHighlights: string[];
   formulaSummary: string[];
   hiddenFeeWarnings: string[];
   bestFor: string;
@@ -29,113 +35,108 @@ export interface PlatformMeta {
 }
 
 export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
-  gumroad: {
-    id: "gumroad",
-    name: "Gumroad",
-    shortName: "Gumroad",
-    slug: "gumroad-fee-calculator",
-    hasStandalonePage: true,
-    category: "Creator Storefront",
-    isMoR: true,
-    headlineRate: "10% + $0.50 (+ card) / 30% Discover",
-    monthlyPlanLabel: "$0/mo",
-    seoTitle: "Gumroad Fee Calculator (2026): Direct vs Discover & Reverse Pricing",
-    seoDescription:
-      "Calculate your exact 2026 Gumroad payout after the 10% + $0.50 direct fee, card/PayPal processing, the $20k volume tier drop to 5%, or the 30% Discover cut.",
-    heroSummary:
-      "Model Gumroad direct sales, 30% Discover marketplace orders, PayPal vs. card processing, and the automatic 5% tier past $20,000/month.",
-    officialUrl: "https://gumroad.com/pricing",
-    whatChanged2026: [
-      "Direct sales carry a 10% + $0.50 platform cut plus separate card (2.9% + $0.30) or PayPal (3.49% + $0.49) processing.",
-      "Once calendar-month paid sales exceed $20,000, direct platform fees drop to 5% + $0.50 on incremental revenue.",
-      "Orders sourced through Gumroad Discover carry a flat 30% all-in fee (processing included).",
-    ],
-    formulaSummary: [
-      "Direct Card Sale = Price × 10% + $0.50 (Gumroad) + Price × 2.9% + $0.30 (Card) = 12.9% + $0.80",
-      "Direct PayPal Sale = Price × 10% + $0.50 (Gumroad) + Price × 3.49% + $0.49 (PayPal) = 13.49% + $0.99",
-      "Gumroad Discover Sale = Price × 30% (all-in)",
-    ],
-    hiddenFeeWarnings: [
-      "Processing fees are NOT included in Gumroad's headline 10% rate on direct sales — your true domestic US cut starts at 12.9% + $0.80.",
-      "On a $9 ebook, the combined $0.80 flat fee adds nearly 9% by itself, pushing your effective rate past 21.7%.",
-    ],
-    bestFor: "First-time digital product creators testing demand with zero monthly commitment.",
-    quickPrices: [9, 19, 29, 49, 99, 199],
-    faqs: [
-      {
-        question: "How much does Gumroad actually take in 2026?",
-        answer:
-          "On a direct US card sale under $20,000/month, Gumroad charges 10% + $0.50 plus 2.9% + $0.30 payment processing — effectively 12.9% + $0.80. On a $29 product, you pay $4.54 in fees and keep $24.46.",
-      },
-      {
-        question: "Does Gumroad still charge 30% on Discover sales?",
-        answer:
-          "Yes. Any sale attributed to Gumroad Discover carries a flat 30% fee, which includes card processing. You can toggle Discover off if you bring 100% of your own audience.",
-      },
-      {
-        question: "When does Gumroad's fee drop from 10% to 5%?",
-        answer:
-          "Direct sales drop from 10% + $0.50 to 5% + $0.50 on revenue above $20,000 within a calendar month. Card or PayPal processing still applies on top.",
-      },
-      {
-        question: "Does Gumroad handle EU VAT and US sales tax?",
-        answer:
-          "Yes. Gumroad acts as Merchant of Record, collecting and remitting global VAT, GST, and applicable US state sales taxes automatically.",
-      },
-    ],
-    relatedComparisons: ["gumroad-vs-lemon-squeezy", "gumroad-vs-payhip"],
-  },
-
-  "lemon-squeezy": {
-    id: "lemon-squeezy",
-    name: "Lemon Squeezy",
-    shortName: "Lemon Squeezy",
-    slug: "lemon-squeezy-fee-calculator",
+  creem: {
+    id: "creem",
+    name: "Creem",
+    shortName: "Creem",
+    slug: "creem-fee-calculator",
     hasStandalonePage: true,
     category: "Merchant of Record",
     isMoR: true,
-    headlineRate: "5% + $0.50 (+ up to 3.5% surcharges)",
+    headlineRate: "3.9% + $0.40 all-in (MoR)",
     monthlyPlanLabel: "$0/mo",
-    seoTitle: "Lemon Squeezy Fee Calculator (2026): Real Cost with Intl, PayPal & Sub Surcharges",
+    seoTitle: "Creem Fee Calculator: 3.9% + $0.40 MoR & Payout Estimator",
     seoDescription:
-      "Calculate your true 2026 Lemon Squeezy net payout including the 5% + $0.50 base MoR rate, +1.5% international cards, +1.5% PayPal, and +0.5% subscription fees.",
+      "Calculate your exact Creem.io net payout with its flat 3.9% + $0.40 Merchant of Record rate, zero international/subscription surcharges, plus bank & USDC payout fees.",
     heroSummary:
-      "Uncover your true Lemon Squeezy effective rate after stacking international card (+1.5%), PayPal (+1.5%), and subscription (+0.5%) surcharges.",
-    officialUrl: "https://www.lemonsqueezy.com/pricing",
-    whatChanged2026: [
-      "Base Merchant of Record pricing remains 5% + $0.50 with global VAT/sales tax handled automatically.",
-      "Checkout surcharges stack individually: +1.5% for international (non-US) cards, +1.5% for PayPal, and +0.5% for recurring subscriptions — reaching 8.5% + $0.50.",
-      "Following Stripe's acquisition, merchants are also evaluating migration options such as Stripe Managed Payments (~6.4% + $0.30) or Paddle/Polar.",
+      "Flat 3.9% + $0.40 MoR pricing with zero international or subscription markups—plus optional bank (1%, $7 min) and USDC (2%) payout cost modeling.",
+    officialUrl: "https://www.creem.io/pricing",
+    feeHighlights: [
+      "Standard Merchant of Record pricing is a flat 3.9% + $0.40 per successful order with $0 monthly fees.",
+      "One-time payments, subscriptions, and international cards all stay at 3.9% + $0.40 with no stacked checkout surcharges.",
+      "Watch withdrawal costs: bank payouts cost 1% ($7 minimum, paid on the 1st and 15th) and Polygon USDC payouts cost 2%.",
     ],
     formulaSummary: [
-      "US Domestic One-Time Card = Price × 5% + $0.50",
-      "International Card Subscription = Price × (5% + 1.5% + 0.5%) + $0.50 = 7.0% + $0.50",
-      "International PayPal Subscription = Price × (5% + 1.5% + 1.5% + 0.5%) + $0.50 = 8.5% + $0.50",
+      "Checkout Fee (Any Card / Subscription / Global) = Price × 3.9% + $0.40",
+      "With Bank Payout = Checkout Fee + max($7, Net × 1.0%)",
+      "With USDC Payout (Polygon) = Checkout Fee + Net × 2.0%",
     ],
     hiddenFeeWarnings: [
-      "If most of your customers are outside the US and buy subscriptions, your real Lemon Squeezy rate is 7.0% + $0.50 — not 5% + $0.50.",
-      "Comparing Lemon Squeezy against Paddle (flat 5% + $0.50 on USD payouts) can save 2%–3.5% of gross revenue on international SaaS.",
+      "Checkout fees are lower than Paddle (3.9% vs 5%), but the 1% ($7 min) bank payout fee narrows the gap on small monthly withdrawals.",
+      "Optional growth tools add extra percentages when enabled: Affiliate (+2%), Revenue Splits (+2%), and Abandoned-Cart Recovery (+5% on recovered orders).",
     ],
-    bestFor: "Indie SaaS and digital creators with primarily US one-time card buyers who want fast MoR setup.",
-    quickPrices: [9, 19, 29, 49, 99, 199],
+    bestFor: "Indie SaaS, AI apps, and global solo founders wanting low-friction MoR pricing below Paddle's 5%.",
+    quickPrices: [15, 29, 49, 99, 199, 499],
     faqs: [
       {
-        question: "Why is my Lemon Squeezy fee higher than 5% + $0.50?",
+        question: "What is Creem's exact fee?",
         answer:
-          "Lemon Squeezy adds +1.5% for non-US cards, +1.5% for PayPal checkouts, and +0.5% for subscription renewals. When all three apply, the effective checkout rate becomes 8.5% + $0.50.",
+          "Creem charges a flat 3.9% + $0.40 per transaction with $0 monthly fee, covering global sales tax/VAT as Merchant of Record. Bank payouts add 1% ($7 minimum) and USDC payouts add 2%.",
       },
       {
-        question: "Is Lemon Squeezy cheaper than Gumroad?",
+        question: "Is Creem cheaper than Paddle even after payout fees?",
         answer:
-          "Yes, almost always on direct sales. Even with international and subscription surcharges (7.0% + $0.50), Lemon Squeezy is roughly 5.9 percentage points cheaper than Gumroad's 12.9% + $0.80 direct card rate.",
+          "Usually yes once monthly payouts exceed ~$700. Even including the 1% bank withdrawal fee (~4.9% + $0.40 effective), Creem edges out Paddle's 5% + $0.50 on USD payouts.",
       },
       {
-        question: "Should I pick Lemon Squeezy or Paddle for global SaaS?",
+        question: "Does Creem charge extra for international cards or subscriptions?",
         answer:
-          "If over 30% of your revenue comes from non-US cards, PayPal, or subscriptions and you settle in USD, Paddle's flat 5% + $0.50 usually leaves significantly more net payout.",
+          "No. Creem keeps the same 3.9% + $0.40 transaction rate across international buyers and recurring SaaS subscriptions.",
       },
     ],
-    relatedComparisons: ["lemon-squeezy-vs-paddle", "gumroad-vs-lemon-squeezy"],
+    relatedComparisons: ["creem-vs-paddle"],
+  },
+
+  dodo: {
+    id: "dodo",
+    name: "Dodo Payments",
+    shortName: "Dodo",
+    slug: "dodo-payments-fee-calculator",
+    hasStandalonePage: true,
+    category: "Merchant of Record",
+    isMoR: true,
+    headlineRate: "4.0% + $0.40 (+ intl/sub/PayPal)",
+    monthlyPlanLabel: "$0/mo",
+    seoTitle: "Dodo Payments Fee Calculator: 4% + $0.40 MoR & Surcharges",
+    seoDescription:
+      "Calculate your true Dodo Payments payout after its 4% + $0.40 MoR base rate, +1.5% international, +0.5% subscription, and +3% PayPal surcharges.",
+    heroSummary:
+      "Model Dodo Payments' 4% + $0.40 pay-as-you-go MoR rate alongside +1.5% international cards, +0.5% subscriptions, and +3% PayPal/BNPL surcharges.",
+    officialUrl: "https://dodopayments.com/pricing",
+    feeHighlights: [
+      "Pay-as-you-go MoR starts at 4.0% + $0.40 for domestic US cards/wallets with $0 monthly fees and global VAT/sales tax compliance.",
+      "Surcharges stack by buyer profile: +1.5% international payments, +0.5% subscriptions/usage billing, and +3.0% for PayPal or BNPL.",
+      "Standard payouts of $1,000+ are free ($5 under $1,000; $25 for non-US USD SWIFT wires), and ACH/SEPA direct debits cap at 1.5% ($15/€15 max).",
+    ],
+    formulaSummary: [
+      "US Domestic One-Time Card = Price × 4.0% + $0.40",
+      "International Card Subscription = Price × (4.0% + 1.5% + 0.5%) + $0.40 = 6.0% + $0.40",
+      "PayPal / BNPL Checkout = Base + 3.0% surcharge",
+    ],
+    hiddenFeeWarnings: [
+      "On an international recurring subscription, stacked surcharges push Dodo Payments to 6.0% + $0.40—1 percentage point above Paddle's flat 5% + $0.50.",
+      "PayPal checkouts add +3.0%, and refunds incur a $1.00 refund processing fee ($30 per chargeback).",
+    ],
+    bestFor: "Global indie SaaS and AI developers (especially outside the US) selling domestic US cards, UPI/India, or one-time licenses.",
+    quickPrices: [15, 29, 49, 99, 199, 499],
+    faqs: [
+      {
+        question: "How much does Dodo Payments actually charge?",
+        answer:
+          "Base MoR pricing is 4% + $0.40 for US domestic one-time cards. International payments add +1.5%, recurring subscriptions add +0.5%, and PayPal/BNPL adds +3%.",
+      },
+      {
+        question: "Is Dodo Payments cheaper than Lemon Squeezy?",
+        answer:
+          "On card payments, yes—Dodo Payments' 4% + $0.40 base undercuts Lemon Squeezy's 5% + $0.50 by 1% + $0.10 across both domestic and international card sales. On PayPal, Lemon Squeezy (+1.5%) can beat Dodo (+3.0%).",
+      },
+      {
+        question: "Does Dodo Payments charge for payouts?",
+        answer:
+          "Standard payouts of $1,000 or more are free. Payouts under $1,000 carry a $5 fee, and USD SWIFT wires to non-US banks cost $25.",
+      },
+    ],
+    relatedComparisons: ["dodo-payments-vs-lemon-squeezy"],
   },
 
   paddle: {
@@ -148,26 +149,26 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
     isMoR: true,
     headlineRate: "5% + $0.50 all-in (MoR)",
     monthlyPlanLabel: "$0/mo",
-    seoTitle: "Paddle Fee Calculator (2026): MoR All-In Payout & Non-USD FX Estimator",
+    seoTitle: "Paddle Fee Calculator: MoR All-In Payout & Non-USD FX Estimator",
     seoDescription:
-      "Calculate your exact 2026 Paddle net revenue with its flat 5% + $0.50 Merchant of Record pricing, zero intl/PayPal surcharges, and optional FX payout margin.",
+      "Calculate your exact Paddle net revenue with its flat 5% + $0.50 Merchant of Record pricing, zero intl/PayPal surcharges, and optional FX payout margin.",
     heroSummary:
-      "Calculate Paddle's flat 5% + $0.50 all-in Merchant of Record pricing — with zero checkout surcharges for international cards, PayPal, or recurring billing.",
+      "Flat 5% + $0.50 all-in MoR pricing with zero checkout markups on international cards, PayPal, or subscriptions—just watch non-USD payout FX.",
     officialUrl: "https://www.paddle.com/pricing",
-    whatChanged2026: [
-      "Paddle maintains its transparent 5% + $0.50 all-in Merchant of Record rate across domestic, international, PayPal, and subscription payments.",
-      "Unlike Lemon Squeezy, Paddle does not stack extra checkout percentages for subscriptions or non-US buyer cards.",
-      "Watch out for non-USD payout conversions: settling in EUR/GBP/local currency typically carries a 1.5%–3% FX spread.",
+    feeHighlights: [
+      "Paddle keeps one transparent 5% + $0.50 all-in Merchant of Record rate across domestic, international, PayPal, and subscription orders.",
+      "Zero checkout surcharges make Paddle highly predictable for B2B SaaS with European or global buyers.",
+      "Main hidden cost: settling payouts in non-USD currencies typically carries a 1.5%–3% FX spread.",
     ],
     formulaSummary: [
       "USD Settlement (Any Card / PayPal / Subscription) = Price × 5% + $0.50",
       "Non-USD Payout Estimate = Price × 5% + $0.50 + ~2.0% FX margin",
     ],
     hiddenFeeWarnings: [
-      "Paddle's main hidden cost is payout FX margin (1.5%–3%) if you withdraw in a non-USD currency instead of a USD account (like Wise or Mercury).",
+      "Set your payout currency to USD (e.g., Wise Business or Mercury) to avoid Paddle's 1.5%–3% automatic FX spread.",
       "On micro-transactions under $10, the $0.50 fixed fee pushes effective rates above 10%.",
     ],
-    bestFor: "Global B2B SaaS and subscription software with high international buyer mix.",
+    bestFor: "Global B2B SaaS and subscription software with high international buyer and PayPal mix.",
     quickPrices: [15, 29, 49, 99, 199, 499],
     faqs: [
       {
@@ -178,7 +179,7 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
       {
         question: "How do I avoid Paddle's FX conversion margin?",
         answer:
-          "Set your Paddle payout currency to USD and settle into a USD multi-currency account (such as Wise Business or Mercury) so you avoid automatic 1.5%–3% payout conversion spreads.",
+          "Set your Paddle payout currency to USD and withdraw into a USD multi-currency account (like Wise Business or Mercury) rather than letting Paddle convert into local currency.",
       },
       {
         question: "Does Paddle handle EU VAT and US sales tax?",
@@ -186,7 +187,7 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
           "Yes. As Merchant of Record, Paddle calculates, collects, files, and remits global sales taxes, VAT, and GST on your behalf.",
       },
     ],
-    relatedComparisons: ["lemon-squeezy-vs-paddle", "polar-vs-paddle"],
+    relatedComparisons: ["lemon-squeezy-vs-paddle", "polar-vs-paddle", "creem-vs-paddle"],
   },
 
   polar: {
@@ -197,18 +198,18 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
     hasStandalonePage: true,
     category: "Merchant of Record",
     isMoR: true,
-    headlineRate: "5%+$0.50 (Starter) down to 3.4%+$0.30",
+    headlineRate: "5%+$0.50 down to 3.4%+$0.30",
     monthlyPlanLabel: "$0–$400/mo",
-    seoTitle: "Polar.sh Fee Calculator (2026): New Tiered Pricing & Break-Even Solver",
+    seoTitle: "Polar.sh Fee Calculator: New Tiered Pricing & Break-Even Solver",
     seoDescription:
-      "Calculate your 2026 Polar.sh net revenue across Starter ($0), Pro ($20), Growth ($100), and Scale ($400) plans and find your exact tier break-even point.",
+      "Calculate your Polar.sh net revenue across Starter ($0), Pro ($20), Growth ($100), and Scale ($400) plans and find your exact tier break-even point.",
     heroSummary:
-      "Model Polar.sh's May 2026 tiered Merchant of Record pricing (Starter, Pro, Growth, Scale) and automatically see which plan saves the most money at your revenue.",
-    officialUrl: "https://polar.sh/pricing",
-    whatChanged2026: [
-      "Effective May 27, 2026, Polar replaced its legacy single rate with 4 public tiers: Starter ($0/mo, 5% + $0.50), Pro ($20/mo, 3.8% + $0.40), Growth ($100/mo, 3.6% + $0.35), and Scale ($400/mo, 3.4% + $0.30).",
-      "Subscription renewals carry 0% extra surcharge on the new 2026 plans.",
-      "International (non-US) cards incur a +1.5% surcharge, and Stripe Connect payout transfer fees apply on withdrawals.",
+      "Compare Polar.sh's four-tier MoR pricing (Starter to Scale) and auto-detect the exact monthly revenue where upgrading saves money.",
+    officialUrl: "https://polar.sh/resources/pricing",
+    feeHighlights: [
+      "Polar offers 4 public tiers: Starter ($0/mo, 5% + $0.50), Pro ($20/mo, 3.8% + $0.40), Growth ($100/mo, 3.6% + $0.35), and Scale ($400/mo, 3.4% + $0.30).",
+      "Subscription renewals carry 0% extra surcharge across all plans.",
+      "International (non-US) cards incur a +1.5% surcharge, and Stripe Connect withdrawal fees apply on payouts.",
     ],
     formulaSummary: [
       "Starter ($0/mo) = Price × 5.0% + $0.50",
@@ -217,131 +218,190 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
       "Scale ($400/mo) = $400/mo + Price × 3.4% + $0.30 (beats Growth past ~$19,048/mo)",
     ],
     hiddenFeeWarnings: [
-      "International cards still add +1.5% on Polar.sh — factor this in when comparing Polar Pro against Paddle for European customer bases.",
+      "International cards still add +1.5% on Polar.sh—toggle international buyers when comparing Polar Pro against Paddle or Creem.",
       "Polar passes through Stripe payout fees ($2/mo active payout + 0.25% + $0.25 domestic withdrawal).",
     ],
-    bestFor: "Developer-first SaaS, AI tools, and open-source products scaling past $1,500/mo MRR.",
+    bestFor: "Developer tools, AI SaaS, and open-source products scaling past $1,500/mo with mostly US cardholders.",
     quickPrices: [15, 29, 49, 99, 199, 499],
     faqs: [
       {
         question: "When is Polar.sh Pro ($20/mo) cheaper than Starter ($0/mo)?",
         answer:
-          "Because Pro cuts transaction fees from 5% + $0.50 down to 3.8% + $0.40, it typically breaks even around $1,379–$1,650 in monthly gross sales depending on your average order value.",
+          "Because Pro cuts transaction fees from 5% + $0.50 down to 3.8% + $0.40, it typically breaks even around $1,379–$1,650 in monthly gross sales depending on average order value.",
       },
       {
-        question: "Does Polar.sh charge extra for subscriptions in 2026?",
+        question: "Does Polar.sh charge extra for subscriptions?",
         answer:
-          "No. On the May 2026 tiered plans, Polar dropped the extra 0.5% subscription surcharge.",
+          "No. Polar dropped its 0.5% subscription surcharge under its tiered pricing schedule.",
       },
       {
         question: "Is Polar.sh cheaper than Paddle?",
         answer:
-          "For US-heavy SaaS above ~$1,500/month, Polar Pro (3.8% + $0.40 + $20/mo) beats Paddle (5% + $0.50). If your buyers are mostly international (+1.5% on Polar), Paddle can still win until higher tiers.",
+          "For US-heavy SaaS above ~$1,500/month, Polar Pro (3.8% + $0.40 + $20/mo) beats Paddle (5% + $0.50). If most buyers use non-US cards (+1.5% on Polar), Paddle can still win until higher tiers.",
       },
     ],
     relatedComparisons: ["polar-vs-paddle"],
   },
 
-  substack: {
-    id: "substack",
-    name: "Substack",
-    shortName: "Substack",
-    slug: "substack-fee-calculator",
+  "lemon-squeezy": {
+    id: "lemon-squeezy",
+    name: "Lemon Squeezy",
+    shortName: "Lemon Squeezy",
+    slug: "lemon-squeezy-fee-calculator",
     hasStandalonePage: true,
-    category: "Newsletter & Membership",
-    isMoR: false,
-    headlineRate: "13.6% + $0.30 (web) / up to 40% iOS",
+    category: "Merchant of Record",
+    isMoR: true,
+    headlineRate: "5% + $0.50 (+ up to 3.5% surcharges)",
     monthlyPlanLabel: "$0/mo",
-    seoTitle: "Substack Fee Calculator (2026): Real 13.6% + $0.30 Web Cut & iOS App Fee",
+    seoTitle: "Lemon Squeezy Fee Calculator: Real Cost with Intl, PayPal & Sub Surcharges",
     seoDescription:
-      "Calculate your exact 2026 Substack take-home revenue after Substack's 10%, Stripe's 2.9% + $0.30, Stripe Billing's 0.7%, and optional Apple iOS 15%–30% app cuts.",
+      "Calculate your true Lemon Squeezy net payout including the 5% + $0.50 base MoR rate, +1.5% international cards, +1.5% PayPal, and +0.5% subscription fees.",
     heroSummary:
-      "See what Substack actually takes after combining its 10% cut, Stripe's 2.9% + $0.30, Stripe Billing's 0.7% recurring fee, and Apple's iOS in-app fee.",
-    officialUrl: "https://substack.com/going-paid",
-    whatChanged2026: [
-      "Web paid subscriptions deduct 10% (Substack) + 2.9% + $0.30 (Stripe card) + 0.7% (Stripe Billing) = 13.6% + $0.30 on US cards.",
-      "Subscriptions purchased inside the iOS app incur Apple's 15% (Small Business) or 30% cut unless subscribers check out on the web.",
-      "Switching readers from $5/mo monthly plans to $50/yr annual plans cuts the $0.30 per-charge flat fee by 12×.",
+      "See what Lemon Squeezy really deducts once +1.5% international cards, +1.5% PayPal, and +0.5% subscription renewals stack up to 8.5% + $0.50.",
+    officialUrl: "https://www.lemonsqueezy.com/pricing",
+    feeHighlights: [
+      "Base Merchant of Record pricing remains 5% + $0.50 with global VAT and sales tax handled automatically.",
+      "Checkout surcharges stack individually: +1.5% non-US cards, +1.5% PayPal, and +0.5% subscriptions—reaching 8.5% + $0.50.",
+      "Many SaaS founders now benchmark Lemon Squeezy against Paddle, Creem, Dodo Payments, and Polar.sh to cut international surcharges.",
     ],
     formulaSummary: [
-      "US Web Card Subscription = Price × (10% + 2.9% + 0.7%) + $0.30 = 13.6% + $0.30",
-      "International Web Card = 15.1% + $0.30",
-      "Apple iOS In-App Purchase = Apple Cut (15% or 30%) + Substack 10%",
+      "US Domestic One-Time Card = Price × 5% + $0.50",
+      "International Card Subscription = Price × (5% + 1.5% + 0.5%) + $0.50 = 7.0% + $0.50",
+      "International PayPal Subscription = Price × (5% + 1.5% + 1.5% + 0.5%) + $0.50 = 8.5% + $0.50",
     ],
     hiddenFeeWarnings: [
-      "Most writers forget Stripe Billing's 0.7% recurring fee — web fees are 13.6% + $0.30, not 12.9% + $0.30.",
-      "On a $5/month newsletter, the $0.30 fixed fee alone eats 6% of revenue (bringing total web fees to 19.6%). Encouraging annual plans immediately boosts net margin.",
+      "For global subscription SaaS, your effective Lemon Squeezy rate is 7.0% + $0.50—not 5% + $0.50.",
+      "Switching global subscriptions to Paddle or Creem typically recovers 2%–3.5% of gross revenue.",
     ],
-    bestFor: "Newsletter writers leveraging Substack Notes and recommendations to grow from 0 to 1,000 paid subscribers.",
-    quickPrices: [5, 8, 10, 15, 50, 100],
+    bestFor: "Indie creators and software sellers with mostly US one-time buyers who want fast storefront + license key setup.",
+    quickPrices: [9, 19, 29, 49, 99, 199],
     faqs: [
       {
-        question: "What is the exact Substack fee percentage in 2026?",
+        question: "Why is my Lemon Squeezy fee higher than 5% + $0.50?",
         answer:
-          "For US web card subscriptions, total fees are 13.6% + $0.30 per charge: 10% to Substack, 2.9% + $0.30 to Stripe processing, and 0.7% to Stripe Billing for recurring subscriptions.",
+          "Lemon Squeezy adds +1.5% for non-US cards, +1.5% for PayPal checkouts, and +0.5% for subscription renewals. When all three apply, the checkout rate becomes 8.5% + $0.50.",
       },
       {
-        question: "How much do I keep on a $5/month Substack subscription?",
+        question: "Is Lemon Squeezy cheaper than Gumroad?",
         answer:
-          "On a $5 US web subscription, total fees are $0.98 (19.6%), leaving you $4.02. On a $50/year annual subscription, fees are $7.10 (14.2%), saving $4.66 per reader each year.",
+          "Yes, almost always on direct sales. Even with international and subscription surcharges (7.0% + $0.50), Lemon Squeezy is roughly 5.9 points cheaper than Gumroad's 12.9% + $0.80 direct rate.",
       },
       {
-        question: "Does Substack charge for free newsletters?",
-        answer: "No. Publishing a free Substack newsletter is completely free with unlimited subscribers.",
+        question: "Should I pick Lemon Squeezy or Paddle for global SaaS?",
+        answer:
+          "If over 30% of your revenue comes from non-US cards, PayPal, or subscriptions and you settle in USD, Paddle's flat 5% + $0.50 usually leaves significantly higher net profit.",
       },
     ],
-    relatedComparisons: ["substack-vs-patreon"],
+    relatedComparisons: ["lemon-squeezy-vs-paddle", "gumroad-vs-lemon-squeezy", "dodo-payments-vs-lemon-squeezy"],
   },
 
-  patreon: {
-    id: "patreon",
-    name: "Patreon",
-    shortName: "Patreon",
-    slug: "patreon-fee-calculator",
+  gumroad: {
+    id: "gumroad",
+    name: "Gumroad",
+    shortName: "Gumroad",
+    slug: "gumroad-fee-calculator",
     hasStandalonePage: true,
-    category: "Newsletter & Membership",
-    isMoR: false,
-    headlineRate: "10% Standard (+ 2.9% + $0.30)",
+    category: "Merchant of Record",
+    isMoR: true,
+    headlineRate: "10% + $0.50 (+ card) / 30% Discover",
     monthlyPlanLabel: "$0/mo",
-    seoTitle: "Patreon Fee Calculator (2026): 10% Standard vs Legacy Plans & iOS Fee",
+    seoTitle: "Gumroad Fee Calculator: Direct vs Discover & Reverse Pricing",
     seoDescription:
-      "Calculate your 2026 Patreon take-home payout with the 10% Standard tier (post-Aug 2025), Legacy 5%/8%/11% tiers, micropayment processing, and iOS app fees.",
+      "Calculate your exact Gumroad payout after the 10% + $0.50 direct fee, card/PayPal processing, the $20k volume tier drop to 5%, or the 30% Discover cut.",
     heroSummary:
-      "Calculate net creator payouts under Patreon's 10% Standard tier (or grandfathered Legacy plans), including micropayment rates for $3 pledges and Apple iOS fees.",
-    officialUrl: "https://www.patreon.com/pricing",
-    whatChanged2026: [
-      "Creators who launched after August 4, 2025 are automatically on Patreon's single 10% Standard platform fee.",
-      "Legacy creators who remain continuously published keep their grandfathered rates (Founders 5%, Pro 8%, or Pro + Merch 11%).",
-      "Pledges of $3 or less use micropayment processing (5% + $0.10) instead of standard 2.9% + $0.30.",
+      "Model Gumroad direct sales (12.9% + $0.80 real domestic rate), 30% Discover marketplace orders, and the automatic 5% tier above $20,000/month.",
+    officialUrl: "https://gumroad.com/pricing",
+    feeHighlights: [
+      "Direct sales carry a 10% + $0.50 platform cut plus separate card (2.9% + $0.30) or PayPal (3.49% + $0.49) processing.",
+      "Once calendar-month direct sales exceed $20,000, the platform cut drops to 5% + $0.50 on incremental revenue.",
+      "Gumroad Discover marketplace orders carry a flat 30% all-in cut (processing included).",
     ],
     formulaSummary: [
-      "Standard Plan (> $3 pledge, US Card) = Price × 10% (Patreon) + Price × 2.9% + $0.30 (Processing) = 12.9% + $0.30",
-      "Micropayment (≤ $3 pledge) = Price × 10% + Price × 5% + $0.10 = 15% + $0.10",
+      "Direct Card Sale = Price × 10% + $0.50 (Gumroad) + Price × 2.9% + $0.30 (Card) = 12.9% + $0.80",
+      "Direct PayPal Sale = Price × 10% + $0.50 (Gumroad) + Price × 3.49% + $0.49 (PayPal) = 13.49% + $0.99",
+      "Gumroad Discover Sale = Price × 30% (all-in)",
     ],
     hiddenFeeWarnings: [
-      "Apple iOS in-app memberships incur Apple's 30% App Store cut unless you raise iOS tier prices or guide fans to join on desktop/mobile web.",
-      "Currency conversion and payout withdrawal fees (PayPal/Payoneer/wire) apply separately depending on your country.",
+      "Processing is NOT included in Gumroad's headline 10% direct rate—your true US card cut starts at 12.9% + $0.80.",
+      "On a $9 ebook, the combined $0.80 fixed fee alone eats 8.9%, pushing effective fees above 21.7%.",
     ],
-    bestFor: "Podcasters, video creators, artists, and community builders offering tiered member perks.",
-    quickPrices: [3, 5, 10, 15, 25, 50],
+    bestFor: "First-time digital product creators testing demand with zero monthly cost or leveraging Discover traffic.",
+    quickPrices: [9, 19, 29, 49, 99, 199],
     faqs: [
       {
-        question: "What is Patreon's fee for new creators in 2026?",
+        question: "How much does Gumroad actually take?",
         answer:
-          "New creators pay a flat 10% platform fee plus payment processing (2.9% + $0.30 for US web pledges over $3, or 5% + $0.10 for pledges of $3 or less).",
+          "On a direct US card sale under $20,000/month, Gumroad charges 10% + $0.50 plus 2.9% + $0.30 payment processing—effectively 12.9% + $0.80. On a $29 product, fees are $4.54 and you keep $24.46.",
       },
       {
-        question: "Do older Patreon accounts still pay 5% or 8%?",
+        question: "Does Gumroad still charge 30% on Discover sales?",
         answer:
-          "Yes, creators continuously published prior to August 4, 2025 keep their Legacy Founders (5%), Pro (8%), or Pro + Merch (11%) platform tiers unless they unpublish or switch.",
+          "Yes. Any sale attributed to Gumroad Discover carries a flat 30% fee (processing included). You can toggle Discover off if you bring 100% of your own traffic.",
       },
       {
-        question: "Is Patreon cheaper than Substack?",
+        question: "When does Gumroad's fee drop from 10% to 5%?",
         answer:
-          "On web cards, Patreon's Standard plan (12.9% + $0.30) is 0.7% cheaper than Substack (13.6% + $0.30) because Substack passes through Stripe Billing's 0.7% recurring fee.",
+          "Direct sales drop from 10% + $0.50 to 5% + $0.50 on revenue above $20,000 within a calendar month. Card or PayPal processing still applies on top.",
+      },
+      {
+        question: "Does Gumroad handle EU VAT and US sales tax?",
+        answer:
+          "Yes. Gumroad acts as Merchant of Record, collecting and remitting global VAT, GST, and applicable US state sales taxes automatically.",
       },
     ],
-    relatedComparisons: ["substack-vs-patreon"],
+    relatedComparisons: ["gumroad-vs-lemon-squeezy", "gumroad-vs-payhip", "stan-store-vs-gumroad"],
+  },
+
+  "stan-store": {
+    id: "stan-store",
+    name: "Stan Store",
+    shortName: "Stan Store",
+    slug: "stan-store-fee-calculator",
+    hasStandalonePage: true,
+    category: "Creator Storefront",
+    isMoR: false,
+    headlineRate: "0% platform fee ($29–$299/mo + card)",
+    monthlyPlanLabel: "$29 / $99 / $299",
+    seoTitle: "Stan Store Fee Calculator: 0% Commission + Stripe & Break-Even",
+    seoDescription:
+      "Calculate your Stan Store net payout across Creator ($29/mo), Creator Pro ($99/mo), and Max ($299/mo) with 0% platform cut plus Stripe/PayPal fees.",
+    heroSummary:
+      "Zero platform commission across every tier—just $29–$299/month plus Stripe (2.9% + $0.30) or PayPal processing. See when it beats Gumroad.",
+    officialUrl: "https://help.stan.store/article/31-creator-vs-creator-pro",
+    feeHighlights: [
+      "Stan Store charges 0% platform transaction fees on all plans: Creator ($29/mo), Creator Pro ($99/mo), and Creator Max ($299/mo).",
+      "Third-party processing still applies: Stripe (2.9% + $0.30 US, +1.5% international) or PayPal (3.49% + $0.49).",
+      "Creator ($29/mo) beats Gumroad Direct (10% + $0.50 extra cut) starting around ~$250–$290/month in sales.",
+    ],
+    formulaSummary: [
+      "Creator ($29/mo) = $29/mo + 0% Stan + Stripe (2.9% + $0.30)",
+      "Creator Pro ($99/mo) = $99/mo + 0% Stan + Stripe (2.9% + $0.30)",
+      "Stripe Bank Cashout = 0.25% + $0.25 per payout ($1.00 min)",
+    ],
+    hiddenFeeWarnings: [
+      "Below ~$290/mo in sales, Stan's $29/mo subscription costs more than a $0/mo platform like Payhip Free or Gumroad.",
+      "Stan Store is not a Merchant of Record—global VAT/sales tax compliance remains the creator's responsibility.",
+    ],
+    bestFor: "Social-first creators on TikTok, Instagram, and YouTube selling guides, coaching, and courses above $500/month.",
+    quickPrices: [19, 29, 49, 99, 199, 499],
+    faqs: [
+      {
+        question: "Does Stan Store really take 0% transaction fees?",
+        answer:
+          "Yes, Stan takes 0% commission on all plans. However, Stripe (2.9% + $0.30 US cards, +1.5% international) or PayPal (3.49% + $0.49) still deduct standard processing fees.",
+      },
+      {
+        question: "When is Stan Store ($29/mo) cheaper than Gumroad?",
+        answer:
+          "Because Gumroad charges an extra 10% + $0.50 on top of card processing, Stan Store Creator ($29/mo) pays for itself once monthly sales pass roughly $250–$290.",
+      },
+      {
+        question: "What is the difference between Stan Creator ($29) and Creator Pro ($99)?",
+        answer:
+          "Both have 0% platform fees. Creator Pro adds email marketing flows, upsells, order bumps, payment plans, Klarna/Afterpay, and affiliate tracking.",
+      },
+    ],
+    relatedComparisons: ["stan-store-vs-gumroad"],
   },
 
   payhip: {
@@ -354,16 +414,16 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
     isMoR: false,
     headlineRate: "5% Free / 2% Plus / 0% Pro (+ card)",
     monthlyPlanLabel: "$0 / $29 / $99",
-    seoTitle: "Payhip Fee Calculator (2026): Free vs Plus vs Pro Break-Even Calculator",
+    seoTitle: "Payhip Fee Calculator: Free vs Plus vs Pro Break-Even Calculator",
     seoDescription:
-      "Calculate your exact 2026 Payhip payout across Free (5%), Plus ($29/mo + 2%), and Pro ($99/mo + 0%) plans plus Stripe/PayPal fees and auto-find the cheapest tier.",
+      "Calculate your exact Payhip payout across Free (5%), Plus ($29/mo + 2%), and Pro ($99/mo + 0%) plans plus Stripe/PayPal fees and auto-find the cheapest tier.",
     heroSummary:
-      "Calculate Payhip payouts after platform + Stripe/PayPal fees, and automatically see whether Free, Plus ($29/mo), or Pro ($99/mo) saves you the most money.",
+      "Calculate Payhip payouts after platform + Stripe/PayPal fees, and auto-detect whether Free, Plus ($29/mo), or Pro ($99/mo) keeps the most profit.",
     officialUrl: "https://payhip.com/pricing",
-    whatChanged2026: [
-      "All 3 plans unlock identical storefront features — you only upgrade to eliminate the transaction fee.",
+    feeHighlights: [
+      "All 3 plans unlock identical storefront features—you only upgrade to cut transaction fees.",
       "Exact break-even math: Plus ($29/mo, 2%) beats Free (5%) at $967/month; Pro ($99/mo, 0%) beats Plus at $3,500/month.",
-      "Stripe (2.9% + $0.30) or PayPal (3.49% + $0.49) processing applies on top of every Payhip plan.",
+      "Stripe (2.9% + $0.30) or PayPal (3.49% + $0.49) processing applies on top of every plan.",
     ],
     formulaSummary: [
       "Free Forever = Price × 5% + Stripe (2.9% + $0.30) = 7.9% + $0.30",
@@ -371,26 +431,26 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
       "Pro ($99/mo) = $99/mo + 0% Payhip + Stripe (2.9% + $0.30)",
     ],
     hiddenFeeWarnings: [
-      "Never stay on Payhip Free once you pass $1,000/month — upgrading to Plus ($29/mo) pays for itself immediately.",
-      "Remember that Payhip's 0% Pro plan still incurs Stripe/PayPal processing fees (~2.9% + $0.30).",
+      "Never stay on Payhip Free past $1,000/month—upgrading to Plus ($29/mo) immediately saves money.",
+      "Payhip's 0% Pro plan still incurs Stripe/PayPal processing (~2.9% + $0.30).",
     ],
-    bestFor: "Ebook, course, and template sellers moving off Gumroad to cut fees from 12.9% down to ~3%–7.9%.",
+    bestFor: "Ebook, course, and template sellers moving off Gumroad to slash fees from 12.9% down to ~3%–7.9%.",
     quickPrices: [9, 19, 29, 49, 99, 199],
     faqs: [
       {
         question: "When should I upgrade from Payhip Free to Plus or Pro?",
         answer:
-          "Upgrade to Plus ($29/mo) once monthly sales exceed $967, because saving 3% on $967 equals $29. Upgrade to Pro ($99/mo) once monthly sales exceed $3,500, because saving 2% on $3,500 equals the $70 plan difference.",
+          "Upgrade to Plus ($29/mo) past $967/month in sales (3% savings = $29). Upgrade to Pro ($99/mo) past $3,500/month (2% savings = $70 difference).",
       },
       {
         question: "How much cheaper is Payhip than Gumroad?",
         answer:
-          "Even on Payhip's Free plan (7.9% + $0.30 with Stripe), you save 5% + $0.50 per sale compared to Gumroad Direct (12.9% + $0.80). At $2,000/month in sales, Payhip Plus saves over $1,900/year.",
+          "Even on Payhip Free (7.9% + $0.30 with Stripe), you save 5% + $0.50 per sale versus Gumroad Direct (12.9% + $0.80). At $2,000/month, Payhip Plus saves over $1,900/year.",
       },
       {
         question: "Does Payhip handle EU/UK VAT?",
         answer:
-          "Yes, Payhip automates EU and UK VAT collection and remittance on digital products, though full global MoR coverage differs slightly from Paddle or Lemon Squeezy.",
+          "Yes, Payhip automates EU and UK VAT collection and remittance on digital products, while connecting directly to your own Stripe or PayPal account.",
       },
     ],
     relatedComparisons: ["gumroad-vs-payhip"],
@@ -406,16 +466,16 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
     isMoR: false,
     headlineRate: "2.7% + $0.30 (+ optional add-ons)",
     monthlyPlanLabel: "$0/mo",
-    seoTitle: "Whop Fee Calculator (2026): Base 2.7% + $0.30 & Hidden Add-On Estimator",
+    seoTitle: "Whop Fee Calculator: Base 2.7% + $0.30 & Hidden Add-On Estimator",
     seoDescription:
-      "Calculate your real 2026 Whop take-home revenue including base 2.7% + $0.30 processing, Radar/3DS, international cards, Billing (+0.5%), Tax (+2%), and app fees.",
+      "Calculate your real Whop take-home revenue including base 2.7% + $0.30 processing, Radar/3DS, international cards, Billing (+0.5%), Tax (+2%), and app fees.",
     heroSummary:
-      "Whop advertises 2.7% + $0.30, but optional security, subscription billing, tax remittance, and gated community app fees add up fast. Toggle each one here.",
+      "Whop starts at 2.7% + $0.30, but Radar/3DS, subscription billing, tax remittance, and gated community apps add up fast. Toggle each add-on live.",
     officialUrl: "https://whop.com/pricing",
-    whatChanged2026: [
-      "Whop's base domestic card processing starts at 2.7% + $0.30 with $0/month fixed cost.",
-      "Common per-sale extras include $0.07 Radar fraud + $0.03 3DS, +1.5% international card, +1% FX, +0.5% Billing, and +2% optional tax remittance.",
-      "Certain gated community apps/automations (such as Discord, Telegram, or TradingView gating) can add a 3% app fee.",
+    feeHighlights: [
+      "Base domestic card processing starts at 2.7% + $0.30 with $0/month fixed cost.",
+      "Common add-ons: $0.07 Radar + $0.03 3DS, +1.5% international card, +1% FX, +0.5% Billing, and +2% optional tax remittance.",
+      "Legacy or optional third-party community app automations (Discord, Telegram, TradingView) can still add a 3% app fee when enabled.",
     ],
     formulaSummary: [
       "Base Direct Card = Price × 2.7% + $0.30 (+ $0.10 Radar/3DS)",
@@ -423,24 +483,76 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
       "With Gated App + International = Add +3.0% (app) + 1.5% (intl)",
     ],
     hiddenFeeWarnings: [
-      "Always check whether your product uses Whop's Billing (+0.5%), Tax Remittance (+2%), or gated community apps (+3%) before comparing Whop to Stripe or Paddle.",
+      "Check whether your storefront still enables Billing (+0.5%), Tax Remittance (+2%), or legacy community app fees (+3%) before comparing Whop to Stripe or Paddle.",
       "Disputes carry a $15 chargeback fee.",
     ],
-    bestFor: "Paid communities, Discord/Telegram memberships, coaching, and info-product sellers.",
+    bestFor: "Paid communities, Discord/Telegram memberships, coaching cohorts, and info-product sellers.",
     quickPrices: [19, 29, 49, 99, 199, 499],
     faqs: [
       {
-        question: "What is Whop's real fee in 2026?",
+        question: "What is Whop's real fee?",
         answer:
-          "For a simple domestic US card checkout without add-ons, Whop charges 2.7% + $0.30 (plus ~$0.10 for Radar/3DS). Adding Billing (0.5%), Tax Remittance (2%), and international cards (1.5%) brings it to 6.7% + $0.40.",
+          "Simple US domestic card sales cost 2.7% + $0.30 (plus ~$0.10 Radar/3DS). Adding Billing (0.5%), Tax Remittance (2%), and international cards (1.5%) brings it to 6.7% + $0.40.",
       },
       {
         question: "Does Whop act as Merchant of Record?",
         answer:
-          "Whop offers an optional 2% Tax & Remittance add-on for US/EU/UK tax handling, or you can collect/remit taxes yourself to keep fees lower.",
+          "Whop offers an optional +2% Tax & Remittance add-on for US/EU/UK tax handling, or you can manage taxes yourself to keep fees lower.",
       },
     ],
     relatedComparisons: [],
+  },
+
+  buymeacoffee: {
+    id: "buymeacoffee",
+    name: "Buy Me a Coffee",
+    shortName: "Buy Me a Coffee",
+    slug: "buy-me-a-coffee-fee-calculator",
+    hasStandalonePage: true,
+    category: "Newsletter & Membership",
+    isMoR: false,
+    headlineRate: "5% + Stripe (8.4% + $0.30 real US)",
+    monthlyPlanLabel: "$0/mo",
+    seoTitle: "Buy Me a Coffee Fee Calculator: Real 8.4% + $0.30 Cut & Fee Toggle",
+    seoDescription:
+      "Calculate your exact Buy Me a Coffee net payout after the 5% platform fee, Stripe 2.9% + $0.30, 0.5% payout fee, international +1%, and supporter-covers-fee toggle.",
+    heroSummary:
+      "Model Buy Me a Coffee's true 8.4% + $0.30 US rate (5% platform + Stripe + 0.5% payout), international +1%, and the supporter-covers-fee toggle.",
+    officialUrl: "https://buymeacoffee.com/faq",
+    feeHighlights: [
+      "$0 monthly fee with a flat 5% platform fee across one-time tips, memberships, and shop sales.",
+      "Stripe adds 2.9% + $0.30 card processing + 0.5% payout processing (+1.0% outside US, +0.5% recurring memberships), bringing domestic US totals to 8.4% + $0.30.",
+      "PayPal payouts are NOT supported—creators must connect Stripe (cards, Apple Pay, Google Pay).",
+    ],
+    formulaSummary: [
+      "US One-Time Tip/Sale = 5% (BMAC) + 2.9% + $0.30 (Stripe) + 0.5% (Payout) = 8.4% + $0.30",
+      "International Membership = 8.4% + 1.0% (Intl) + 0.5% (Sub) + $0.30 = 9.9% + $0.30",
+      "Supporter Covers Card Fee ON = 5.0% flat to creator",
+    ],
+    hiddenFeeWarnings: [
+      "Buy Me a Coffee's 0.5% Stripe payout fee and +1.0% international fee mean a $5 international tip actually loses over 15% unless supporters cover card fees.",
+      "Disabling 'Cover credit card fee' in settings shifts Stripe processing to the supporter so you keep a clean 95%.",
+    ],
+    bestFor: "Creators, bloggers, and open-source maintainers who want effortless tips and memberships via Stripe.",
+    quickPrices: [3, 5, 10, 25, 50, 100],
+    faqs: [
+      {
+        question: "How much does Buy Me a Coffee actually take?",
+        answer:
+          "By default on a US one-time tip, total fees are 8.4% + $0.30 (5% platform + 2.9% + $0.30 Stripe + 0.5% payout). On a $5 tip you keep ~$4.28; on $25 you keep ~$22.60.",
+      },
+      {
+        question: "Does Buy Me a Coffee support PayPal?",
+        answer:
+          "No. Buy Me a Coffee discontinued PayPal payouts and processes exclusively via Stripe. If you need PayPal payouts, consider Ko-fi or Patreon.",
+      },
+      {
+        question: "Can supporters pay the card processing fee on Buy Me a Coffee?",
+        answer:
+          "Yes. Turn off 'Cover credit card fee' in your Buy Me a Coffee settings so supporters pay the Stripe fee at checkout, leaving you with only the 5% platform fee.",
+      },
+    ],
+    relatedComparisons: ["buy-me-a-coffee-vs-kofi"],
   },
 
   kofi: {
@@ -453,16 +565,16 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
     isMoR: false,
     headlineRate: "0%–5% (+ card) / $12 Gold",
     monthlyPlanLabel: "$0 / $12/mo",
-    seoTitle: "Ko-fi Fee Calculator (2026): Free vs Standard 5% Trap & Gold $240 Break-Even",
+    seoTitle: "Ko-fi Fee Calculator: Free vs Standard 5% Trap & Gold $240 Break-Even",
     seoDescription:
-      "Calculate your exact 2026 Ko-fi net payout across Standard (5%), Free mode (0% tips / 5% shop), and Ko-fi Gold ($12/mo, 0% fees) plus Stripe/PayPal processing.",
+      "Calculate your exact Ko-fi net payout across Standard (5%), Free mode (0% tips / 5% shop), and Ko-fi Gold ($12/mo, 0% fees) plus Stripe/PayPal processing.",
     heroSummary:
-      "Avoid Ko-fi's default 5% Standard mode trap and see the exact $240/month break-even threshold where Ko-fi Gold ($12/mo) becomes cheaper.",
+      "Avoid Ko-fi's default 5% Standard mode trap and pinpoint the exact $240/month break-even where Ko-fi Gold ($12/mo) pays for itself.",
     officialUrl: "https://ko-fi.com/gold",
-    whatChanged2026: [
-      "New Ko-fi accounts default to Standard/Contributor mode (5% fee on everything, including one-time tips) unless you turn it off in payment settings.",
-      "Turning Standard mode off makes one-time tips 0% Ko-fi fee (only Stripe/PayPal processing applies), while Shop, Commissions, and Memberships remain 5%.",
-      "Ko-fi Gold costs $12/month (monthly billing only for new sign-ups) and drops Ko-fi fees to 0% across all sales — breaking even at exactly $240/month.",
+    feeHighlights: [
+      "New accounts default to 5% Standard/Contributor mode on everything until you toggle it off in payment settings.",
+      "With Standard mode OFF: one-time tips are 0% Ko-fi fee (only Stripe/PayPal applies), while Shop, Commissions, and Memberships remain 5%.",
+      "Ko-fi Gold ($12/mo) drops platform fees to 0% across all sales—breaking even at exactly $240/month.",
     ],
     formulaSummary: [
       "Free Mode One-Time Tip = 0% Ko-fi + Stripe (2.9% + $0.30)",
@@ -470,24 +582,126 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
       "Ko-fi Gold = $12/mo + 0% Ko-fi + Stripe (2.9% + $0.30)",
     ],
     hiddenFeeWarnings: [
-      "Upgrading to Ko-fi Gold does NOT retroactively remove the 5% fee on older Stripe memberships created before you upgraded.",
-      "If you only receive one-time tips, turn OFF Contributor/Standard mode in settings instead of paying $12/mo for Gold.",
+      "Upgrading to Ko-fi Gold does NOT retroactively remove the 5% fee on older Stripe memberships created before upgrading.",
+      "If you only accept one-time tips, turn OFF Standard mode instead of paying $12/mo for Gold.",
     ],
-    bestFor: "Artists, indie devs, writers, and streamers taking tips, commissions, or small shop orders.",
+    bestFor: "Artists, indie devs, writers, and streamers taking tips, commissions, or PayPal/Stripe shop orders.",
     quickPrices: [5, 10, 15, 25, 50, 100],
     faqs: [
       {
         question: "When is Ko-fi Gold ($12/mo) worth it?",
         answer:
-          "Ko-fi Gold removes the 5% platform fee on shop orders, commissions, and memberships. Once those fee-bearing sales pass $240/month ($240 × 5% = $12), Gold saves you money every month.",
+          "Ko-fi Gold removes the 5% fee on shop orders, commissions, and memberships. Once fee-bearing sales exceed $240/month ($240 × 5% = $12), Gold saves you money every month.",
       },
       {
         question: "Why is Ko-fi taking 5% on my one-time donations?",
         answer:
-          "New accounts have Standard/Contributor mode enabled by default, which charges 5% on all payments in exchange for extra perks. You can switch it off in your payment settings to get 0% Ko-fi fees on one-time tips.",
+          "New accounts enable Standard/Contributor mode (5% on all payments) by default. Turn it off in payment settings to restore 0% platform fees on one-time tips.",
       },
     ],
-    relatedComparisons: [],
+    relatedComparisons: ["buy-me-a-coffee-vs-kofi"],
+  },
+
+  patreon: {
+    id: "patreon",
+    name: "Patreon",
+    shortName: "Patreon",
+    slug: "patreon-fee-calculator",
+    hasStandalonePage: true,
+    category: "Newsletter & Membership",
+    isMoR: false,
+    headlineRate: "10% Standard (+ 2.9% + $0.30)",
+    monthlyPlanLabel: "$0/mo",
+    seoTitle: "Patreon Fee Calculator: 10% Standard vs Legacy Plans & iOS Fee",
+    seoDescription:
+      "Calculate your Patreon take-home payout with the 10% Standard tier (post-Aug 2025), Legacy 5%/8%/11% tiers, micropayment processing, and iOS app fees.",
+    heroSummary:
+      "Calculate net creator payouts under Patreon's 10% Standard plan (or Legacy 5%/8%/11% plans with ≤$3 micropayment rates) and Apple iOS cuts.",
+    officialUrl: "https://www.patreon.com/pricing",
+    feeHighlights: [
+      "Creators launching after August 4, 2025 are automatically on Patreon's single 10% Standard platform fee.",
+      "Continuously published legacy creators retain their grandfathered tiers (Founders 5%, Pro 8%, Pro + Merch 11%).",
+      "Legacy plans only: pledges of $3 or less use micropayment processing (5% + $0.10); the 10% Standard plan uses standard 2.9% + $0.30 even on ≤ $3 tiers.",
+    ],
+    formulaSummary: [
+      "Standard Plan (> $3 pledge, US Card) = Price × 10% (Patreon) + Price × 2.9% + $0.30 = 12.9% + $0.30",
+      "Standard (≤ $3) = 12.9% + $0.30 · Legacy Micropayment (≤ $3) = Legacy % + 5% + $0.10",
+    ],
+    hiddenFeeWarnings: [
+      "Apple iOS in-app memberships lose 30% to Apple unless you enable iOS price adjustment or guide fans to web checkout.",
+      "Payout withdrawal fees (PayPal, Payoneer, or wire) apply separately depending on country.",
+    ],
+    bestFor: "Podcasters, video creators, artists, and multi-tier fan communities.",
+    quickPrices: [3, 5, 10, 15, 25, 50],
+    faqs: [
+      {
+        question: "What is Patreon's fee for new creators?",
+        answer:
+          "New creators on the 10% Standard plan pay 10% plus standard processing (2.9% + $0.30 on US web cards). Only Legacy plans retain the 5% + $0.10 micropayment rate for pledges of $3 or less.",
+      },
+      {
+        question: "Do older Patreon accounts still pay 5% or 8%?",
+        answer:
+          "Yes, creators continuously published before August 4, 2025 keep their Legacy Founders (5%), Pro (8%), or Pro + Merch (11%) tiers unless they unpublish or switch.",
+      },
+      {
+        question: "Is Patreon cheaper than Substack?",
+        answer:
+          "On web cards, Patreon Standard (12.9% + $0.30) is 0.7% cheaper than Substack (13.6% + $0.30) because Substack passes through Stripe Billing's 0.7% recurring fee.",
+      },
+    ],
+    relatedComparisons: ["substack-vs-patreon"],
+  },
+
+  substack: {
+    id: "substack",
+    name: "Substack",
+    shortName: "Substack",
+    slug: "substack-fee-calculator",
+    hasStandalonePage: true,
+    category: "Newsletter & Membership",
+    isMoR: false,
+    headlineRate: "13.6% + $0.30 (web) / up to 40% iOS",
+    monthlyPlanLabel: "$0/mo",
+    seoTitle: "Substack Fee Calculator: Real 13.6% + $0.30 Web Cut & iOS App Fee",
+    seoDescription:
+      "Calculate your exact Substack take-home revenue after Substack's 10%, Stripe's 2.9% + $0.30, Stripe Billing's 0.7%, and optional Apple iOS 15%–30% app cuts.",
+    heroSummary:
+      "Uncover Substack's true 13.6% + $0.30 web cut (10% Substack + Stripe + 0.7% Stripe Billing) and compare monthly vs. annual and iOS in-app payouts.",
+    officialUrl: "https://substack.com/going-paid",
+    feeHighlights: [
+      "Web subscriptions deduct 10% (Substack) + 2.9% + $0.30 (Stripe card) + 0.7% (Stripe Billing) = 13.6% + $0.30 on US cards.",
+      "In-app iOS subscriptions incur Apple's 15% (Small Business) or 30% cut unless subscribers check out on the web.",
+      "Moving $5/mo readers to $50/yr annual plans shrinks the $0.30 per-charge drag by 12×.",
+    ],
+    formulaSummary: [
+      "US Web Card Subscription = Price × (10% + 2.9% + 0.7%) + $0.30 = 13.6% + $0.30",
+      "International Web Card = 15.1% + $0.30",
+      "Apple iOS In-App Purchase = Apple Cut (15% or 30%) + Substack 10%",
+    ],
+    hiddenFeeWarnings: [
+      "Most writers overlook Stripe Billing's 0.7% recurring fee—web fees are 13.6% + $0.30, not 12.9% + $0.30.",
+      "On a $5/month plan, the $0.30 fixed fee alone consumes 6% (19.6% total). Annual plans immediately lift net margin.",
+    ],
+    bestFor: "Newsletter writers leveraging Substack Notes and recommendations to grow their first 1,000 paid subscribers.",
+    quickPrices: [5, 8, 10, 15, 50, 100],
+    faqs: [
+      {
+        question: "What is the exact Substack fee percentage?",
+        answer:
+          "For US web card subscriptions, total fees are 13.6% + $0.30 per charge: 10% Substack + 2.9% + $0.30 Stripe processing + 0.7% Stripe Billing.",
+      },
+      {
+        question: "How much do I keep on a $5/month Substack subscription?",
+        answer:
+          "On a $5 US web subscription, total fees are $0.98 (19.6%), leaving $4.02. On a $50/year annual plan, fees are $7.10 (14.2%), saving $4.66 per reader per year.",
+      },
+      {
+        question: "Does Substack charge for free newsletters?",
+        answer: "No. Free newsletters are 100% free with unlimited subscribers.",
+      },
+    ],
+    relatedComparisons: ["substack-vs-patreon"],
   },
 
   stripe: {
@@ -495,24 +709,101 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
     name: "Stripe (Direct)",
     shortName: "Stripe",
     slug: "stripe-fee-calculator",
-    hasStandalonePage: false,
+    hasStandalonePage: true,
     category: "Payment Processor",
     isMoR: false,
-    headlineRate: "2.9% + $0.30 (US domestic)",
+    headlineRate: "2.9% + $0.30 (+ Billing / Tax / Intl)",
     monthlyPlanLabel: "$0/mo",
-    seoTitle: "Stripe Fee Calculator (2026)",
-    seoDescription: "Baseline Stripe US card fee calculator (2.9% + $0.30) with international, Billing, and Tax add-ons.",
-    heroSummary: "Direct Stripe processing baseline — lowest per-sale cost, but you manage global tax registration and filing yourself.",
+    seoTitle: "Stripe Fee Calculator: Domestic, International, Billing & Reverse Pricing",
+    seoDescription:
+      "Calculate exact Stripe net payouts and reverse list prices including 2.9% + $0.30 domestic cards, +1.5% international, +1.0% FX, +0.7% Billing, and +0.5% Tax.",
+    heroSummary:
+      "Direct Stripe processing baseline—lowest transaction cost at 2.9% + $0.30, with toggles for international cards, FX, Stripe Billing, and Stripe Tax.",
     officialUrl: "https://stripe.com/pricing",
-    whatChanged2026: [
-      "Standard US online card rate remains 2.9% + $0.30.",
-      "International cards add +1.5%, currency conversion adds +1.0%, Stripe Billing adds +0.7%, and Stripe Tax Basic adds +0.5%.",
+    feeHighlights: [
+      "Standard US domestic online card processing remains 2.9% + $0.30 with $0 monthly fee.",
+      "Optional add-ons stack individually: +1.5% international cards, +1.0% currency conversion, +0.7% Stripe Billing, and +0.5% Stripe Tax Basic.",
+      "Direct Stripe is NOT a Merchant of Record—you handle sales tax/VAT registration and filings yourself.",
     ],
-    formulaSummary: ["US Domestic Card = Price × 2.9% + $0.30"],
-    hiddenFeeWarnings: ["Direct Stripe is not a Merchant of Record — global VAT/sales tax compliance is your responsibility."],
-    bestFor: "Teams with an accountant or tax workflow who want the lowest possible payment fee.",
-    quickPrices: [10, 29, 49, 99, 199],
-    faqs: [],
+    formulaSummary: [
+      "US Domestic Card = Price × 2.9% + $0.30",
+      "International SaaS (Billing + Tax) = Price × (2.9% + 1.5% + 0.7% + 0.5%) + $0.30 = 5.6% + $0.30",
+    ],
+    hiddenFeeWarnings: [
+      "Once you stack international cards (+1.5%), currency conversion (+1.0%), Stripe Billing (+0.7%), and Stripe Tax (+0.5%), direct Stripe reaches 6.6% + $0.30—higher than Paddle or Creem without MoR tax filing.",
+      "Disputes incur a $15 chargeback fee (non-refundable even if contested in some workflows).",
+    ],
+    bestFor: "Established SaaS teams and businesses with an existing company entity and tax workflow seeking the lowest US card rate.",
+    quickPrices: [10, 29, 49, 99, 199, 499],
+    faqs: [
+      {
+        question: "What is Stripe's real fee for international SaaS subscriptions?",
+        answer:
+          "Adding Stripe's 2.9% + $0.30 base, +1.5% international card fee, and +0.7% Stripe Billing equals 5.1% + $0.30 (plus +1.0% if currency conversion applies).",
+      },
+      {
+        question: "How much should I charge on Stripe to net $100?",
+        answer:
+          "On a domestic US card (2.9% + $0.30), charge $103.30 to net $100.00 after Stripe's $3.30 processing fee.",
+      },
+      {
+        question: "Does Stripe handle EU VAT and US sales tax like Paddle?",
+        answer:
+          "Standard Stripe does not act as Merchant of Record. Stripe Tax (+0.5%) calculates tax, but you are still legally responsible for registering and filing returns.",
+      },
+    ],
+    relatedComparisons: [],
+  },
+
+  paypal: {
+    id: "paypal",
+    name: "PayPal (Direct)",
+    shortName: "PayPal",
+    slug: "paypal-fee-calculator",
+    hasStandalonePage: true,
+    category: "Payment Processor",
+    isMoR: false,
+    headlineRate: "3.49% + $0.49 (Checkout) / 2.89%+$0.29",
+    monthlyPlanLabel: "$0/mo",
+    seoTitle: "PayPal Fee Calculator: Commercial, Card, International & Reverse Price",
+    seoDescription:
+      "Calculate exact PayPal US merchant fees across PayPal Checkout (3.49% + $0.49), Standard Card (2.99% + $0.49), Advanced Card (2.89% + $0.29), +1.5% cross-border & FX.",
+    heroSummary:
+      "Calculate PayPal merchant fees across Checkout (3.49% + $0.49), Standard Card (2.99% + $0.49), and Advanced Checkout (2.89% + $0.29), plus +1.5% cross-border.",
+    officialUrl: "https://www.paypal.com/us/business/paypal-business-fees",
+    feeHighlights: [
+      "US PayPal Checkout & Guest Checkout remain 3.49% + $0.49; Standard Credit/Debit Card is 2.99% + $0.49.",
+      "Approved businesses using PayPal Expanded / Advanced Card Checkout pay a lower 2.89% + $0.29 domestic rate.",
+      "Cross-border commercial payments add +1.50%, and currency conversions typically carry a 3%–4% FX spread.",
+    ],
+    formulaSummary: [
+      "PayPal Checkout (US Domestic) = Price × 3.49% + $0.49",
+      "International PayPal Checkout = Price × (3.49% + 1.50%) + $0.49 = 4.99% + $0.49",
+      "Advanced Card Checkout (US) = Price × 2.89% + $0.29",
+    ],
+    hiddenFeeWarnings: [
+      "PayPal's currency conversion spread (3%–4% above wholesale FX) is one of the steepest hidden costs in cross-border creator payments.",
+      "Original processing fees are not refunded when you issue a customer refund, and standard chargeback disputes cost $15.",
+    ],
+    bestFor: "Freelancers, digital agencies, and international shops whose buyers strongly prefer paying with PayPal balance or Pay Later.",
+    quickPrices: [10, 29, 50, 100, 250, 500],
+    faqs: [
+      {
+        question: "How much does PayPal take on a $100 business payment?",
+        answer:
+          "On a domestic US PayPal Checkout payment (3.49% + $0.49), PayPal takes $3.98 and you keep $96.02. If the buyer is outside the US (+1.5%), PayPal takes $5.48.",
+      },
+      {
+        question: "How do I get PayPal's lower 2.89% + $0.29 rate?",
+        answer:
+          "Apply for PayPal Expanded / Advanced Credit and Debit Card Payments inside your PayPal Business account—it undercuts even Stripe's 2.9% + $0.30 on US cards.",
+      },
+      {
+        question: "How much should I invoice on PayPal to receive $100 net?",
+        answer:
+          "For a US domestic PayPal Checkout transaction (3.49% + $0.49), invoice $104.13 so you net $100.00 after fees.",
+      },
+    ],
     relatedComparisons: [],
   },
 };
