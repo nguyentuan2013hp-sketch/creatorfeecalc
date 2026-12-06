@@ -133,7 +133,8 @@ export function ComparePageView({
                 <a
                   href={meta.officialUrl}
                   target="_blank"
-                  rel="noopener noreferrer nofollow"
+                  rel="noopener noreferrer sponsored"
+                  data-partner={meta.id}
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-200 hover:text-emerald-300 transition-colors"
                 >
                   {t.officialPricingLabel}
@@ -260,18 +261,18 @@ export function ComparePageView({
                 </ul>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                 <Link
                   href={lp(`/${meta.slug}`)}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
                 >
                   {openCalcLabel}
-                  <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
                 <a
                   href={meta.officialUrl}
                   target="_blank"
-                  rel="noopener noreferrer nofollow"
+                  rel="noopener noreferrer sponsored"
+                  data-partner={meta.id}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-emerald-700"
                 >
                   {t.officialPricingLabel}

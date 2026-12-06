@@ -1047,3 +1047,286 @@ export function formatNotFoundCopy(locale: Locale): {
       };
   }
 }
+
+export function formatStartWithCta(locale: Locale, platformName: string): string {
+  switch (locale) {
+    case "zh": return `前往开通 ${platformName}`;
+    case "es": return `Empezar con ${platformName}`;
+    case "ja": return `${platformName} を始める`;
+    case "de": return `Mit ${platformName} starten`;
+    case "fr": return `Démarrer avec ${platformName}`;
+    case "pt": return `Começar com ${platformName}`;
+    default: return `Start with ${platformName}`;
+  }
+}
+
+export function formatSwitchAndSaveCta(
+  locale: Locale,
+  winnerName: string,
+  savingsStr: string,
+  isReverse = false
+): string {
+  if (isReverse) {
+    switch (locale) {
+      case "zh": return `切换至 ${winnerName} · 每单省 ${savingsStr}`;
+      case "es": return `Cambiar a ${winnerName} · Ahorra ${savingsStr}/venta`;
+      case "ja": return `${winnerName} に切替 · 1件 ${savingsStr} 節約`;
+      case "de": return `Zu ${winnerName} wechseln · ${savingsStr}/Order sparen`;
+      case "fr": return `Passer à ${winnerName} · −${savingsStr}/vente`;
+      case "pt": return `Mudar para ${winnerName} · Economize ${savingsStr}/venda`;
+      default: return `Switch to ${winnerName} · Save ${savingsStr}/sale`;
+    }
+  }
+  switch (locale) {
+    case "zh": return `切换至 ${winnerName} · 年省 ${savingsStr}`;
+    case "es": return `Cambiar a ${winnerName} · Ahorra ${savingsStr}/año`;
+    case "ja": return `${winnerName} に切替 · 年 ${savingsStr} 節約`;
+    case "de": return `Zu ${winnerName} wechseln · ${savingsStr}/J sparen`;
+    case "fr": return `Passer à ${winnerName} · Économisez ${savingsStr}/an`;
+    case "pt": return `Mudar para ${winnerName} · Economize ${savingsStr}/ano`;
+    default: return `Switch to ${winnerName} · Save ${savingsStr}/yr`;
+  }
+}
+
+export function formatTryAltCta(locale: Locale, altShortName: string): string {
+  switch (locale) {
+    case "zh": return `试用 ${altShortName}`;
+    case "es": return `Probar ${altShortName}`;
+    case "ja": return `${altShortName} を試す`;
+    case "de": return `${altShortName} testen`;
+    case "fr": return `Essayer ${altShortName}`;
+    case "pt": return `Testar ${altShortName}`;
+    default: return `Try ${altShortName}`;
+  }
+}
+
+export function formatTableTopStartCta(locale: Locale): string {
+  switch (locale) {
+    case "zh": return "去开通";
+    case "es": return "Empezar";
+    case "ja": return "始める";
+    case "de": return "Starten";
+    case "fr": return "Démarrer";
+    case "pt": return "Começar";
+    default: return "Start";
+  }
+}
+
+export function formatPartnerDisclosure(locale: Locale): string {
+  switch (locale) {
+    case "zh": return "直达官网 · 可能含合作推广链接，对您零额外费用";
+    case "es": return "Sitio oficial · puede incluir enlace de socio sin costo extra";
+    case "ja": return "公式サイト · 提携リンクを含む場合があります（追加費用 $0）";
+    case "de": return "Offizielle Seite · ggf. Partnerlink ohne Mehrkosten";
+    case "fr": return "Site officiel · peut inclure un lien partenaire sans surcoût";
+    case "pt": return "Site oficial · pode conter link de parceiro sem custo extra";
+    default: return "Official site · may include partner link at $0 extra cost";
+  }
+}
+
+export function formatProReportCopy(locale: Locale): {
+  buttonLabel: string;
+  proBadge: string;
+  earlyAccessBadge: string;
+  title: string;
+  subtitle: string;
+  priceTag: string;
+  priceScope: string;
+  includedHeading: string;
+  bullets: string[];
+  emailLabel: string;
+  emailPlaceholder: string;
+  emailInvalidError: string;
+  submitBtn: string;
+  privacyNote: string;
+  successTitle: string;
+  successBody: string;
+  customContactPrefix: string;
+  customContactCta: string;
+  closeLabel: string;
+} {
+  switch (locale) {
+    case "zh":
+      return {
+        buttonLabel: "年度税费与汇损报告 (PDF/Excel)",
+        proBadge: "Pro",
+        earlyAccessBadge: "Early Access · 今日不扣费",
+        title: "年度税费与汇损明细报告 (PDF + Excel)",
+        subtitle: "根据你当前的定价与销量参数，生成可直接发给会计师或团队复盘的单次完整对比报告。",
+        priceTag: "$9 一次性早鸟价",
+        priceScope: "单次导出报告 · 无订阅扣费",
+        includedHeading: "报告包含内容",
+        bullets: [
+          "全部 15 家平台年度净收入、通道费与月租分摊明细（PDF + Excel）",
+          "阶梯套餐费率拐点测算（含 Polar、Payhip、Ko-fi 升级临界销量）",
+          "国际卡附加费、PayPal 分流与非美元提现 FX 汇损逐项拆解",
+        ],
+        emailLabel: "接收上线早鸟通知的邮箱",
+        emailPlaceholder: "you@example.com",
+        emailInvalidError: "请输入有效的电子邮箱地址。",
+        submitBtn: "上线时通知我",
+        privacyNote: "仅用于验证需求热度：不会扣款，也不会将你的邮箱发送到任何公开埋点或第三方分析。",
+        successTitle: "已为你登记早鸟名额",
+        successBody: "感谢反馈！该功能目前处于早期验证阶段，今日不会产生任何费用。",
+        customContactPrefix: "现在就急需定制导出报告？可直接邮件联系：",
+        customContactCta: "发送定制邮件",
+        closeLabel: "关闭弹窗",
+      };
+    case "es":
+      return {
+        buttonLabel: "Informe Anual de Impuestos y FX (PDF/Excel)",
+        proBadge: "Pro",
+        earlyAccessBadge: "Early Access · Sin cobro hoy",
+        title: "Informe Anual de Impuestos y FX (PDF + Excel)",
+        subtitle: "Un informe único basado en tus precios y ventas actuales, listo para compartir con tu contador o equipo.",
+        priceTag: "$9 pago único",
+        priceScope: "Informe único · sin suscripción",
+        includedHeading: "Qué incluirá el informe",
+        bullets: [
+          "Ingreso neto anual de las 15 plataformas con desglose completo en PDF y Excel",
+          "Puntos de equilibrio por nivel de plan (Polar, Payhip, Ko-fi y más)",
+          "Desglose de recargos por tarjeta internacional, PayPal y conversión FX",
+        ],
+        emailLabel: "Tu correo para acceso anticipado",
+        emailPlaceholder: "tu@ejemplo.com",
+        emailInvalidError: "Ingresa un correo electrónico válido.",
+        submitBtn: "Avísame al lanzamiento",
+        privacyNote: "Sin cobros hoy. Tu correo no se envía a URLs de analítica ni registros públicos.",
+        successTitle: "Lugar de acceso anticipado registrado",
+        successBody: "Gracias por tu interés. Esta función está en acceso anticipado y no se realiza ningún cargo hoy.",
+        customContactPrefix: "¿Necesitas un informe personalizado ahora? Escríbenos a:",
+        customContactCta: "Solicitar por correo",
+        closeLabel: "Cerrar ventana",
+      };
+    case "ja":
+      return {
+        buttonLabel: "年間税務・為替レポート (PDF/Excel)",
+        proBadge: "Pro",
+        earlyAccessBadge: "Early Access · 本日の課金なし",
+        title: "年間税務・為替コスト詳細レポート (PDF + Excel)",
+        subtitle: "現在の価格・販売数に基づく15社比較を、確定申告や社内共有に使える単発レポートとして出力します。",
+        priceTag: "$9 買い切り（早期価格）",
+        priceScope: "1回限りのレポート出力 · サブスクなし",
+        includedHeading: "レポートに含まれる内容",
+        bullets: [
+          "全15プラットフォームの年間手取り・手数料内訳（PDF + Excel 出力）",
+          "プラン切替の損益分岐点分析（Polar・Payhip・Ko-fi 等の最適プラン）",
+          "海外カード加算・PayPal 比率・非USD出金の為替差損（FX）詳細",
+        ],
+        emailLabel: "公開通知を受け取るメールアドレス",
+        emailPlaceholder: "you@example.com",
+        emailInvalidError: "有効なメールアドレスを入力してください。",
+        submitBtn: "公開時に通知を受け取る",
+        privacyNote: "本日は課金されません。メールアドレスは分析URLや公開ログには一切送信されません。",
+        successTitle: "早期アクセスの登録を受け付けました",
+        successBody: "ご関心ありがとうございます。現在リリース準備中のため、本日の課金はありません。",
+        customContactPrefix: "今すぐカスタムレポートが必要な場合は直接メールでご相談ください：",
+        customContactCta: "メールで問い合わせる",
+        closeLabel: "閉じる",
+      };
+    case "de":
+      return {
+        buttonLabel: "Jahres-Steuer- & FX-Bericht (PDF/Excel)",
+        proBadge: "Pro",
+        earlyAccessBadge: "Early Access · Heute keine Zahlung",
+        title: "Jahres-Steuer- & FX-Bericht (PDF + Excel)",
+        subtitle: "Einmaliger Komplettbericht auf Basis Ihrer aktuellen Werte – bereit für Steuerberatung oder Team-Planung.",
+        priceTag: "$9 einmalig",
+        priceScope: "Einzelbericht · kein Abo",
+        includedHeading: "Im Bericht enthalten",
+        bullets: [
+          "Jahres-Netto aller 15 Plattformen mit Gebühren-Aufschlüsselung (PDF + Excel)",
+          "Tarif-Schwellenwerte & Break-even-Punkte (z. B. Polar, Payhip, Ko-fi)",
+          "Detailanalyse für Auslandskarten, PayPal-Anteil und FX-Wechselkursverluste",
+        ],
+        emailLabel: "E-Mail für den Early-Access-Start",
+        emailPlaceholder: "name@beispiel.de",
+        emailInvalidError: "Bitte geben Sie eine gültige E-Mail-Adresse ein.",
+        submitBtn: "Zum Start benachrichtigen",
+        privacyNote: "Heute keine Belastung. Ihre E-Mail wird niemals an Analyse-URLs oder öffentliche Logs gesendet.",
+        successTitle: "Early-Access-Interesse vorgemerkt",
+        successBody: "Vielen Dank! Diese Funktion befindet sich im Early Access – heute fallen keine Kosten an.",
+        customContactPrefix: "Sie brauchen sofort einen individuellen Export? Schreiben Sie uns direkt:",
+        customContactCta: "Per E-Mail anfragen",
+        closeLabel: "Dialog schließen",
+      };
+    case "fr":
+      return {
+        buttonLabel: "Rapport Annuel Taxes & FX (PDF/Excel)",
+        proBadge: "Pro",
+        earlyAccessBadge: "Early Access · Aucun débit aujourd'hui",
+        title: "Rapport Annuel Taxes & FX (PDF + Excel)",
+        subtitle: "Un rapport ponctuel généré d'après vos paramètres actuels, prêt pour votre comptable ou votre équipe.",
+        priceTag: "$9 paiement unique",
+        priceScope: "Rapport unique · sans abonnement",
+        includedHeading: "Contenu du rapport",
+        bullets: [
+          "Revenu net annuel sur les 15 plateformes avec détail complet (PDF + Excel)",
+          "Seuils de rentabilité des forfaits (Polar, Payhip, Ko-fi, etc.)",
+          "Détail des frais de cartes internationales, PayPal et pertes de change FX",
+        ],
+        emailLabel: "Votre e-mail pour l'accès anticipé",
+        emailPlaceholder: "vous@exemple.fr",
+        emailInvalidError: "Veuillez saisir une adresse e-mail valide.",
+        submitBtn: "M'avertir au lancement",
+        privacyNote: "Aucun paiement aujourd'hui. Votre e-mail n'est jamais transmis aux URL d'analyse ni aux journaux publics.",
+        successTitle: "Place en accès anticipé enregistrée",
+        successBody: "Merci ! Cette option est en accès anticipé et aucun frais n'est facturé aujourd'hui.",
+        customContactPrefix: "Besoin d'un export sur mesure dès maintenant ? Contactez-nous :",
+        customContactCta: "Nous écrire par e-mail",
+        closeLabel: "Fermer la fenêtre",
+      };
+    case "pt":
+      return {
+        buttonLabel: "Relatório Anual de Impostos e FX (PDF/Excel)",
+        proBadge: "Pro",
+        earlyAccessBadge: "Early Access · Sem cobrança hoje",
+        title: "Relatório Anual de Impostos e FX (PDF + Excel)",
+        subtitle: "Relatório avulso baseado nos seus valores atuais, pronto para compartilhar com sua contabilidade ou equipe.",
+        priceTag: "$9 pagamento único",
+        priceScope: "Relatório único · sem assinatura",
+        includedHeading: "O que estará incluído",
+        bullets: [
+          "Receita líquida anual nas 15 plataformas com detalhamento completo (PDF + Excel)",
+          "Pontos de virada entre planos (Polar, Payhip, Ko-fi e mais)",
+          "Detalhamento de taxas de cartão internacional, PayPal e perda cambial FX",
+        ],
+        emailLabel: "Seu e-mail para aviso de lançamento",
+        emailPlaceholder: "voce@exemplo.com",
+        emailInvalidError: "Informe um endereço de e-mail válido.",
+        submitBtn: "Avise-me no lançamento",
+        privacyNote: "Nenhuma cobrança hoje. Seu e-mail nunca é enviado para URLs de analytics ou logs públicos.",
+        successTitle: "Interesse no acesso antecipado registrado",
+        successBody: "Obrigado! Este recurso está em acesso antecipado e não há nenhuma cobrança hoje.",
+        customContactPrefix: "Precisa de um relatório personalizado agora? Fale direto por e-mail:",
+        customContactCta: "Solicitar por e-mail",
+        closeLabel: "Fechar janela",
+      };
+    default:
+      return {
+        buttonLabel: "Annual Tax & FX Report (PDF/Excel)",
+        proBadge: "Pro",
+        earlyAccessBadge: "Early Access · No charge today",
+        title: "Annual Tax & FX Report (PDF + Excel)",
+        subtitle: "A single-report export tailored to your current inputs—ready for your accountant, co-founder, or annual review.",
+        priceTag: "$9 one-time",
+        priceScope: "Single report export · no subscription",
+        includedHeading: "What's included in the export",
+        bullets: [
+          "Full 15-platform annual net payout & fee breakdown in PDF + Excel",
+          "Tiered plan crossover thresholds (Polar, Payhip, Ko-fi & fixed-plan math)",
+          "International card, PayPal split, and non-USD payout FX spread audit",
+        ],
+        emailLabel: "Email for early-access launch notice",
+        emailPlaceholder: "you@example.com",
+        emailInvalidError: "Please enter a valid email address.",
+        submitBtn: "Notify me at launch",
+        privacyNote: "No payment today. Your email is never sent to analytics URLs or public logs.",
+        successTitle: "You're on the Early Access list",
+        successBody: "Thanks for the vote! This export is in Early Access—no payment is collected today.",
+        customContactPrefix: "Need a custom export right now? Email us directly:",
+        customContactCta: "Request via email",
+        closeLabel: "Close dialog",
+      };
+  }
+}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  ArrowUpRight,
   Check,
   CheckCircle2,
   Copy,
@@ -41,7 +42,9 @@ import {
   formatOpenPlatformCalcAria,
   formatOpenPlatformOfficialPageBtn,
   formatPlatformShareSummary,
+  formatTryAltCta,
 } from "@/data/locales/formatters";
+import { ProReportButton } from "@/components/ProReportButton";
 import { localizePath, type Locale } from "@/lib/locales";
 import { PRESERVE_DRAFT_KEY, UI_COPY, useLanguage } from "@/lib/i18n";
 import { buildLocalQuickPrices, formatRateDisplay, useCurrency } from "@/lib/currency";
@@ -1234,18 +1237,19 @@ export function PlatformCalculator({ platformId, locale: explicitLocale }: Props
         <section className="lg:col-span-7 flex flex-col gap-5">
           {/* Primary Metric Card */}
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm">
-            {/* Compact Toolbar: Official link + Share / Copy */}
+            {/* Compact Toolbar: Official link + Share / Copy / Pro Report */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <a
                 href={platformRates[platformId]?.officialUrl || meta.officialUrl}
                 target="_blank"
-                rel="noopener noreferrer nofollow"
+                rel="noopener noreferrer sponsored"
+                data-partner={platformId}
                 className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-colors"
               >
                 {formatOpenPlatformOfficialPageBtn(locale, meta.name)}
                 <ExternalLink className="h-3 w-3" />
               </a>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handleCopyLink}
@@ -1270,6 +1274,12 @@ export function PlatformCalculator({ platformId, locale: explicitLocale }: Props
                   )}
                   {copiedMode === "summary" ? t.copiedSummary : t.copySummary}
                 </button>
+                <ProReportButton
+                  locale={locale}
+                  contextKey={platformId}
+                  snapshotSummary={`$${numericPrice} × ${numericSales}/mo · ${meta.shortName}`}
+                  compact
+                />
               </div>
             </div>
 
@@ -1600,19 +1610,10 @@ export function PlatformCalculator({ platformId, locale: explicitLocale }: Props
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Link
                             href={altHref}
-                            className="text-sm font-semibold text-slate-900 hover:text-emerald-700"
+                            className="text-sm font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
                           >
                             {altMeta.name}
                           </Link>
-                          <a
-                            href={platformRates[alt.platformId]?.officialUrl || altMeta.officialUrl}
-                            target="_blank"
-                            rel="noopener noreferrer nofollow"
-                            className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 hover:border-emerald-400 hover:text-emerald-700"
-                          >
-                            {t.officialFeeShort}
-                            <ExternalLink className="h-2.5 w-2.5" />
-                          </a>
                           {altMeta.isMoR ? (
                             <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                               {t.morBadgeShort}
@@ -1645,15 +1646,25 @@ export function PlatformCalculator({ platformId, locale: explicitLocale }: Props
                           </p>
                         )}
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 font-mono text-xs font-bold text-emerald-800 tabular-nums">
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           {t.saveYrPrefix} {formatCurrency(annualDiff)}
                           {t.yrSuffix}
                         </span>
+                        <a
+                          href={platformRates[alt.platformId]?.officialUrl || altMeta.officialUrl}
+                          target="_blank"
+                          rel="noopener noreferrer sponsored"
+                          data-partner={alt.platformId}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50/90 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-colors whitespace-nowrap"
+                        >
+                          {formatTryAltCta(locale, altMeta.shortName)}
+                          <ArrowUpRight className="h-3 w-3 shrink-0" />
+                        </a>
                         <Link
                           href={altHref}
-                          className="text-slate-400 hover:text-emerald-700"
+                          className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-emerald-700 transition-colors"
                           aria-label={formatOpenPlatformCalcAria(locale, altMeta.name)}
                         >
                           <ArrowRight className="h-4 w-4" />

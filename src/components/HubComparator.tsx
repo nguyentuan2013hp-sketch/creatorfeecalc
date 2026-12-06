@@ -16,7 +16,6 @@ import {
   ChevronUp,
   Copy,
   Download,
-  ExternalLink,
   Link2,
   Pencil,
   RefreshCw,
@@ -65,9 +64,14 @@ import {
   formatNegativeNetNotice,
   formatOpenPlatformCalcTitle,
   formatOpenPlatformOfficialTitle,
+  formatPartnerDisclosure,
+  formatStartWithCta,
   formatSunsetShortBadge,
+  formatSwitchAndSaveCta,
+  formatTableTopStartCta,
   formatTurnOffIntlBtn,
 } from "@/data/locales/formatters";
+import { ProReportButton } from "@/components/ProReportButton";
 import { matchesPlatformSearch } from "@/lib/platformSearch";
 import { localizePath, type Locale } from "@/lib/locales";
 import { PRESERVE_DRAFT_KEY, UI_COPY, useLanguage } from "@/lib/i18n";
@@ -866,6 +870,11 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
             )}
             {copiedMode === "csv" ? t.csvExportedBtn : t.exportCsvBtn}
           </button>
+          <ProReportButton
+            locale={locale}
+            contextKey="hub"
+            snapshotSummary={`$${numericPrice} × ${numericSales}/mo · ${currency}`}
+          />
         </div>
       </div>
 
@@ -1459,7 +1468,8 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                   <a
                     href="https://wise.com/us/business/"
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener noreferrer sponsored"
+                    data-partner="wise"
                     className="inline-flex items-center gap-0.5 font-bold text-emerald-700 hover:underline shrink-0"
                   >
                     {t.fxWiseLinkText}
@@ -1531,7 +1541,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
           {/* 3-Card Live KPI Strip */}
           <div className="grid gap-3 sm:grid-cols-3">
             {bestRow && (
-              <div className="min-w-0 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4 shadow-sm flex flex-col justify-between">
+              <div className="min-w-0 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4 shadow-sm flex flex-col justify-between gap-3">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
@@ -1542,10 +1552,9 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     <Link
                       href={buildCalcHref(`/${PLATFORMS[bestRow.platformId].slug}`, carryParams)}
-                      className="text-lg font-extrabold text-slate-950 hover:text-emerald-700 truncate inline-flex items-center gap-1 transition-colors"
+                      className="text-lg font-extrabold text-slate-950 hover:text-emerald-700 truncate transition-colors"
                     >
-                      <span className="truncate">{PLATFORMS[bestRow.platformId].name}</span>
-                      <ArrowUpRight className="h-4 w-4 text-emerald-600 shrink-0" />
+                      {PLATFORMS[bestRow.platformId].name}
                     </Link>
                   </div>
                   <p
@@ -1568,31 +1577,39 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                     </p>
                   )}
                 </div>
-                <div className="mt-2 pt-2 border-t border-emerald-100 flex items-center justify-between text-[11px]">
-                  <Link
-                    href={buildCalcHref(`/${PLATFORMS[bestRow.platformId].slug}`, carryParams)}
-                    className="font-semibold text-emerald-800 hover:underline"
-                  >
-                    {t.kpiCalcLink}
-                  </Link>
+                <div className="pt-2.5 border-t border-emerald-100 space-y-2">
                   <a
                     href={
                       platformRates[bestRow.platformId]?.officialUrl ||
                       PLATFORMS[bestRow.platformId].officialUrl
                     }
                     target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-emerald-700"
+                    rel="noopener noreferrer sponsored"
+                    data-partner={bestRow.platformId}
+                    className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
                   >
-                    {t.kpiOfficialLink}
-                    <ExternalLink className="h-2.5 w-2.5" />
+                    <span className="truncate">
+                      {formatStartWithCta(locale, PLATFORMS[bestRow.platformId].shortName)}
+                    </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                   </a>
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <Link
+                      href={buildCalcHref(`/${PLATFORMS[bestRow.platformId].slug}`, carryParams)}
+                      className="font-semibold text-emerald-800 hover:underline shrink-0"
+                    >
+                      {t.kpiCalcLink}
+                    </Link>
+                  </div>
+                  <p className="text-[10px] leading-snug text-slate-500">
+                    {formatPartnerDisclosure(locale)}
+                  </p>
                 </div>
               </div>
             )}
 
             {bestMorRow && (
-              <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
+              <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between gap-3">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -1603,10 +1620,9 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     <Link
                       href={buildCalcHref(`/${PLATFORMS[bestMorRow.platformId].slug}`, carryParams)}
-                      className="text-lg font-extrabold text-slate-950 hover:text-emerald-700 truncate inline-flex items-center gap-1 transition-colors"
+                      className="text-lg font-extrabold text-slate-950 hover:text-emerald-700 truncate transition-colors"
                     >
-                      <span className="truncate">{PLATFORMS[bestMorRow.platformId].name}</span>
-                      <ArrowUpRight className="h-4 w-4 text-slate-400 shrink-0" />
+                      {PLATFORMS[bestMorRow.platformId].name}
                     </Link>
                   </div>
                   <p
@@ -1629,30 +1645,38 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                     </p>
                   )}
                 </div>
-                <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                  <Link
-                    href={buildCalcHref(`/${PLATFORMS[bestMorRow.platformId].slug}`, carryParams)}
-                    className="font-semibold text-emerald-700 hover:underline"
-                  >
-                    {t.kpiCalcLink}
-                  </Link>
+                <div className="pt-2.5 border-t border-slate-100 space-y-2">
                   <a
                     href={
                       platformRates[bestMorRow.platformId]?.officialUrl ||
                       PLATFORMS[bestMorRow.platformId].officialUrl
                     }
                     target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-emerald-700"
+                    rel="noopener noreferrer sponsored"
+                    data-partner={bestMorRow.platformId}
+                    className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-colors"
                   >
-                    {t.kpiOfficialLink}
-                    <ExternalLink className="h-2.5 w-2.5" />
+                    <span className="truncate">
+                      {formatStartWithCta(locale, PLATFORMS[bestMorRow.platformId].shortName)}
+                    </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                   </a>
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <Link
+                      href={buildCalcHref(`/${PLATFORMS[bestMorRow.platformId].slug}`, carryParams)}
+                      className="font-semibold text-emerald-700 hover:underline shrink-0"
+                    >
+                      {t.kpiCalcLink}
+                    </Link>
+                  </div>
+                  <p className="text-[10px] leading-snug text-slate-500">
+                    {formatPartnerDisclosure(locale)}
+                  </p>
                 </div>
               </div>
             )}
 
-            <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
+            <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between gap-3">
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -1676,11 +1700,40 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                       : `+${formatLocal(maxSpread, true)}${t.yrSuffix}`}
                   </p>
                 )}
+                <p className="mt-1 text-[11px] text-slate-500 truncate">
+                  {mode === "reverse" ? revLabels.kpiSpreadSub : t.kpiVsHighest}
+                  {worstRow ? ` (${PLATFORMS[worstRow.platformId].shortName})` : ""}
+                </p>
               </div>
-              <p className="mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500 truncate">
-                {mode === "reverse" ? revLabels.kpiSpreadSub : t.kpiVsHighest}
-                {worstRow ? ` (${PLATFORMS[worstRow.platformId].shortName})` : ""}
-              </p>
+              {bestRow && (
+                <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
+                  <a
+                    href={
+                      platformRates[bestRow.platformId]?.officialUrl ||
+                      PLATFORMS[bestRow.platformId].officialUrl
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer sponsored"
+                    data-partner={bestRow.platformId}
+                    className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-slate-900 px-2.5 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
+                  >
+                    <span className="truncate">
+                      {formatSwitchAndSaveCta(
+                        locale,
+                        PLATFORMS[bestRow.platformId].shortName,
+                        mode === "reverse"
+                          ? formatCurrency(maxSpread)
+                          : `$${Math.round(maxSpread).toLocaleString("en-US")}`,
+                        mode === "reverse"
+                      )}
+                    </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                  </a>
+                  <p className="text-[10px] leading-snug text-slate-500">
+                    {formatPartnerDisclosure(locale)}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1870,10 +1923,9 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                             <div className="flex flex-wrap items-center gap-1.5">
                               <Link
                                 href={detailHref}
-                                className="font-bold text-sm text-slate-950 hover:text-emerald-700 inline-flex items-center gap-0.5"
+                                className="font-bold text-sm text-slate-950 hover:text-emerald-700 hover:underline truncate"
                               >
-                                <span className="truncate">{meta.name}</span>
-                                <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                {meta.name}
                               </Link>
                               {meta.isMoR ? (
                                 <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
@@ -1926,11 +1978,17 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                           <a
                             href={officialHref}
                             target="_blank"
-                            rel="noopener noreferrer nofollow"
-                            className="inline-flex items-center gap-0.5 rounded-md border border-emerald-200 bg-emerald-50/70 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800"
+                            rel="noopener noreferrer sponsored"
+                            data-partner={row.platformId}
+                            title={formatOpenPlatformOfficialTitle(locale, meta.name)}
+                            className={
+                              idx < 3 && !unsupported
+                                ? "inline-flex items-center gap-0.5 rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-bold text-white shadow-xs hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0"
+                                : "inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-emerald-400 hover:text-emerald-800 transition-colors whitespace-nowrap shrink-0"
+                            }
                           >
-                            {t.officialShort}
-                            <ExternalLink className="h-2.5 w-2.5" />
+                            {idx < 3 && !unsupported ? formatTableTopStartCta(locale) : t.officialShort}
+                            <ArrowUpRight className="h-2.5 w-2.5 shrink-0" />
                           </a>
                         </div>
                       </div>
@@ -2116,21 +2174,27 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <Link
                                     href={detailHref}
-                                    className="font-semibold text-slate-950 hover:text-emerald-700 inline-flex items-center gap-0.5 transition-colors"
+                                    className="font-semibold text-slate-950 hover:text-emerald-700 hover:underline truncate transition-colors"
                                     title={formatOpenPlatformCalcTitle(locale, meta.name)}
                                   >
-                                    <span className="truncate">{meta.name}</span>
-                                    <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                                    {meta.name}
                                   </Link>
                                   <a
                                     href={platformRates[row.platformId]?.officialUrl || meta.officialUrl}
                                     target="_blank"
-                                    rel="noopener noreferrer nofollow"
+                                    rel="noopener noreferrer sponsored"
+                                    data-partner={row.platformId}
                                     title={formatOpenPlatformOfficialTitle(locale, meta.name)}
-                                    className="inline-flex items-center gap-0.5 rounded-md border border-emerald-200 bg-emerald-50/70 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 hover:border-emerald-400 hover:bg-emerald-100 transition-colors whitespace-nowrap"
+                                    className={
+                                      idx < 3 && !unsupported
+                                        ? "inline-flex items-center gap-0.5 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0"
+                                        : "inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-emerald-400 hover:text-emerald-800 transition-colors whitespace-nowrap shrink-0"
+                                    }
                                   >
-                                    {t.officialFeeShort}
-                                    <ExternalLink className="h-2.5 w-2.5" />
+                                    {idx < 3 && !unsupported
+                                      ? formatTableTopStartCta(locale)
+                                      : t.officialFeeShort}
+                                    <ArrowUpRight className="h-2.5 w-2.5 shrink-0" />
                                   </a>
                                 </div>
                                 <div className="mt-0.5 flex flex-wrap items-center gap-1">
