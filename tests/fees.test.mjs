@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   calculateBreakEvenCrossover,
   calculatePlatformFee,
@@ -48,7 +50,18 @@ import {
   formatCompareReverseBadge,
   formatCreemQuickTableBadge,
   formatNotFoundCopy,
+  formatStartWithCta,
+  formatSwitchAndSaveCta,
+  formatTryAltCta,
+  formatTableTopStartCta,
+  formatPartnerDisclosure,
+  formatProReportCopy,
 } from "../src/data/locales/formatters.ts";
+import {
+  PRO_REPORT_WAITLIST_VALUE,
+  isValidWaitlistEmail,
+  buildProReportEventPayload,
+} from "../src/lib/proReport.ts";
 import { TRUST_COPY } from "../src/data/locales/trust.ts";
 import { buildCalcHref, parseCalcSearchParams } from "../src/lib/queryParams.ts";
 import { buildLocalQuickPrices } from "../src/lib/currencyUtils.ts";
@@ -937,4 +950,113 @@ test("New compare reverse, Creem badge, 404, and contact copy formatters localiz
       assert.notEqual(contact.copyEmail, TRUST_COPY.en.contact.copyEmail);
     }
   }
+});
+
+test("Outbound CTA and Fake-door Pro Report copy localize across all 7 locales without Unlimited", () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    const startCta = formatStartWithCta(locale, "Payhip");
+    const switchFwd = formatSwitchAndSaveCta(locale, "Payhip", "$1,200", false);
+    const switchRev = formatSwitchAndSaveCta(locale, "Payhip", "$1.40", true);
+    const tryAlt = formatTryAltCta(locale, "Whop");
+    const topStart = formatTableTopStartCta(locale);
+    const disclosure = formatPartnerDisclosure(locale);
+    const pro = formatProReportCopy(locale);
+
+    assert.ok(startCta.includes("Payhip"));
+    assert.ok(switchFwd.includes("Payhip") && switchFwd.includes("$1,200"));
+    assert.ok(switchRev.includes("Payhip") && switchRev.includes("$1.40"));
+    assert.ok(tryAlt.includes("Whop"));
+    assert.ok(topStart.length >= 2);
+    assert.ok(disclosure.length > 10);
+    assert.ok(pro.buttonLabel.length > 5 && pro.priceTag.includes("$9"));
+    assert.equal(pro.bullets.length, 3);
+
+    const allProText = [
+      pro.buttonLabel,
+      pro.earlyAccessBadge,
+      pro.title,
+      pro.subtitle,
+      pro.priceTag,
+      pro.priceScope,
+      ...pro.bullets,
+      pro.successTitle,
+      pro.successBody,
+    ].join(" ");
+    assert.ok(!/unlimited/i.test(allProText), `Unexpected "Unlimited" in ${locale} Pro Report copy`);
+
+    if (locale !== "en") {
+      assert.notEqual(startCta, formatStartWithCta("en", "Payhip"));
+      assert.notEqual(switchFwd, formatSwitchAndSaveCta("en", "Payhip", "$1,200", false));
+      assert.notEqual(tryAlt, formatTryAltCta("en", "Whop"));
+      assert.notEqual(disclosure, formatPartnerDisclosure("en"));
+      assert.notEqual(pro.buttonLabel, formatProReportCopy("en").buttonLabel);
+    }
+  }
+});
+
+test("Fake-door Pro Report validation and zero-PII telemetry payloads", () => {
+  assert.equal(isValidWaitlistEmail("creator@example.com"), true);
+  assert.equal(isValidWaitlistEmail("  alice+test@sub.domain.co  "), true);
+  assert.equal(isValidWaitlistEmail(""), false);
+  assert.equal(isValidWaitlistEmail("not-an-email"), false);
+  assert.equal(isValidWaitlistEmail("user@domain"), false);
+
+  const clickEv = buildProReportEventPayload("click", "hub");
+  assert.deepEqual(clickEv, {
+    eventName: "pro_report_click",
+    params: { plat: "hub" },
+  });
+
+  const waitlistEv = buildProReportEventPayload("waitlist", "gumroad-vs-payhip");
+  assert.deepEqual(waitlistEv, {
+    eventName: "pro_report_waitlist",
+    params: { plat: "gumroad-vs-payhip", val: PRO_REPORT_WAITLIST_VALUE },
+  });
+  assert.equal(PRO_REPORT_WAITLIST_VALUE, "annual_pdf_excel_9");
+
+  // Ensure serialized payload never contains "@" or email keys
+  const serialized = JSON.stringify(waitlistEv);
+  assert.ok(!serialized.includes("@"));
+  assert.ok(!serialized.includes("email"));
+});
+
+test("tracking.json preserves all 16 empty affiliateUrls and CTA/404 contracts hold", () => {
+  const root = process.cwd();
+  const tracking = JSON.parse(fs.readFileSync(path.join(root, "public/tracking.json"), "utf8"));
+  const entries = Object.entries(tracking.affiliateUrls);
+  assert.equal(entries.length, 16);
+  for (const [partner, url] of entries) {
+    assert.equal(url, "", `Expected empty affiliateUrl for ${partner}`);
+  }
+
+  // HubComparator: no internal <Link> should contain <ArrowUpRight
+  const hubSrc = fs.readFileSync(path.join(root, "src/components/HubComparator.tsx"), "utf8");
+  const internalLinkBlocks = hubSrc.match(/<Link[\s\S]*?<\/Link>/g) || [];
+  for (const block of internalLinkBlocks) {
+    assert.ok(
+      !block.includes("ArrowUpRight"),
+      `Internal <Link> in HubComparator.tsx must not use ArrowUpRight: ${block.slice(0, 120)}`
+    );
+  }
+  assert.ok(hubSrc.includes('data-partner={bestRow.platformId}'));
+  assert.ok(hubSrc.includes('data-partner={bestMorRow.platformId}'));
+  assert.ok(hubSrc.includes('data-partner={row.platformId}'));
+  assert.ok(hubSrc.includes('rel="noopener noreferrer sponsored"'));
+
+  // CompareCalculator & ComparePageView: data-partner + no double arrow
+  const compCalcSrc = fs.readFileSync(path.join(root, "src/components/CompareCalculator.tsx"), "utf8");
+  assert.ok(compCalcSrc.includes('data-partner={winnerMeta.id}'));
+  assert.ok(compCalcSrc.includes('data-partner={meta.id}'));
+  const compViewSrc = fs.readFileSync(path.join(root, "src/components/ComparePageView.tsx"), "utf8");
+  assert.ok(!compViewSrc.includes("{openCalcLabel}\n                  <ArrowRight"));
+  assert.ok(!compViewSrc.includes("{openCalcLabel}\r\n                  <ArrowRight"));
+
+  // PlatformCalculator: alternatives outbound CTA has data-partner
+  const platCalcSrc = fs.readFileSync(path.join(root, "src/components/PlatformCalculator.tsx"), "utf8");
+  assert.ok(platCalcSrc.includes('data-partner={alt.platformId}'));
+  assert.ok(platCalcSrc.includes('data-partner={platformId}'));
+
+  // 404 metadata title does not duplicate brand suffix
+  const notFoundSrc = fs.readFileSync(path.join(root, "src/app/not-found.tsx"), "utf8");
+  assert.ok(!notFoundSrc.includes("| CreatorFeeCalc"));
 });

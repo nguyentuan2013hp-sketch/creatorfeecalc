@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { NotFoundView } from "@/components/NotFoundView";
 
 export const metadata: Metadata = {
-  title: "404 Page Not Found | CreatorFeeCalc",
+  title: "404 Page Not Found",
   robots: { index: false, follow: true },
 };
 

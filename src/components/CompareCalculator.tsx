@@ -5,10 +5,10 @@ import Link from "next/link";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowUpRight,
   Award,
   Check,
   CheckCircle2,
-  ExternalLink,
   Link2,
   TrendingUp,
 } from "lucide-react";
@@ -41,8 +41,12 @@ import {
   formatHubReverseLabels,
   formatLocalInputUsdEquiv,
   formatNegativeNetNotice,
+  formatPartnerDisclosure,
+  formatStartWithCta,
+  formatSwitchAndSaveCta,
   formatTurnOffIntlBtn,
 } from "@/data/locales/formatters";
+import { ProReportButton } from "@/components/ProReportButton";
 import { type Locale } from "@/lib/locales";
 import { PRESERVE_DRAFT_KEY, UI_COPY, useLanguage } from "@/lib/i18n";
 import { useCurrency } from "@/lib/currency";
@@ -510,8 +514,9 @@ export function CompareCalculator({ comparison, locale: explicitLocale }: Props)
   const reqWinner = winner === "left" ? leftRequiredPrice : rightRequiredPrice;
   const reqLoser = winner === "left" ? rightRequiredPrice : leftRequiredPrice;
 
-  const winnerName =
-    winner === "left" ? leftMeta.name : winner === "right" ? rightMeta.name : "Tie";
+  const winnerMeta =
+    winner === "left" ? leftMeta : winner === "right" ? rightMeta : null;
+  const winnerName = winnerMeta ? winnerMeta.name : "Tie";
 
   const getHeadlineRate = (id: PlatformId) => {
     const snap = platformRates[id];
@@ -1025,18 +1030,26 @@ export function CompareCalculator({ comparison, locale: explicitLocale }: Props)
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleCopyLink}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
-          >
-            {copiedLink ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
-            ) : (
-              <Link2 className="h-3.5 w-3.5 text-slate-400" />
-            )}
-            {copiedLink ? t.copiedLink : t.copyShareLink}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+            >
+              {copiedLink ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+              ) : (
+                <Link2 className="h-3.5 w-3.5 text-slate-400" />
+              )}
+              {copiedLink ? t.copiedLink : t.copyShareLink}
+            </button>
+            <ProReportButton
+              locale={locale}
+              contextKey={comparison.slug}
+              snapshotSummary={`$${numericPrice} × ${numericSales}/mo · ${leftMeta.shortName} vs ${rightMeta.shortName}`}
+              compact
+            />
+          </div>
         </div>
       </section>
 
@@ -1107,21 +1120,43 @@ export function CompareCalculator({ comparison, locale: explicitLocale }: Props)
               </p>
             </div>
           </div>
-          {winner !== "tie" && (
-            <div className="text-right">
-              <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 font-mono text-sm font-bold text-white tabular-nums">
-                <CheckCircle2 className="h-4 w-4" />
-                {mode === "reverse"
-                  ? `−${formatCurrency(revDiffPerSale)} ${t.perSaleSuffix}`
-                  : `+${formatCurrency(diffAnnual)}${t.yrNetSuffix}`}
-              </span>
+          {winner !== "tie" && winnerMeta && (
+            <div className="flex flex-col sm:items-end gap-2 shrink-0">
+              <div className="flex flex-wrap items-center sm:justify-end gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-100 border border-emerald-300 px-3 py-1.5 font-mono text-xs font-bold text-emerald-900 tabular-nums">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                  {mode === "reverse"
+                    ? `−${formatCurrency(revDiffPerSale)} ${t.perSaleSuffix}`
+                    : `+${formatCurrency(diffAnnual)}${t.yrNetSuffix}`}
+                </span>
+                <a
+                  href={platformRates[winnerMeta.id]?.officialUrl || winnerMeta.officialUrl}
+                  target="_blank"
+                  rel="noopener noreferrer sponsored"
+                  data-partner={winnerMeta.id}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
+                >
+                  <span>
+                    {formatSwitchAndSaveCta(
+                      locale,
+                      winnerMeta.shortName,
+                      formatCurrency(mode === "reverse" ? revDiffPerSale : diffAnnual),
+                      mode === "reverse"
+                    )}
+                  </span>
+                  <ArrowUpRight className="h-4 w-4 shrink-0" />
+                </a>
+              </div>
               {showLocal && (
-                <p className="mt-1 font-mono text-xs font-semibold text-emerald-800 tabular-nums">
+                <p className="font-mono text-xs font-semibold text-emerald-800 tabular-nums">
                   {mode === "reverse"
                     ? `≈ −${formatLocal(revDiffPerSale)}`
                     : `≈ +${formatLocal(diffAnnual, true)}${t.yrSuffix}`}
                 </p>
               )}
+              <p className="text-[10px] text-emerald-900/75">
+                {formatPartnerDisclosure(locale)}
+              </p>
             </div>
           )}
         </div>
@@ -1336,7 +1371,7 @@ export function CompareCalculator({ comparison, locale: explicitLocale }: Props)
                 </div>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                 <Link
                   href={detailHref}
                   className="text-xs font-semibold text-emerald-700 hover:underline"
@@ -1346,11 +1381,18 @@ export function CompareCalculator({ comparison, locale: explicitLocale }: Props)
                 <a
                   href={platformRates[meta.id]?.officialUrl || meta.officialUrl}
                   target="_blank"
-                  rel="noopener noreferrer nofollow"
-                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
+                  rel="noopener noreferrer sponsored"
+                  data-partner={meta.id}
+                  className={
+                    isWin
+                      ? "inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
+                      : "inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+                  }
                 >
-                  {t.officialPricingLabel}
-                  <ExternalLink className="h-3 w-3" />
+                  <span>
+                    {isWin ? formatStartWithCta(locale, meta.shortName) : t.officialPricingLabel}
+                  </span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                 </a>
               </div>
             </div>

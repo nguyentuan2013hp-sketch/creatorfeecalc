@@ -227,7 +227,8 @@ export function PlatformPageView({
           <a
             href={meta.officialUrl}
             target="_blank"
-            rel="noopener noreferrer nofollow"
+            rel="noopener noreferrer sponsored"
+            data-partner={meta.id}
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-sm hover:bg-emerald-400 transition-colors"
           >
             {formatOpenOfficialPlatformPage(locale, meta.name)}
@@ -392,7 +393,8 @@ export function PlatformPageView({
             <a
               href={meta.officialUrl}
               target="_blank"
-              rel="noopener noreferrer nofollow"
+              rel="noopener noreferrer sponsored"
+              data-partner={meta.id}
               className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
             >
               {verifyOfficialText}
