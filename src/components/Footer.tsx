@@ -2,85 +2,89 @@
 
 import Link from "next/link";
 import { SITE_CONFIG } from "@/lib/site";
-import { STANDALONE_PLATFORMS } from "@/data/platforms";
+import { PLATFORMS, STANDALONE_PLATFORMS } from "@/data/platforms";
 import { COMPARISONS } from "@/data/comparisons";
 import { UI_COPY, useLanguage } from "@/lib/i18n";
 
 export function Footer() {
-  const { locale, isZh } = useLanguage();
+  const { locale, lp } = useLanguage();
   const t = UI_COPY[locale];
 
   return (
     <footer className="mt-20 border-t border-slate-200 bg-white">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <div className="grid gap-10 md:grid-cols-4">
-          <div>
-            <p className="text-base font-bold text-slate-900">{SITE_CONFIG.name}</p>
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+        <div className="grid gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-3">
+            <p className="text-base font-extrabold text-slate-950">{SITE_CONFIG.name}</p>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">{t.footerDesc}</p>
-            <p className="mt-3 text-xs text-slate-500">{t.footerVerified}</p>
+            <p className="mt-3 text-xs font-medium text-emerald-700">{t.footerVerified}</p>
           </div>
 
-          <div>
+          <div className="lg:col-span-4">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-900">
               {t.footerCalcHead}
             </h3>
-            <ul className="mt-3 space-y-2 text-sm text-slate-600">
+            <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-slate-600">
               {STANDALONE_PLATFORMS.map((p) => (
                 <li key={p.id}>
-                  <Link href={`/${p.slug}`} className="hover:text-emerald-700 transition-colors">
-                    {p.name} {t.feeCalcSuffix}
+                  <Link href={lp(`/${p.slug}`)} className="hover:text-emerald-700 transition-colors">
+                    {p.shortName} {t.footerFeeSuffix}
                   </Link>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div>
+          <div className="lg:col-span-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-900">
               {t.footerCompHead}
             </h3>
             <ul className="mt-3 space-y-2 text-sm text-slate-600">
-              {COMPARISONS.map((c) => (
-                <li key={c.slug}>
-                  <Link
-                    href={`/compare/${c.slug}`}
-                    className="hover:text-emerald-700 transition-colors"
-                  >
-                    {c.title.replace(" Fee Calculator (2026)", "")}
-                    {isZh ? " 对比" : ""}
-                  </Link>
-                </li>
-              ))}
+              {COMPARISONS.map((c) => {
+                const left = PLATFORMS[c.leftId];
+                const right = PLATFORMS[c.rightId];
+                return (
+                  <li key={c.slug}>
+                    <Link
+                      href={lp(`/compare/${c.slug}`)}
+                      className="hover:text-emerald-700 transition-colors"
+                    >
+                      {left.shortName} vs {right.shortName}
+                      {t.footerCompareSuffix ? ` ${t.footerCompareSuffix}` : ""}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </div>
 
-          <div>
+          <div className="lg:col-span-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-900">
               {t.footerTrustHead}
             </h3>
             <ul className="mt-3 space-y-2 text-sm text-slate-600">
               <li>
-                <Link href="/methodology" className="hover:text-emerald-700 transition-colors">
+                <Link href={lp("/methodology")} className="hover:text-emerald-700 transition-colors">
                   {t.footerMethodology}
                 </Link>
               </li>
               <li>
-                <Link href="/about" className="hover:text-emerald-700 transition-colors">
+                <Link href={lp("/about")} className="hover:text-emerald-700 transition-colors">
                   {t.footerAbout}
                 </Link>
               </li>
               <li>
-                <Link href="/contact" className="hover:text-emerald-700 transition-colors">
+                <Link href={lp("/contact")} className="hover:text-emerald-700 transition-colors">
                   {t.footerContact}
                 </Link>
               </li>
               <li>
-                <Link href="/privacy-policy" className="hover:text-emerald-700 transition-colors">
+                <Link href={lp("/privacy-policy")} className="hover:text-emerald-700 transition-colors">
                   {t.footerPrivacy}
                 </Link>
               </li>
               <li>
-                <Link href="/terms" className="hover:text-emerald-700 transition-colors">
+                <Link href={lp("/terms")} className="hover:text-emerald-700 transition-colors">
                   {t.footerTerms}
                 </Link>
               </li>
@@ -90,7 +94,9 @@ export function Footer() {
 
         <div className="mt-10 border-t border-slate-100 pt-6 text-xs text-slate-500 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p>{t.footerDisclaimer}</p>
-          <p>{t.footerNotAffiliated}</p>
+          <p>
+            {t.footerNotAffiliated} {t.footerRankingDisclosure}
+          </p>
         </div>
       </div>
     </footer>

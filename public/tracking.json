@@ -1,0 +1,29 @@
+{
+  "version": "v1.2",
+  "updatedAt": "live",
+  "analytics": {
+    "beaconEnabled": true,
+    "beaconEndpoint": "/api/event",
+    "gaMeasurementId": "G-PKD1TY5QPK",
+    "clarityProjectId": "zk2gm6iqg0",
+    "gtmContainerId": "GTM-M73RT934"
+  },
+  "affiliateUrls": {
+    "creem": "",
+    "dodo": "",
+    "paddle": "",
+    "polar": "",
+    "lemon-squeezy": "",
+    "gumroad": "",
+    "stan-store": "",
+    "payhip": "",
+    "whop": "",
+    "buymeacoffee": "",
+    "kofi": "",
+    "patreon": "",
+    "substack": "",
+    "stripe": "",
+    "paypal": "",
+    "wise": ""
+  }
+}

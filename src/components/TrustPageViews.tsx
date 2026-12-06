@@ -1,107 +1,227 @@
 "use client";
 
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Mail } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  FileText,
+  Info,
+  Lock,
+  Mail,
+  ShieldCheck,
+} from "lucide-react";
 import { SITE_CONFIG } from "@/lib/site";
 import { PLATFORMS } from "@/data/platforms";
-import { PLATFORMS_ZH } from "@/data/zhContent";
+import { COMPARISONS } from "@/data/comparisons";
+import { getLocalizedPlatform } from "@/data/locales";
+import { TRUST_COPY, type TrustTab } from "@/data/locales/trust";
+import { localizePath, type Locale } from "@/lib/locales";
 import { useLanguage } from "@/lib/i18n";
 
-export function MethodologyPageView() {
-  const { isZh } = useLanguage();
+function TrustPageShell({
+  activeTab,
+  maxWidth = "max-w-5xl",
+  badge,
+  title,
+  subtitle,
+  locale,
+  children,
+}: {
+  activeTab: TrustTab;
+  maxWidth?: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  locale: Locale;
+  children: ReactNode;
+}) {
+  const tc = TRUST_COPY[locale] ?? TRUST_COPY.en;
+  const lp = (path: string) => localizePath(path, locale);
+
+  const navItems: { id: TrustTab; href: string; label: string }[] = [
+    { id: "methodology", href: "/methodology", label: tc.nav.methodology },
+    { id: "about", href: "/about", label: tc.nav.about },
+    { id: "contact", href: "/contact", label: tc.nav.contact },
+    { id: "privacy", href: "/privacy-policy", label: tc.nav.privacy },
+    { id: "terms", href: "/terms", label: tc.nav.terms },
+  ];
+
+  const activeLabel = navItems.find((n) => n.id === activeTab)?.label ?? title;
 
   return (
-    <article className="mx-auto max-w-4xl px-4 py-12 sm:px-6 space-y-8">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-extrabold tracking-tight text-slate-950">
-          {isZh ? "费率计算公式与核验标准（2026）" : "Fee Methodology & Verification Standards"}
+    <div className={`mx-auto ${maxWidth} px-4 py-8 sm:px-6 sm:py-10 space-y-8`}>
+      {/* Top Breadcrumb + Sub-Nav */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <nav className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+            <Link href={lp("/")} className="hover:text-slate-900 transition-colors">
+              {tc.homeCrumb}
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5" />
+            <span className="font-semibold text-slate-900">{activeLabel}</span>
+          </nav>
+
+          <Link
+            href={lp("/#compare-all")}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {tc.backToHub}
+          </Link>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {navItems.map((item) => {
+            const active = item.id === activeTab;
+            return (
+              <Link
+                key={item.id}
+                href={lp(item.href)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                  active
+                    ? "bg-slate-900 text-white shadow-sm"
+                    : "border border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-700"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Hero Header Card */}
+      <header className="rounded-2xl border border-slate-200/90 bg-white p-6 sm:p-7 shadow-sm space-y-2.5">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-xs font-semibold text-emerald-800">
+          {badge}
+        </span>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+          {title}
         </h1>
-        <p className="text-sm text-slate-600">
-          {isZh ? "最近全量费率核验日期：" : "Last full rate audit: "}
-          <strong>{SITE_CONFIG.lastVerifiedDate}</strong>
-        </p>
+        <p className="max-w-3xl text-sm leading-relaxed text-slate-600 sm:text-base">{subtitle}</p>
       </header>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3 text-sm leading-relaxed text-slate-700">
-        <h2 className="text-lg font-bold text-slate-950">
-          {isZh ? "核心会计计算公式" : "Core Accounting Equations"}
-        </h2>
-        {isZh ? (
-          <ul className="list-disc pl-5 space-y-2">
-            <li>
-              <strong>月毛收入</strong> = 商品单价 × 月订单数
-            </li>
-            <li>
-              <strong>每月总扣费</strong> = 平台抽成 + 单笔固定手续费 + 支付通道费 +
-              已勾选附加费（国际卡 / PayPal / 订阅 / 汇损）+ 固定月费套餐
-            </li>
-            <li>
-              <strong>真实综合费率 (%)</strong> = (每月总扣费 ÷ 月毛收入) × 100
-            </li>
-            <li>
-              <strong>反向算标价引擎</strong>
-              ：在各平台真实费率规则（含阶梯折扣与固定笔数费）上使用二分搜索，精准给出能保证「实收净到手
-              ≥ 目标净收入」的最低分位定价。
-            </li>
-          </ul>
-        ) : (
-          <ul className="list-disc pl-5 space-y-2">
-            <li>
-              <strong>Monthly Gross Revenue</strong> = Sale Price × Monthly Order Volume
-            </li>
-            <li>
-              <strong>Total Monthly Fees</strong> = Platform Percentage Cut + Per-Transaction Fixed
-              Fees + Payment Processing + Enabled Surcharges + Monthly Plan Subscription
-            </li>
-            <li>
-              <strong>Effective Fee Rate (%)</strong> = (Total Monthly Fees ÷ Monthly Gross Revenue)
-              × 100
-            </li>
-            <li>
-              <strong>Reverse List Price Solver</strong>: Uses binary search across the exact
-              platform fee schedule (including tiered volume brackets and fixed fees) to return the
-              lowest cent-rounded price that guarantees Net Take-Home ≥ Target Net.
-            </li>
-          </ul>
-        )}
+      {children}
+    </div>
+  );
+}
+
+export function MethodologyPageView({ locale: explicitLocale }: { locale?: Locale } = {}) {
+  const { locale: ctxLocale } = useLanguage();
+  const locale = explicitLocale ?? ctxLocale;
+  const lp = (path: string) => localizePath(path, locale);
+  const tc = TRUST_COPY[locale] ?? TRUST_COPY.en;
+  const m = tc.methodology;
+  const platforms = Object.values(PLATFORMS);
+  const platformCount = platforms.length;
+
+  return (
+    <TrustPageShell
+      activeTab="methodology"
+      maxWidth="max-w-6xl"
+      badge={m.badge}
+      title={m.title}
+      subtitle={m.subtitle(platformCount)}
+      locale={locale}
+    >
+      {/* 2x2 Formula Grid */}
+      <section className="space-y-4">
+        <div className="flex items-center gap-2">
+          <BookOpen className="h-5 w-5 text-emerald-600" />
+          <h2 className="text-xl font-extrabold text-slate-950">{m.coreHeading}</h2>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {m.formulas.map((f) => (
+            <div
+              key={f.num}
+              className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm space-y-3"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-6 w-7 items-center justify-center rounded-md bg-emerald-50 font-mono text-xs font-bold text-emerald-700">
+                  {f.num}
+                </span>
+                <h3 className="text-base font-bold text-slate-950">{f.title}</h3>
+              </div>
+              <div className="rounded-xl bg-slate-950 px-3.5 py-2.5 font-mono text-xs text-emerald-300">
+                {f.expr}
+              </div>
+              <p className="text-sm leading-relaxed text-slate-600">{f.desc}</p>
+            </div>
+          ))}
+        </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-        <h2 className="text-lg font-bold text-slate-950">
-          {isZh ? "2026 年 10 大平台费率一览表" : "2026 Platform Pricing Schedule Summary"}
-        </h2>
-        <div className="overflow-x-auto">
+      {/* 15-Platform Official Schedule Table */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-extrabold text-slate-950">
+              {m.tableHeading(platformCount)}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">{m.tableSub}</p>
+          </div>
+          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
+            {m.continuouslyAudited}
+          </span>
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-slate-200/80">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                <th className="py-2 pr-3 font-semibold">{isZh ? "平台" : "Platform"}</th>
-                <th className="py-2 px-3 font-semibold">{isZh ? "固定月费" : "Monthly Plan"}</th>
-                <th className="py-2 px-3 font-semibold">{isZh ? "基准费率" : "Headline Rate"}</th>
-                <th className="py-2 pl-3 font-semibold">
-                  {isZh ? "MoR 税务处理" : "MoR Tax Handling"}
-                </th>
+              <tr className="border-b border-slate-200 bg-slate-50/90 text-xs uppercase tracking-wide text-slate-500">
+                <th className="py-3 pl-4 pr-3 font-semibold">{m.colPlatform}</th>
+                <th className="py-3 px-3 font-semibold">{m.colMonthlyPlan}</th>
+                <th className="py-3 px-3 font-semibold">{m.colHeadlineRate}</th>
+                <th className="py-3 px-3 font-semibold">{m.colTaxMor}</th>
+                <th className="py-3 pl-3 pr-4 text-right font-semibold">{m.colOfficialSource}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {Object.values(PLATFORMS).map((p) => {
-                const zh = PLATFORMS_ZH[p.id];
+              {platforms.map((p) => {
+                const locMeta = getLocalizedPlatform(p.id, locale);
                 return (
-                  <tr key={p.id}>
-                    <td className="py-2.5 pr-3 font-semibold text-slate-900">{p.name}</td>
-                    <td className="py-2.5 px-3 font-mono text-xs text-slate-700">
-                      {p.monthlyPlanLabel}
+                  <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3 pl-4 pr-3 font-bold text-slate-900">
+                      <Link href={lp(`/${p.slug}`)} className="hover:text-emerald-700 hover:underline">
+                        {p.name}
+                      </Link>
                     </td>
-                    <td className="py-2.5 px-3 text-slate-700">
-                      {isZh ? zh.headlineRate : p.headlineRate}
+                    <td className="py-3 px-3 font-mono text-xs font-semibold text-slate-700">
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5">
+                        {p.monthlyPlanLabel}
+                      </span>
                     </td>
-                    <td className="py-2.5 pl-3 text-slate-700">
-                      {p.isMoR
-                        ? isZh
-                          ? "MoR 全包税"
-                          : "Full MoR"
-                        : isZh
-                          ? "卖家自理 / 可选"
-                          : "Seller / Optional"}
+                    <td className="py-3 px-3 text-slate-700">{locMeta.headlineRate}</td>
+                    <td className="py-3 px-3">
+                      {p.isMoR ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                          <ShieldCheck className="h-3 w-3" />
+                          {m.fullMor}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                          {m.sellerOptional}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 pl-3 pr-4 text-right">
+                      <a
+                        href={p.officialUrl}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+                      >
+                        {m.official}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
                     </td>
                   </tr>
                 );
@@ -110,308 +230,247 @@ export function MethodologyPageView() {
           </table>
         </div>
       </section>
-    </article>
+    </TrustPageShell>
   );
 }
 
-export function AboutPageView() {
-  const { isZh } = useLanguage();
+export function AboutPageView({ locale: explicitLocale }: { locale?: Locale } = {}) {
+  const { locale: ctxLocale } = useLanguage();
+  const locale = explicitLocale ?? ctxLocale;
+  const lp = (path: string) => localizePath(path, locale);
+  const tc = TRUST_COPY[locale] ?? TRUST_COPY.en;
+  const a = tc.about;
+  const platformCount = Object.keys(PLATFORMS).length;
+  const compCount = COMPARISONS.length;
+  const pillarIcons = [ShieldCheck, Lock, CheckCircle2];
 
   return (
-    <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 space-y-6">
-      <h1 className="text-3xl font-extrabold tracking-tight text-slate-950">
-        {isZh ? `关于 ${SITE_CONFIG.name}` : `About ${SITE_CONFIG.name}`}
-      </h1>
-      <p className="text-base leading-relaxed text-slate-700">
-        {isZh
-          ? `${SITE_CONFIG.name} 是专为独立开发者、出海 SaaS 创始人、专栏作家与数字产品创作者打造的独立费率测算工具。我们的目标很简单：帮你在定价与选型前，一眼算清扣除所有平台抽成、卡通道费、国际卡附加费和套餐月费后的真实净到手收入。`
-          : `${SITE_CONFIG.name} is an independent financial utility built for indie software founders, newsletter writers, course creators, and digital product sellers. Our goal is simple: make it effortless to calculate what you actually keep after every platform cut, card processor fee, international surcharge, and monthly subscription tier.`}
-      </p>
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3 text-sm leading-relaxed text-slate-700">
-        <h2 className="text-lg font-bold text-slate-950">
-          {isZh ? "为什么选择 CreatorFeeCalc" : "What Makes Our Calculators Different"}
-        </h2>
-        {isZh ? (
-          <ul className="list-disc pl-5 space-y-2">
-            <li>
-              <strong>拒绝隐形费率盲区：</strong>完整建模国际非美卡加收（+1.5%）、PayPal
-              附加费、Stripe Billing 订阅计费（+0.7%）、苹果 iOS 内购抽成以及大额阶梯折扣。
-            </li>
-            <li>
-              <strong>100% 浏览器本地隐私计算：</strong>
-              所有测算均在你的浏览器本地完成，免注册、免登录，绝不上传或留存你的商品单价与营收数据。
-            </li>
-            <li>
-              <strong>定期对照官方费率核验：</strong>所有平台规则均定期核对各平台公开定价文档（最近核验：2026
-              年 11 月）。
-            </li>
-          </ul>
-        ) : (
-          <ul className="list-disc pl-5 space-y-2">
-            <li>
-              <strong>No hidden-fee blind spots:</strong> We explicitly model international card
-              markups (+1.5%), PayPal checkout fees, Stripe Billing recurring fees (+0.7%), iOS App
-              Store cuts, and volume tiers.
-            </li>
-            <li>
-              <strong>100% browser-side privacy:</strong> Every calculation runs locally in your
-              browser. We never ask you to create an account or submit revenue figures to a server.
-            </li>
-            <li>
-              <strong>Regularly verified schedules:</strong> Every platform schedule is checked
-              against official public pricing pages (last verified {SITE_CONFIG.lastVerifiedLabel}).
-            </li>
-          </ul>
-        )}
-      </div>
-      <p className="text-sm text-slate-600">
-        {isZh ? (
-          <>
-            想查看完整公式细节？请阅读{" "}
-            <Link href="/methodology" className="font-semibold text-emerald-700 hover:underline">
-              费率公式与核验标准
-            </Link>{" "}
-            或{" "}
-            <Link href="/contact" className="font-semibold text-emerald-700 hover:underline">
-              向我们反馈费率变更
-            </Link>
-            。
-          </>
-        ) : (
-          <>
-            Want to inspect our exact math? Read our{" "}
-            <Link href="/methodology" className="font-semibold text-emerald-700 hover:underline">
-              Methodology &amp; Formulas
-            </Link>{" "}
-            or{" "}
-            <Link href="/contact" className="font-semibold text-emerald-700 hover:underline">
-              report a fee update
-            </Link>
-            .
-          </>
-        )}
-      </p>
-    </article>
-  );
-}
+    <TrustPageShell
+      activeTab="about"
+      maxWidth="max-w-5xl"
+      badge={a.badge}
+      title={a.title(SITE_CONFIG.name)}
+      subtitle={a.subtitle(SITE_CONFIG.name)}
+      locale={locale}
+    >
+      {/* 4-Stat Strip */}
+      <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {[
+          { val: String(platformCount), label: a.statPlatforms },
+          { val: String(compCount), label: a.statComparisons },
+          { val: "100%", label: a.statPrivate },
+          { val: "$0", label: a.statFree },
+        ].map((s) => (
+          <div
+            key={s.label}
+            className="rounded-2xl border border-slate-200/90 bg-white p-5 text-center shadow-sm"
+          >
+            <p className="font-mono text-2xl font-extrabold text-emerald-700 sm:text-3xl">
+              {s.val}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-slate-600">{s.label}</p>
+          </div>
+        ))}
+      </section>
 
-export function ContactPageView() {
-  const { isZh } = useLanguage();
-
-  return (
-    <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 space-y-6">
-      <h1 className="text-3xl font-extrabold tracking-tight text-slate-950">
-        {isZh ? "联系我们 & 反馈费率变更" : "Contact & Fee Update Requests"}
-      </h1>
-      <p className="text-base text-slate-700 leading-relaxed">
-        {isZh
-          ? "发现某个支付平台调整了套餐费率、地区附加费，或者希望我们新增更多海外创作者与 SaaS 收款平台？欢迎把官方定价页链接发给我们，核验后将第一时间同步更新。"
-          : "Spotted a new platform tier, regional surcharge, or want us to add another creator or SaaS payment platform? Send us the official pricing link and we will audit and update the calculator."}
-      </p>
-
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm flex items-start gap-4">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 shrink-0">
-          <Mail className="h-5 w-5" />
-        </span>
-        <div>
-          <h2 className="text-base font-bold text-slate-950">
-            {isZh ? "直达邮箱" : "Direct Email"}
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            {isZh ? "联系编辑与数据团队：" : "Reach our editorial & data team at "}
-            <a
-              href={`mailto:${SITE_CONFIG.contactEmail}`}
-              className="font-mono font-semibold text-emerald-700 hover:underline"
+      {/* 3 Pillars */}
+      <section className="grid gap-5 md:grid-cols-3">
+        {a.pillars.map((p, idx) => {
+          const Icon = pillarIcons[idx] ?? ShieldCheck;
+          return (
+            <div
+              key={p.title}
+              className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm space-y-3"
             >
-              {SITE_CONFIG.contactEmail}
-            </a>
-            {isZh ? "。" : "."}
-          </p>
-          <p className="mt-2 text-xs text-slate-500">
-            {isZh
-              ? "来信请附上平台名称、涉及国家/币种以及官方费率文档链接，方便我们快速核对上线。"
-              : "Please include the platform name, country/currency, and a link to the official pricing documentation so we can verify changes quickly."}
-          </p>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <Icon className="h-5 w-5" />
+              </span>
+              <h2 className="text-base font-bold text-slate-950">{p.title}</h2>
+              <p className="text-sm leading-relaxed text-slate-600">{p.body}</p>
+            </div>
+          );
+        })}
+      </section>
+
+      {/* Bottom CTA Card */}
+      <section className="rounded-2xl border border-emerald-200/80 bg-emerald-50/55 p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-base font-bold text-slate-950">{a.ctaTitle}</h2>
+          <p className="mt-1 text-sm text-slate-600">{a.ctaSub}</p>
+        </div>
+        <div className="flex flex-wrap gap-2.5 shrink-0">
+          <Link
+            href={lp("/methodology")}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
+          >
+            {a.ctaMethodology}
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+          <Link
+            href={lp("/contact")}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+          >
+            {a.ctaContact}
+          </Link>
+        </div>
+      </section>
+    </TrustPageShell>
+  );
+}
+
+export function ContactPageView({ locale: explicitLocale }: { locale?: Locale } = {}) {
+  const { locale: ctxLocale } = useLanguage();
+  const locale = explicitLocale ?? ctxLocale;
+  const tc = TRUST_COPY[locale] ?? TRUST_COPY.en;
+  const c = tc.contact;
+  const [copiedEmail, setCopiedEmail] = useState(false);
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(SITE_CONFIG.contactEmail);
+      setCopiedEmail(true);
+      window.setTimeout(() => setCopiedEmail(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  return (
+    <TrustPageShell
+      activeTab="contact"
+      maxWidth="max-w-5xl"
+      badge={c.badge}
+      title={c.title}
+      subtitle={c.subtitle}
+      locale={locale}
+    >
+      <div className="grid gap-6 md:grid-cols-12">
+        <div className="md:col-span-7 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm flex flex-col justify-between space-y-5">
+          <div className="flex items-start gap-4">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 shrink-0">
+              <Mail className="h-5 w-5" />
+            </span>
+            <div className="space-y-2.5 min-w-0">
+              <h2 className="text-lg font-bold text-slate-950">{c.teamTitle}</h2>
+              <p className="text-sm leading-relaxed text-slate-600">{c.teamDesc}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`mailto:${SITE_CONFIG.contactEmail}`}
+                  className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 font-mono text-sm font-bold text-emerald-800 hover:bg-emerald-100 transition-colors break-all"
+                >
+                  {SITE_CONFIG.contactEmail}
+                </a>
+                <button
+                  type="button"
+                  onClick={handleCopyEmail}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+                >
+                  {copiedEmail ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 text-slate-400" />
+                  )}
+                  {copiedEmail ? c.copiedEmail : c.copyEmail}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <p className="border-t border-slate-100 pt-4 text-xs text-slate-500">{c.teamFooter}</p>
+        </div>
+
+        <div className="md:col-span-5 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-2">
+            <Info className="h-5 w-5 text-emerald-600" />
+            <h2 className="text-base font-bold text-slate-950">{c.checklistTitle}</h2>
+          </div>
+          <ul className="space-y-3 text-sm text-slate-700">
+            {c.checklist.map((item) => (
+              <li key={item} className="flex items-start gap-2.5">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
-    </article>
+    </TrustPageShell>
   );
 }
 
-export function PrivacyPolicyPageView() {
-  const { isZh } = useLanguage();
+export function PrivacyPolicyPageView({ locale: explicitLocale }: { locale?: Locale } = {}) {
+  const { locale: ctxLocale } = useLanguage();
+  const locale = explicitLocale ?? ctxLocale;
+  const tc = TRUST_COPY[locale] ?? TRUST_COPY.en;
+  const p = tc.privacy;
+  const sections = p.sections(SITE_CONFIG.name, SITE_CONFIG.contactEmail);
 
   return (
-    <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 space-y-6 text-sm leading-relaxed text-slate-700">
-      <h1 className="text-3xl font-extrabold tracking-tight text-slate-950">
-        {isZh ? "隐私政策" : "Privacy Policy"}
-      </h1>
-      <p className="text-xs text-slate-500">
-        {isZh ? "生效日期：" : "Effective Date: "}
-        {SITE_CONFIG.lastVerifiedDate}
-      </p>
-
-      {isZh ? (
-        <>
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">1. 计算输入零服务器端留存</h2>
-            <p>
-              您在 {SITE_CONFIG.name}{" "}
-              上执行的全部费率测算均完全在浏览器本地通过前端 JavaScript 运行。您输入的商品单价、月销量、套餐档位等业务数据不会被传输或存储到任何服务器。语言偏好仅保存在您浏览器的本地存储（localStorage）中。
-            </p>
+    <TrustPageShell
+      activeTab="privacy"
+      maxWidth="max-w-4xl"
+      badge={p.badge}
+      title={p.title}
+      subtitle={p.subtitle}
+      locale={locale}
+    >
+      <div className="space-y-4">
+        {sections.map((s) => (
+          <section
+            key={s.num}
+            className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm space-y-2"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-6 w-7 items-center justify-center rounded-md bg-slate-100 font-mono text-xs font-bold text-slate-700">
+                {s.num}
+              </span>
+              <h2 className="text-base font-bold text-slate-950">{s.title}</h2>
+            </div>
+            <p className="pl-9 text-sm leading-relaxed text-slate-600">{s.body}</p>
           </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">2. 访问统计与广告服务</h2>
-            <p>
-              为维持本站永久免费运行，我们可能接入隐私友好的汇总流量分析工具及第三方广告网络（例如
-              Google AdSense）。第三方广告合作伙伴可能依据其隐私政策使用 Cookie 或同类技术，您可随时在浏览器或
-              Google 广告设置中管理个性化偏好。
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">3. 外部链接</h2>
-            <p>
-              本站页面包含指向各支付平台官方定价文档或合作方的外部链接。我们对第三方外部网站的隐私实践不承担责任。
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">4. 联系方式</h2>
-            <p>
-              如对隐私保护有任何疑问，请发送邮件至{" "}
-              <a
-                href={`mailto:${SITE_CONFIG.contactEmail}`}
-                className="font-semibold text-emerald-700 hover:underline"
-              >
-                {SITE_CONFIG.contactEmail}
-              </a>
-              。
-            </p>
-          </section>
-        </>
-      ) : (
-        <>
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">
-              1. Zero Server Storage of Calculator Inputs
-            </h2>
-            <p>
-              All calculations performed on {SITE_CONFIG.name} execute entirely inside your web
-              browser using client-side JavaScript. Numbers you enter (such as product prices, sales
-              volumes, or pricing tiers) are never transmitted to or stored on our servers.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">2. Analytics &amp; Advertising</h2>
-            <p>
-              We may use privacy-friendly aggregated traffic analytics and third-party advertising
-              networks (such as Google AdSense) to keep this tool free. Third-party ad partners may
-              use cookies or similar technologies in accordance with their own privacy policies. You
-              can manage ad personalization settings via your browser or Google Ad Settings.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">3. External Links</h2>
-            <p>
-              Our pages include links to official third-party platform pricing pages and optional
-              partner links. We are not responsible for the privacy practices of external sites.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">4. Contact</h2>
-            <p>
-              For privacy questions, email{" "}
-              <a
-                href={`mailto:${SITE_CONFIG.contactEmail}`}
-                className="font-semibold text-emerald-700 hover:underline"
-              >
-                {SITE_CONFIG.contactEmail}
-              </a>
-              .
-            </p>
-          </section>
-        </>
-      )}
-    </article>
+        ))}
+      </div>
+    </TrustPageShell>
   );
 }
 
-export function TermsPageView() {
-  const { isZh } = useLanguage();
+export function TermsPageView({ locale: explicitLocale }: { locale?: Locale } = {}) {
+  const { locale: ctxLocale } = useLanguage();
+  const locale = explicitLocale ?? ctxLocale;
+  const tc = TRUST_COPY[locale] ?? TRUST_COPY.en;
+  const tm = tc.terms;
+  const sections = tm.sections(SITE_CONFIG.name);
 
   return (
-    <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 space-y-6 text-sm leading-relaxed text-slate-700">
-      <h1 className="text-3xl font-extrabold tracking-tight text-slate-950">
-        {isZh ? "使用条款与免责声明" : "Terms of Use"}
-      </h1>
-      <p className="text-xs text-slate-500">
-        {isZh ? "生效日期：" : "Effective Date: "}
-        {SITE_CONFIG.lastVerifiedDate}
-      </p>
+    <TrustPageShell
+      activeTab="terms"
+      maxWidth="max-w-4xl"
+      badge={tm.badge}
+      title={tm.title}
+      subtitle={tm.subtitle}
+      locale={locale}
+    >
+      <div className="space-y-4">
+        {sections.map((s) => (
+          <section
+            key={s.num}
+            className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm space-y-2"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-6 w-7 items-center justify-center rounded-md bg-slate-100 font-mono text-xs font-bold text-slate-700">
+                {s.num}
+              </span>
+              <h2 className="text-base font-bold text-slate-950">{s.title}</h2>
+            </div>
+            <p className="pl-9 text-sm leading-relaxed text-slate-600">{s.body}</p>
+          </section>
+        ))}
 
-      {isZh ? (
-        <>
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">1. 仅供测算与规划参考</h2>
-            <p>
-              {SITE_CONFIG.name}{" "}
-              提供的支付与平台费率测算结果仅供信息参考和商业定价规划使用，不构成任何财务、会计、税务或法律建议。
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">2. 第三方平台费率变动</h2>
-            <p>
-              各支付通道和创作者平台可能不定期调整费率表、促销档位及汇率点差。尽管我们会定期核验更新，但在做出正式定价或迁移决定前，请务必直接向对应支付平台核实最新结算条款。
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">3. 商标声明</h2>
-            <p>
-              本站提及的所有产品与公司名称（包括
-              Gumroad、Lemon Squeezy、Paddle、Polar、Substack、Patreon、Payhip、Whop、Ko-fi 与
-              Stripe）均归各自权利人所有，提及上述名称不代表本站与任何平台存在隶属或背书关系。
-            </p>
-          </section>
-        </>
-      ) : (
-        <>
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">1. Informational Estimates Only</h2>
-            <p>
-              {SITE_CONFIG.name} provides payment and platform fee calculations strictly for
-              informational and business-planning purposes. Calculations do not constitute
-              financial, accounting, tax, or legal advice.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">2. Third-Party Pricing Changes</h2>
-            <p>
-              Payment processors and creator platforms update their fee schedules, promotional
-              tiers, and FX spreads from time to time. While we audit schedules regularly, always
-              verify final rates directly with your payment provider before making pricing or
-              migration commitments.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-bold text-slate-950">3. Trademarks</h2>
-            <p>
-              All product and company names referenced on this site (including Gumroad, Lemon
-              Squeezy, Paddle, Polar, Substack, Patreon, Payhip, Whop, Ko-fi, and Stripe) are
-              trademarks or registered trademarks of their respective holders. Mention of them does
-              not imply any affiliation or endorsement.
-            </p>
-          </section>
-        </>
-      )}
-    </article>
+        <div className="rounded-2xl border border-slate-200/80 bg-slate-50 p-5 flex items-center gap-3 text-xs text-slate-600">
+          <FileText className="h-4 w-4 text-slate-400 shrink-0" />
+          <span>{tm.questionsFooter(SITE_CONFIG.contactEmail)}</span>
+        </div>
+      </div>
+    </TrustPageShell>
   );
 }

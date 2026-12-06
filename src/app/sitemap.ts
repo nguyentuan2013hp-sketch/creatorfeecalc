@@ -2,34 +2,58 @@ import type { MetadataRoute } from "next";
 import { SITE_CONFIG } from "@/lib/site";
 import { STANDALONE_PLATFORMS } from "@/data/platforms";
 import { COMPARISONS } from "@/data/comparisons";
+import {
+  SUPPORTED_LOCALES,
+  buildAlternates,
+  localizePath,
+} from "@/lib/locales";
 
 export const dynamic = "force-static";
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const now = new Date(SITE_CONFIG.lastVerifiedDate);
+interface RouteSpec {
+  enPath: string;
+  changeFrequency: "weekly" | "monthly" | "yearly";
+  priority: number;
+}
 
-  const staticRoutes: MetadataRoute.Sitemap = [
-    { url: `${SITE_CONFIG.url}/`, lastModified: now, changeFrequency: "weekly", priority: 1.0 },
-    { url: `${SITE_CONFIG.url}/methodology`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
-    { url: `${SITE_CONFIG.url}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
-    { url: `${SITE_CONFIG.url}/contact`, lastModified: now, changeFrequency: "yearly", priority: 0.4 },
-    { url: `${SITE_CONFIG.url}/privacy-policy`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
-    { url: `${SITE_CONFIG.url}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
+export default function sitemap(): MetadataRoute.Sitemap {
+  const now = new Date();
+
+  const baseRoutes: RouteSpec[] = [
+    { enPath: "/", changeFrequency: "weekly", priority: 1.0 },
+    ...STANDALONE_PLATFORMS.map((p) => ({
+      enPath: `/${p.slug}`,
+      changeFrequency: "weekly" as const,
+      priority: 0.9,
+    })),
+    ...COMPARISONS.map((c) => ({
+      enPath: `/compare/${c.slug}`,
+      changeFrequency: "weekly" as const,
+      priority: 0.85,
+    })),
+    { enPath: "/methodology", changeFrequency: "monthly", priority: 0.7 },
+    { enPath: "/about", changeFrequency: "monthly", priority: 0.5 },
+    { enPath: "/contact", changeFrequency: "yearly", priority: 0.4 },
+    { enPath: "/privacy-policy", changeFrequency: "yearly", priority: 0.3 },
+    { enPath: "/terms", changeFrequency: "yearly", priority: 0.3 },
   ];
 
-  const platformRoutes: MetadataRoute.Sitemap = STANDALONE_PLATFORMS.map((p) => ({
-    url: `${SITE_CONFIG.url}/${p.slug}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.9,
-  }));
+  const entries: MetadataRoute.Sitemap = [];
 
-  const comparisonRoutes: MetadataRoute.Sitemap = COMPARISONS.map((c) => ({
-    url: `${SITE_CONFIG.url}/compare/${c.slug}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.85,
-  }));
+  for (const route of baseRoutes) {
+    const languages = buildAlternates(route.enPath, "en", SITE_CONFIG.url).languages;
+    for (const locale of SUPPORTED_LOCALES) {
+      const locPath = localizePath(route.enPath, locale);
+      const url = locPath === "/" ? SITE_CONFIG.url : `${SITE_CONFIG.url}${locPath}`;
+      entries.push({
+        url,
+        lastModified: now,
+        changeFrequency: route.changeFrequency,
+        priority: locale === "en" ? route.priority : Number((route.priority * 0.95).toFixed(2)),
+        alternates: { languages },
+      });
+    }
+  }
 
-  return [...staticRoutes, ...platformRoutes, ...comparisonRoutes];
+  return entries;
 }

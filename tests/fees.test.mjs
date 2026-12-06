@@ -1,17 +1,145 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  calculateBreakEvenCrossover,
   calculatePlatformFee,
   calculateReversePrice,
   comparePlatforms,
   ALL_PLATFORM_IDS,
 } from "../src/lib/fees.ts";
+import {
+  SUPPORTED_LOCALES,
+  NON_DEFAULT_LOCALES,
+  LOCALE_META,
+  getLocaleFromPathname,
+  stripLocalePrefix,
+  localizePath,
+  buildAlternates,
+} from "../src/lib/locales.ts";
+import { COMPARISONS } from "../src/data/comparisons.ts";
+import {
+  getHomeSeo,
+  getTrustSeo,
+  getLocalizedPlatform,
+  getLocalizedComparison,
+} from "../src/data/locales/index.ts";
+import { localizeFeeResult } from "../src/data/locales/feesI18n.ts";
+import { parsePriceInput, parseSalesInput } from "../src/lib/inputValidation.ts";
+import {
+  formatAchIntlConflictNotice,
+  formatFilterMorBtn,
+  formatHubMobileEditInputs,
+  formatHubMobileResultsJump,
+  formatHubNonMorWarning,
+  formatHubReverseLabels,
+  formatHubReverseShareHeader,
+  formatHubReverseShareLine,
+  formatHubTaxFormulaNote,
+  formatHubTaxStripLine,
+  formatLemonSqueezySunsetBanner,
+  formatLocalInputUsdEquiv,
+  formatNegativeNetNotice,
+  formatPriceValidationHint,
+  formatSalesValidationHint,
+  formatSunsetShortBadge,
+  formatTurnOffIntlBtn,
+  formatCompareReverseHeader,
+  formatCompareReverseWinnerDiff,
+  formatCompareReverseBadge,
+  formatCreemQuickTableBadge,
+  formatNotFoundCopy,
+} from "../src/data/locales/formatters.ts";
+import { TRUST_COPY } from "../src/data/locales/trust.ts";
+import { buildCalcHref, parseCalcSearchParams } from "../src/lib/queryParams.ts";
+import { buildLocalQuickPrices } from "../src/lib/currencyUtils.ts";
+import { matchesPlatformSearch } from "../src/lib/platformSearch.ts";
+
 
 test("Stripe direct domestic $50 sale => $1.75 fee, $48.25 net", () => {
   const res = calculatePlatformFee("stripe", { price: 50, monthlySales: 10 });
   assert.equal(res.totalFeePerSale, 1.75);
   assert.equal(res.netPerSale, 48.25);
   assert.equal(res.effectiveRatePct, 3.5);
+});
+
+test("Creem flat MoR $100 sale stays 3.9% + $0.40 even on intl subscription", () => {
+  const res = calculatePlatformFee("creem", {
+    price: 100,
+    monthlySales: 10,
+    isInternational: true,
+    isSubscription: true,
+  });
+  assert.equal(res.totalFeePerSale, 4.3);
+  assert.equal(res.netPerSale, 95.7);
+});
+
+test("Dodo Payments $100 sale stacks intl + subscription + PayPal accurately", () => {
+  const domestic = calculatePlatformFee("dodo", { price: 100, monthlySales: 10 });
+  assert.equal(domestic.totalFeePerSale, 4.4);
+  assert.equal(domestic.netPerSale, 95.6);
+
+  const stacked = calculatePlatformFee("dodo", {
+    price: 100,
+    monthlySales: 10,
+    isInternational: true,
+    isSubscription: true,
+    paymentMethod: "paypal",
+  });
+  // 4% + 1.5% + 0.5% + 3% = 9.0% + $0.40 = $9.40
+  assert.equal(stacked.totalFeePerSale, 9.4);
+  assert.equal(stacked.netPerSale, 90.6);
+});
+
+test("Stan Store Creator $29/mo + Stripe 2.9%+$0.30 (0% platform cut)", () => {
+  const res = calculatePlatformFee("stan-store", {
+    price: 50,
+    monthlySales: 20, // $1,000/mo gross
+    stanTier: "creator",
+  });
+  // Fixed: $29; Stripe: 2.9% of $1000 ($29) + $0.30*20 ($6) = $35 => total $64/mo => $3.20/sale
+  assert.equal(res.totalMonthlyFee, 64);
+  assert.equal(res.totalFeePerSale, 3.2);
+  assert.equal(res.netPerSale, 46.8);
+});
+
+test("Buy Me a Coffee 5% + Stripe + 0.5% payout vs supporter-covers-fee", () => {
+  const standard = calculatePlatformFee("buymeacoffee", {
+    price: 20,
+    monthlySales: 10,
+  });
+  // 5% ($1.00) + 2.9%+$0.30 ($0.88) + 0.5% ($0.10) = $1.98
+  assert.equal(standard.totalFeePerSale, 1.98);
+  assert.equal(standard.netPerSale, 18.02);
+
+  const supporterPaid = calculatePlatformFee("buymeacoffee", {
+    price: 20,
+    monthlySales: 10,
+    bmacSupporterCoversFee: true,
+  });
+  // Only 5% platform fee ($1.00)
+  assert.equal(supporterPaid.totalFeePerSale, 1.0);
+  assert.equal(supporterPaid.netPerSale, 19.0);
+});
+
+test("PayPal Checkout vs Advanced Card + cross-border surcharge", () => {
+  const checkout = calculatePlatformFee("paypal", {
+    price: 100,
+    monthlySales: 10,
+    paypalMode: "checkout",
+  });
+  // 3.49% + $0.49 = $3.98
+  assert.equal(checkout.totalFeePerSale, 3.98);
+  assert.equal(checkout.netPerSale, 96.02);
+
+  const advancedIntl = calculatePlatformFee("paypal", {
+    price: 100,
+    monthlySales: 10,
+    paypalMode: "advanced",
+    isInternational: true,
+  });
+  // 2.89% + 1.5% = 4.39% + $0.29 = $4.68
+  assert.equal(advancedIntl.totalFeePerSale, 4.68);
+  assert.equal(advancedIntl.netPerSale, 95.32);
 });
 
 test("Polar Starter $50 domestic sale => $3.00 fee, $47.00 net", () => {
@@ -102,7 +230,7 @@ test("Gumroad Direct vs Discover & $20k volume discount", () => {
 
   const highVol = calculatePlatformFee("gumroad", {
     price: 100,
-    monthlySales: 300, // $30,000/mo: first $20k @10% ($2000) + $10k @5% ($500) + $0.50*300 ($150) = $2650 platform
+    monthlySales: 300,
     gumroadChannel: "direct",
   });
   assert.equal(highVol.platformFeePerSale, 8.83);
@@ -114,7 +242,6 @@ test("Substack web totals 13.6% + $0.30", () => {
     monthlySales: 100,
     paymentMethod: "card",
   });
-  // 10% ($1.00) + 2.9%+$0.30 ($0.59) + 0.7% ($0.07) = $1.66
   assert.equal(res.totalFeePerSale, 1.66);
   assert.equal(res.netPerSale, 8.34);
 });
@@ -128,7 +255,55 @@ test("Ko-fi Gold break-even at $240/mo", () => {
   assert.ok(res.recommendedUpgrade && res.recommendedUpgrade.includes("Ko-fi Gold"));
 });
 
-test("Reverse pricing guarantees netPerSale >= targetNetPerSale on all 10 platforms", () => {
+test("Patreon $3 pledge applies 2.9%+$0.30 on Standard vs 5%+$0.10 on Legacy plans", () => {
+  const std = calculatePlatformFee("patreon", {
+    price: 3,
+    monthlySales: 10,
+    patreonTier: "standard",
+    paymentMethod: "card",
+  });
+  // 10% ($0.30) + 2.9%+$0.30 ($0.387) = $0.687/sale => $6.87/mo => $0.69/sale, $2.31 net
+  assert.equal(std.totalMonthlyFee, 6.87);
+  assert.equal(std.totalFeePerSale, 0.69);
+  assert.equal(std.netPerSale, 2.31);
+  assert.ok(std.notes.some((n) => n.includes("only apply to Legacy plans")));
+
+  const founders = calculatePlatformFee("patreon", {
+    price: 3,
+    monthlySales: 10,
+    patreonTier: "legacy-founders",
+    paymentMethod: "card",
+  });
+  // 5% ($0.15) + 5%+$0.10 ($0.25) = $0.40/sale => $2.60 net
+  assert.equal(founders.totalFeePerSale, 0.4);
+  assert.equal(founders.netPerSale, 2.6);
+
+  const pro = calculatePlatformFee("patreon", {
+    price: 3,
+    monthlySales: 10,
+    patreonTier: "legacy-pro",
+    paymentMethod: "card",
+  });
+  // 8% ($0.24) + 5%+$0.10 ($0.25) = $0.49/sale => $2.51 net
+  assert.equal(pro.totalFeePerSale, 0.49);
+  assert.equal(pro.netPerSale, 2.51);
+});
+
+test("Negative net calculation preserves true loss instead of clamping to zero", () => {
+  const res = calculatePlatformFee("gumroad", {
+    price: 0.5,
+    monthlySales: 10,
+    taxRatePct: 21,
+    taxPricingMode: "inclusive",
+    gumroadChannel: "direct",
+  });
+  assert.ok(res.netPerSale < 0, `Expected negative netPerSale, got ${res.netPerSale}`);
+  assert.ok(res.monthlyNet < 0, `Expected negative monthlyNet, got ${res.monthlyNet}`);
+  assert.ok(res.annualNet < 0, `Expected negative annualNet, got ${res.annualNet}`);
+});
+
+test("Reverse pricing guarantees netPerSale >= targetNetPerSale on all 15 platforms", () => {
+  assert.equal(ALL_PLATFORM_IDS.length, 15);
   for (const id of ALL_PLATFORM_IDS) {
     const target = 29;
     const { requiredPrice, result } = calculateReversePrice(id, target, {
@@ -145,10 +320,621 @@ test("Reverse pricing guarantees netPerSale >= targetNetPerSale on all 10 platfo
   }
 });
 
-test("comparePlatforms ranks highest annualNet first", () => {
+test("comparePlatforms ranks highest annualNet first across all 15 platforms", () => {
   const ranked = comparePlatforms(ALL_PLATFORM_IDS, { price: 29, monthlySales: 50 });
-  assert.equal(ranked.length, 10);
+  assert.equal(ranked.length, 15);
   for (let i = 1; i < ranked.length; i++) {
     assert.ok(ranked[i - 1].annualNet >= ranked[i].annualNet);
+  }
+});
+
+test("autoOptimizeTier upgrades Polar, Payhip, and Ko-fi above break-even", () => {
+  const polarOpt = calculatePlatformFee("polar", { price: 29, monthlySales: 100, autoOptimizeTier: true });
+  const polarStarter = calculatePlatformFee("polar", { price: 29, monthlySales: 100, autoOptimizeTier: false });
+  assert.ok(polarOpt.annualNet > polarStarter.annualNet);
+  assert.ok(polarOpt.appliedTierLabel && polarOpt.appliedTierLabel.includes("Pro"));
+
+  const payhipOpt = calculatePlatformFee("payhip", { price: 29, monthlySales: 100, autoOptimizeTier: true });
+  const payhipFree = calculatePlatformFee("payhip", { price: 29, monthlySales: 100, autoOptimizeTier: false });
+  assert.ok(payhipOpt.annualNet > payhipFree.annualNet);
+  assert.ok(payhipOpt.appliedTierLabel && payhipOpt.appliedTierLabel.includes("Plus"));
+
+  const kofiOpt = calculatePlatformFee("kofi", { price: 29, monthlySales: 100, autoOptimizeTier: true });
+  const kofiStd = calculatePlatformFee("kofi", { price: 29, monthlySales: 100, autoOptimizeTier: false });
+  assert.ok(kofiOpt.annualNet > kofiStd.annualNet);
+  assert.ok(kofiOpt.appliedTierLabel && kofiOpt.appliedTierLabel.includes("Gold"));
+});
+
+test("isNonUsdPayout increases fees consistently across all 15 platforms", () => {
+  for (const id of ALL_PLATFORM_IDS) {
+    const usd = calculatePlatformFee(id, { price: 50, monthlySales: 20, isNonUsdPayout: false });
+    const fx = calculatePlatformFee(id, { price: 50, monthlySales: 20, isNonUsdPayout: true });
+    assert.ok(
+      fx.totalMonthlyFee > usd.totalMonthlyFee,
+      `${id}: non-USD FX fee (${fx.totalMonthlyFee}) should exceed USD fee (${usd.totalMonthlyFee})`
+    );
+  }
+});
+
+test("supportsPayPal metadata accurately marks card-only vs PayPal-enabled platforms", () => {
+  assert.equal(calculatePlatformFee("buymeacoffee", { price: 20, monthlySales: 10 }).supportsPayPal, false);
+  assert.equal(calculatePlatformFee("stripe", { price: 20, monthlySales: 10 }).supportsPayPal, false);
+  assert.equal(calculatePlatformFee("paddle", { price: 20, monthlySales: 10 }).supportsPayPal, true);
+  assert.equal(calculatePlatformFee("kofi", { price: 20, monthlySales: 10 }).supportsPayPal, true);
+});
+
+test("Tax-exclusive EU 21% VAT applies MoR % fee on checkout total and remits tax", () => {
+  const res = calculatePlatformFee("paddle", {
+    price: 100,
+    monthlySales: 10,
+    taxRatePct: 21,
+    taxPricingMode: "exclusive",
+  });
+  assert.equal(res.buyerPaysPerSale, 121.0);
+  assert.equal(res.taxPerSale, 21.0);
+  assert.equal(res.totalFeePerSale, 6.55);
+  assert.equal(res.netPerSale, 93.45);
+});
+
+test("Tax-inclusive UK 20% VAT extracts tax from list price and adds tax breakdown line", () => {
+  const res = calculatePlatformFee("stripe", {
+    price: 120,
+    monthlySales: 10,
+    taxRatePct: 20,
+    taxPricingMode: "inclusive",
+  });
+  assert.equal(res.buyerPaysPerSale, 120.0);
+  assert.equal(res.taxPerSale, 20.0);
+  assert.equal(res.totalFeePerSale, 3.78);
+  assert.equal(res.netPerSale, 96.22);
+  assert.ok(res.breakdown.some((b) => b.kind === "tax" && b.perSale === 20.0));
+});
+
+test("Reverse pricing accounts for 20% tax-inclusive VAT accurately", () => {
+  const target = 50;
+  for (const id of ["paddle", "stripe", "gumroad"]) {
+    const { requiredPrice, result } = calculateReversePrice(id, target, {
+      monthlySales: 20,
+      taxRatePct: 20,
+      taxPricingMode: "inclusive",
+    });
+    assert.ok(requiredPrice > target * 1.2, `${id}: requiredPrice ${requiredPrice} should cover 20% VAT + fees`);
+    assert.ok(result.netPerSale >= target, `${id}: net ${result.netPerSale} should be >= ${target}`);
+  }
+});
+
+test("Mixed checkout split blends Card/Apple Pay and PayPal accurately", () => {
+  const res = calculatePlatformFee("lemon-squeezy", {
+    price: 100,
+    monthlySales: 10,
+    paymentMethod: "mixed",
+    paypalSharePct: 25,
+  });
+  assert.equal(res.totalMonthlyFee, 58.75);
+  assert.equal(res.monthlyNet, 941.25);
+  assert.ok(res.notes.some((n) => n.includes("75% Card / Apple Pay + 25% PayPal")));
+
+  const stripeMix = calculatePlatformFee("stripe", {
+    price: 50,
+    monthlySales: 10,
+    paymentMethod: "mixed",
+    paypalSharePct: 30,
+  });
+  assert.equal(stripeMix.totalFeePerSale, 1.75);
+  assert.ok(stripeMix.notes.some((n) => n.includes("does not support PayPal")));
+});
+
+test("US Bank ACH Direct Debit applies 0.8% with $5 cap on Stripe & Whop", () => {
+  const stripe200 = calculatePlatformFee("stripe", {
+    price: 200,
+    monthlySales: 10,
+    paymentMethod: "ach",
+    isInternational: true,
+  });
+  assert.equal(stripe200.totalFeePerSale, 1.6);
+  assert.equal(stripe200.netPerSale, 198.4);
+
+  const stripe1000 = calculatePlatformFee("stripe", {
+    price: 1000,
+    monthlySales: 5,
+    paymentMethod: "ach",
+  });
+  assert.equal(stripe1000.totalFeePerSale, 5.0);
+  assert.equal(stripe1000.netPerSale, 995.0);
+
+  const whop1000 = calculatePlatformFee("whop", {
+    price: 1000,
+    monthlySales: 5,
+    paymentMethod: "ach",
+    whopAddons: { fraudAnd3ds: true, billing: false, taxRemittance: false, gatedApp: false },
+  });
+  assert.equal(whop1000.totalFeePerSale, 5.0);
+});
+
+test("comparePlatforms ranks paymentMethod-supported platforms before unsupported ones", () => {
+  const paypalRanked = comparePlatforms(ALL_PLATFORM_IDS, {
+    price: 29,
+    monthlySales: 100,
+    paymentMethod: "paypal",
+    autoOptimizeTier: true,
+  });
+  assert.equal(paypalRanked[0].supportsPayPal, true);
+  let seenUnsupported = false;
+  for (const r of paypalRanked) {
+    if (!r.paymentMethodSupported) seenUnsupported = true;
+    else assert.equal(seenUnsupported, false, "Supported PayPal platform should never appear below unsupported one");
+  }
+
+  const achRanked = comparePlatforms(ALL_PLATFORM_IDS, {
+    price: 500,
+    monthlySales: 10,
+    paymentMethod: "ach",
+  });
+  assert.equal(achRanked[0].supportsAch, true);
+  assert.equal(achRanked[0].platformId === "stripe" || achRanked[0].platformId === "whop", true);
+});
+
+test("rateOverrides from live /rates.json dynamically change calculated fees and reverse pricing", () => {
+  // Override Paddle from 5% + $0.50 to 4.2% + $0.35 on a $100 x 10 sale
+  const custom = calculatePlatformFee("paddle", {
+    price: 100,
+    monthlySales: 10,
+    rateOverrides: {
+      paddle: { basePct: 0.042, baseFixed: 0.35 },
+    },
+  });
+  assert.equal(custom.totalFeePerSale, 4.55);
+  assert.equal(custom.netPerSale, 95.45);
+  assert.ok(custom.breakdown[0].label.includes("4.2% + $0.35"));
+
+  // Reverse pricing respects live override too
+  const rev = calculateReversePrice("paddle", 95.45, {
+    monthlySales: 10,
+    rateOverrides: {
+      paddle: { basePct: 0.042, baseFixed: 0.35 },
+    },
+  });
+  assert.equal(rev.requiredPrice, 100.0);
+});
+
+test("calculateBreakEvenCrossover finds exact monthly order tipping points", () => {
+  // Gumroad Direct (10%+$0.50 + Stripe) vs Stan Store Creator ($29/mo + Stripe) at $29/sale
+  // Difference is Gumroad's 10%+$0.50 ($3.40/sale) vs Stan's $29/mo fixed => 29 / 3.40 = 8.53 => 9 orders!
+  const stanVsGum = calculateBreakEvenCrossover("stan-store", "gumroad", {
+    price: 29,
+    stanTier: "creator",
+    gumroadChannel: "direct",
+  });
+  assert.equal(stanVsGum.hasCrossover, true);
+  assert.equal(stanVsGum.lowVolumeWinner, "gumroad");
+  assert.equal(stanVsGum.highVolumeWinner, "stan-store");
+  assert.equal(stanVsGum.crossoverSales, 9);
+
+  // Creem (3.9%+$0.40 + $7 min bank payout) vs Paddle (5%+$0.50) at $29/sale
+  const creemVsPaddle = calculateBreakEvenCrossover("creem", "paddle", {
+    price: 29,
+    creemPayout: "bank",
+  });
+  assert.equal(creemVsPaddle.hasCrossover, true);
+  assert.equal(creemVsPaddle.lowVolumeWinner, "paddle");
+  assert.equal(creemVsPaddle.highVolumeWinner, "creem");
+  assert.ok(creemVsPaddle.crossoverSales >= 10 && creemVsPaddle.crossoverSales <= 20);
+});
+
+test("Locale routing helpers handle root EN, prefixes, hashes, and alternates cleanly", () => {
+  assert.equal(SUPPORTED_LOCALES.length, 7);
+  assert.equal(NON_DEFAULT_LOCALES.length, 6);
+
+  assert.equal(getLocaleFromPathname("/"), "en");
+  assert.equal(getLocaleFromPathname("/paddle-fee-calculator"), "en");
+  assert.equal(getLocaleFromPathname("/es"), "es");
+  assert.equal(getLocaleFromPathname("/ja/paddle-fee-calculator"), "ja");
+  assert.equal(getLocaleFromPathname("/zh/compare/creem-vs-paddle"), "zh");
+
+  assert.equal(stripLocalePrefix("/es"), "/");
+  assert.equal(stripLocalePrefix("/fr/methodology"), "/methodology");
+  assert.equal(stripLocalePrefix("/paddle-fee-calculator"), "/paddle-fee-calculator");
+
+  assert.equal(localizePath("/", "en"), "/");
+  assert.equal(localizePath("/", "es"), "/es");
+  assert.equal(localizePath("/paddle-fee-calculator?price=29", "ja"), "/ja/paddle-fee-calculator?price=29");
+  assert.equal(localizePath("/es/#compare-all", "de"), "/de#compare-all");
+
+  const homeAlt = buildAlternates("/", "es", "https://www.creatorfeecalc.com");
+  assert.equal(homeAlt.canonical, "/es");
+  assert.equal(homeAlt.languages["en"], "https://www.creatorfeecalc.com");
+  assert.equal(homeAlt.languages["zh-Hans"], "https://www.creatorfeecalc.com/zh");
+  assert.equal(homeAlt.languages["x-default"], "https://www.creatorfeecalc.com");
+  assert.equal(Object.keys(homeAlt.languages).length, 8);
+});
+
+test("All 7 locales provide complete SEO, 15 platforms, 9 comparisons, and 5 trust pages without 2026", () => {
+  const trustTabs = ["methodology", "about", "contact", "privacy", "terms"];
+  for (const locale of SUPPORTED_LOCALES) {
+    assert.ok(LOCALE_META[locale]);
+    const homeSeo = getHomeSeo(locale);
+    assert.ok(homeSeo.title.length > 10 && homeSeo.description.length > 30);
+    assert.ok(!homeSeo.title.includes("2026") && !homeSeo.description.includes("2026"), `${locale} home SEO contains 2026`);
+
+    for (const tab of trustTabs) {
+      const tSeo = getTrustSeo(tab, locale);
+      assert.ok(tSeo.title.length > 5 && tSeo.description.length > 15);
+      assert.ok(!tSeo.title.includes("2026") && !tSeo.description.includes("2026"));
+    }
+
+    for (const id of ALL_PLATFORM_IDS) {
+      const plat = getLocalizedPlatform(id, locale);
+      assert.ok(plat.seoTitle.length > 5, `${locale}/${id} missing seoTitle`);
+      assert.ok(plat.seoDescription.length > 20, `${locale}/${id} missing seoDescription`);
+      assert.ok(plat.faqs.length > 0, `${locale}/${id} missing faqs`);
+      assert.ok(!plat.seoTitle.includes("2026") && !plat.seoDescription.includes("2026"));
+      if (locale !== "en") {
+        const enPlat = getLocalizedPlatform(id, "en");
+        assert.notEqual(plat.heroSummary, enPlat.heroSummary, `${locale}/${id} heroSummary untranslated`);
+      }
+    }
+
+    for (const comp of COMPARISONS) {
+      const lc = getLocalizedComparison(comp.slug, locale);
+      assert.ok(lc, `${locale}/${comp.slug} missing comparison`);
+      assert.ok(lc.seoTitle.length > 5 && lc.seoDescription.length > 20);
+      assert.ok(lc.faqs.length > 0);
+      assert.ok(!lc.seoTitle.includes("2026") && !lc.seoDescription.includes("2026"));
+      if (locale !== "en") {
+        assert.notEqual(lc.verdictSummary, comp.verdictSummary, `${locale}/${comp.slug} verdict untranslated`);
+      }
+    }
+  }
+});
+
+test("localizeFeeResult runs cleanly across all 7 locales and translates non-EN breakdown labels", () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    for (const id of ALL_PLATFORM_IDS) {
+      const base = calculatePlatformFee(id, {
+        price: 50,
+        monthlySales: 20,
+        isInternational: true,
+        isSubscription: true,
+        taxRatePct: 20,
+        taxPricingMode: "inclusive",
+      });
+      const localized = localizeFeeResult(base, locale);
+      assert.equal(localized.breakdown.length, base.breakdown.length);
+      if (locale !== "en" && base.breakdown.length > 0) {
+        assert.notEqual(
+          localized.breakdown.map((b) => b.label).join("|"),
+          base.breakdown.map((b) => b.label).join("|"),
+          `${locale}/${id} breakdown labels were not translated`
+        );
+      }
+    }
+  }
+});
+
+test("Lemon Squeezy shutdown notice and Patreon $3 Standard note localize across all 7 locales", () => {
+  const lsBase = calculatePlatformFee("lemon-squeezy", { price: 29, monthlySales: 10 });
+  const patreonBase = calculatePlatformFee("patreon", { price: 3, monthlySales: 10, patreonTier: "standard" });
+  const patreonEn = localizeFeeResult(patreonBase, "en");
+  const lsEn = localizeFeeResult(lsBase, "en");
+
+  for (const locale of SUPPORTED_LOCALES) {
+    const lsLoc = localizeFeeResult(lsBase, locale);
+    const patLoc = localizeFeeResult(patreonBase, locale);
+    assert.equal(lsLoc.notes.length, lsBase.notes.length);
+    assert.equal(patLoc.notes.length, patreonBase.notes.length);
+    if (locale !== "en") {
+      assert.notEqual(lsLoc.notes[0], lsEn.notes[0], `${locale} Lemon Squeezy shutdown note not translated`);
+      assert.notEqual(
+        patLoc.notes[patLoc.notes.length - 1],
+        patreonEn.notes[patreonEn.notes.length - 1],
+        `${locale} Patreon $3 Standard note not translated`
+      );
+    }
+  }
+});
+
+test("parsePriceInput validates min $0.50, accepts $9.99/$19.99 cents, and handles empty/zero/negative", () => {
+  assert.deepEqual(parsePriceInput(""), { value: 0.5, issue: "empty", normalized: "0.50" });
+  assert.deepEqual(parsePriceInput("0"), { value: 0.5, issue: "below_min", normalized: "0.50" });
+  assert.deepEqual(parsePriceInput("-5"), { value: 0.5, issue: "below_min", normalized: "0.50" });
+  assert.deepEqual(parsePriceInput("0.3"), { value: 0.5, issue: "below_min", normalized: "0.50" });
+  assert.deepEqual(parsePriceInput("0.50"), { value: 0.5, issue: null, normalized: "0.50" });
+  assert.deepEqual(parsePriceInput("9.99"), { value: 9.99, issue: null, normalized: "9.99" });
+  assert.deepEqual(parsePriceInput("19.99"), { value: 19.99, issue: null, normalized: "19.99" });
+  assert.deepEqual(parsePriceInput("19.999"), { value: 20, issue: "precision", normalized: "20" });
+  assert.deepEqual(parsePriceInput("abc"), { value: 0.5, issue: "empty", normalized: "0.50" });
+});
+
+test("parseSalesInput rounds decimals, enforces min 1 order, and handles empty/zero/negative", () => {
+  assert.deepEqual(parseSalesInput(""), { value: 1, issue: "empty", normalized: "1" });
+  assert.deepEqual(parseSalesInput("0"), { value: 1, issue: "below_min", normalized: "1" });
+  assert.deepEqual(parseSalesInput("-3"), { value: 1, issue: "below_min", normalized: "1" });
+  assert.deepEqual(parseSalesInput("0.4"), { value: 1, issue: "below_min", normalized: "1" });
+  assert.deepEqual(parseSalesInput("2.5"), { value: 3, issue: "non_integer", normalized: "3" });
+  assert.deepEqual(parseSalesInput("2.4"), { value: 2, issue: "non_integer", normalized: "2" });
+  assert.deepEqual(parseSalesInput("100"), { value: 100, issue: null, normalized: "100" });
+});
+
+test("calculateBreakEvenCrossover clamps price 0 and monthlySales 0 to 0.50 / 1 instead of defaults", () => {
+  const res = calculateBreakEvenCrossover("stan-store", "gumroad", {
+    price: 0,
+    monthlySales: 0,
+  });
+  assert.ok(res.crossoverMonthlyGross === null || res.crossoverMonthlyGross < 100);
+});
+
+test("Validation hints are localized across all 7 locales without English fallback", () => {
+  const priceIssues = ["empty", "below_min", "precision"];
+  const salesIssues = ["empty", "below_min", "non_integer"];
+  for (const locale of SUPPORTED_LOCALES) {
+    for (const issue of priceIssues) {
+      for (const adjusted of [false, true]) {
+        const msg = formatPriceValidationHint(locale, issue, "0.50", adjusted);
+        assert.ok(msg.length > 5);
+        if (locale !== "en") {
+          assert.notEqual(msg, formatPriceValidationHint("en", issue, "0.50", adjusted));
+        }
+      }
+    }
+    for (const issue of salesIssues) {
+      for (const adjusted of [false, true]) {
+        const msg = formatSalesValidationHint(locale, issue, "3", adjusted);
+        assert.ok(msg.length > 5);
+        if (locale !== "en") {
+          assert.notEqual(msg, formatSalesValidationHint("en", issue, "3", adjusted));
+        }
+      }
+    }
+  }
+});
+
+test("matchesPlatformSearch supports punctuation-free queries and aliases across locales", () => {
+  assert.equal(matchesPlatformSearch("kofi", "kofi", "en"), true);
+  assert.equal(matchesPlatformSearch("kofi", "Ko-fi", "zh"), true);
+  assert.equal(matchesPlatformSearch("lemon-squeezy", "lemonsqueezy", "en"), true);
+  assert.equal(matchesPlatformSearch("buymeacoffee", "bmac", "en"), true);
+  assert.equal(matchesPlatformSearch("polar", "polarsh", "de"), true);
+  assert.equal(matchesPlatformSearch("creem", "mor", "en"), true);
+  assert.equal(matchesPlatformSearch("stripe", "mor", "en"), false);
+  assert.equal(matchesPlatformSearch("stripe", "self", "en"), true);
+  assert.equal(matchesPlatformSearch("stripe", "自行报税", "zh"), true);
+});
+
+test("Whop surfaces Incl. $0.10 Radar/3DS label on card and localizes across all 7 locales", () => {
+  const cardRes = calculatePlatformFee("whop", { price: 29, monthlySales: 100, paymentMethod: "card" });
+  assert.equal(cardRes.appliedTierLabel, "Incl. $0.10 Radar/3DS");
+  for (const locale of SUPPORTED_LOCALES) {
+    const loc = localizeFeeResult(cardRes, locale);
+    assert.ok(loc.appliedTierLabel && loc.appliedTierLabel.length > 3);
+  }
+  const achRes = calculatePlatformFee("whop", { price: 199, monthlySales: 20, paymentMethod: "ach" });
+  assert.equal(achRes.appliedTierLabel, undefined);
+});
+
+test("New tax/MoR/ACH conflict formatters are localized across all 7 locales", () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    const stripIncl = formatHubTaxStripLine({
+      locale,
+      taxRatePct: 21,
+      taxPricingMode: "inclusive",
+      taxMonthlyStr: "$503.31",
+      secondaryAmountStr: "$2,396.69",
+    });
+    const stripExcl = formatHubTaxStripLine({
+      locale,
+      taxRatePct: 21,
+      taxPricingMode: "exclusive",
+      taxMonthlyStr: "$609.00",
+      secondaryAmountStr: "$3,509.00",
+    });
+    const taxNote = formatHubTaxFormulaNote(locale);
+    const nonMor = formatHubNonMorWarning(locale, "Ko-fi", "Creem");
+    const morBtn = formatFilterMorBtn(locale);
+    const achWarn = formatAchIntlConflictNotice(locale);
+    const intlBtn = formatTurnOffIntlBtn(locale);
+
+    for (const s of [stripIncl, stripExcl, taxNote, nonMor, morBtn, achWarn, intlBtn]) {
+      assert.ok(s.length > 4);
+    }
+    if (locale !== "en") {
+      assert.notEqual(taxNote, formatHubTaxFormulaNote("en"));
+      assert.notEqual(nonMor, formatHubNonMorWarning("en", "Ko-fi", "Creem"));
+      assert.notEqual(achWarn, formatAchIntlConflictNotice("en"));
+    }
+  }
+});
+
+test("Sunset, negative net, mobile jump, reverse hub, and FX formatters localize across all 7 locales", () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    const badge = formatSunsetShortBadge(locale);
+    const banner = formatLemonSqueezySunsetBanner(locale);
+    const neg = formatNegativeNetNotice(locale, "$0.50", "$0.95");
+    const jump = formatHubMobileResultsJump(locale, "Creem", "$1,384.70", false);
+    const jumpRev = formatHubMobileResultsJump(locale, "Creem", "$30.63", true);
+    const editBtn = formatHubMobileEditInputs(locale);
+    const revLabels = formatHubReverseLabels(locale);
+    const revHeader = formatHubReverseShareHeader({
+      locale,
+      targetNet: 29,
+      sales: 25,
+      taxRatePct: 0,
+      taxPricingMode: "exclusive",
+      fxNote: "",
+    });
+    const revLine = formatHubReverseShareLine({
+      locale,
+      index: 0,
+      name: "Creem",
+      tierSuffix: "",
+      requiredPriceStr: "$30.63",
+      effRateStr: "5.3%",
+      localStr: "",
+    });
+    const localEq = formatLocalInputUsdEquiv(locale, "$29.00");
+
+    assert.ok(badge.length > 3);
+    assert.ok(banner.title.length > 5 && banner.body.length > 20 && banner.cta.length > 3);
+    assert.ok(neg.title.length > 5 && neg.body.length > 15);
+    assert.ok(jump.length > 10 && jumpRev.length > 10 && editBtn.length > 3);
+    assert.ok(revLabels.targetNetLabel.length > 3 && revLabels.csvColRequired.length > 5);
+    assert.ok(revHeader.length > 10 && revLine.length > 10 && localEq.length > 5);
+
+    if (locale !== "en") {
+      assert.notEqual(badge, formatSunsetShortBadge("en"));
+      assert.notEqual(banner.title, formatLemonSqueezySunsetBanner("en").title);
+      assert.notEqual(neg.title, formatNegativeNetNotice("en", "$0.50", "$0.95").title);
+      assert.notEqual(jump, formatHubMobileResultsJump("en", "Creem", "$1,384.70", false));
+      assert.notEqual(editBtn, formatHubMobileEditInputs("en"));
+      assert.notEqual(revLabels.targetNetLabel, formatHubReverseLabels("en").targetNetLabel);
+      assert.notEqual(localEq, formatLocalInputUsdEquiv("en", "$29.00"));
+    }
+  }
+});
+
+test("Cent-level accounting consistency holds across all 15 platforms and mixed checkout", () => {
+  const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  for (const id of ALL_PLATFORM_IDS) {
+    for (const paymentMethod of ["card", "mixed"]) {
+      for (const taxPricingMode of ["exclusive", "inclusive"]) {
+        const res = calculatePlatformFee(id, {
+          price: 29.99,
+          monthlySales: 17,
+          paymentMethod,
+          paypalSharePct: 30,
+          isInternational: true,
+          isSubscription: true,
+          taxRatePct: taxPricingMode === "inclusive" ? 20 : 0,
+          taxPricingMode,
+          stanTier: "creator",
+          creemPayout: "bank",
+        });
+        const taxDed = taxPricingMode === "inclusive" ? res.taxPerSale : 0;
+        const expectedNet = round2(res.grossPerSale - res.totalFeePerSale - taxDed);
+        assert.equal(
+          res.netPerSale,
+          expectedNet,
+          `${id} (${paymentMethod}, ${taxPricingMode}): netPerSale ${res.netPerSale} !== ${expectedNet}`
+        );
+      }
+    }
+  }
+});
+
+test("Reverse pricing satisfies both per-sale and monthly net targets including amortized fixed fees", () => {
+  const cases = [
+    { id: "stan-store", target: 29, sales: 10, extra: { stanTier: "creator" } },
+    { id: "creem", target: 29, sales: 10, extra: { creemPayout: "bank" } },
+    { id: "polar", target: 50, sales: 15, extra: { polarTier: "pro" } },
+    { id: "kofi", target: 15, sales: 5, extra: { kofiMode: "gold" } },
+  ];
+  for (const c of cases) {
+    const { requiredPrice, result } = calculateReversePrice(c.id, c.target, {
+      monthlySales: c.sales,
+      ...c.extra,
+    });
+    const targetMonthly = Math.round((c.target * c.sales + Number.EPSILON) * 100) / 100;
+    assert.ok(result.netPerSale >= c.target, `${c.id} netPerSale ${result.netPerSale} < ${c.target}`);
+    assert.ok(result.monthlyNet >= targetMonthly, `${c.id} monthlyNet ${result.monthlyNet} < ${targetMonthly}`);
+    if (requiredPrice > 0.5) {
+      const below = calculatePlatformFee(c.id, {
+        price: Number((requiredPrice - 0.01).toFixed(2)),
+        monthlySales: c.sales,
+        ...c.extra,
+      });
+      assert.ok(
+        below.netPerSale < c.target || below.monthlyNet < targetMonthly,
+        `${c.id} stepped-down price ${(requiredPrice - 0.01).toFixed(2)} still satisfied both targets`
+      );
+    }
+  }
+});
+
+test("queryParams round-trips curIn and all platform-specific options cleanly", () => {
+  const href = buildCalcHref("/gumroad-fee-calculator", {
+    price: 49,
+    sales: 30,
+    pay: "mixed",
+    pp: 35,
+    intl: true,
+    sub: false,
+    fx: true,
+    tax: 20,
+    taxMode: "inclusive",
+    cur: "JPY",
+    curIn: "local",
+    lang: "zh",
+    mode: "reverse",
+    explicitShare: true,
+    gc: "discover",
+    pt: "pro",
+    pht: "plus",
+    st: "max",
+    pat: "legacy-pro-merch",
+    km: "free-shop",
+    ppm: "advanced",
+    cp: "usdc",
+    bmac: true,
+    ios: 0.3,
+    wf: false,
+    wb: true,
+    wt: true,
+    wg: false,
+    sb: true,
+    stax: true,
+  });
+  assert.ok(href.startsWith("/zh/gumroad-fee-calculator?"));
+  const parsed = parseCalcSearchParams(href.split("?")[1]);
+  assert.equal(parsed.cur, "JPY");
+  assert.equal(parsed.curIn, "local");
+  assert.equal(parsed.mode, "reverse");
+  assert.equal(parsed.gc, "discover");
+  assert.equal(parsed.pt, "pro");
+  assert.equal(parsed.pht, "plus");
+  assert.equal(parsed.st, "max");
+  assert.equal(parsed.pat, "legacy-pro-merch");
+  assert.equal(parsed.km, "free-shop");
+  assert.equal(parsed.ppm, "advanced");
+  assert.equal(parsed.cp, "usdc");
+  assert.equal(parsed.bmac, true);
+  assert.equal(parsed.ios, 0.3);
+  assert.equal(parsed.wf, false);
+  assert.equal(parsed.wb, true);
+  assert.equal(parsed.wt, true);
+  assert.equal(parsed.wg, false);
+  assert.equal(parsed.sb, true);
+  assert.equal(parsed.stax, true);
+});
+
+test("buildLocalQuickPrices generates rounded local currency quick chips", () => {
+  const jpy = buildLocalQuickPrices([9, 19, 29, 49], "¥", 159.24, 0);
+  assert.equal(jpy.length, 4);
+  assert.ok(jpy.every((item) => item.label.startsWith("¥") && Number(item.usdStr) >= 0.5));
+  assert.equal(new Set(jpy.map((item) => item.localVal)).size, 4);
+
+  const eur = buildLocalQuickPrices([9, 19, 29, 49], "€", 0.9125, 2);
+  assert.equal(eur.length, 4);
+  assert.ok(eur.every((item) => item.label.startsWith("€") && Number(item.usdStr) >= 0.5));
+});
+
+test("New compare reverse, Creem badge, 404, and contact copy formatters localize across all 7 locales", () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    const revHead = formatCompareReverseHeader(locale, "$29.00", 50);
+    const revDiff = formatCompareReverseWinnerDiff(locale, "Creem", "$0.40", "$30.63", "$31.03");
+    const revBadge = formatCompareReverseBadge(locale);
+    const creemBadge = formatCreemQuickTableBadge(locale, 50);
+    const nf = formatNotFoundCopy(locale);
+    const contact = TRUST_COPY[locale].contact;
+
+    assert.ok(revHead.length > 5 && revDiff.length > 10 && revBadge.length > 3);
+    assert.ok(creemBadge.includes("50") && creemBadge.length > 10);
+    assert.ok(nf.seoTitle.length > 5 && nf.title.length > 5 && nf.ctaHome.length > 5);
+    assert.ok(contact.copyEmail.length >= 2 && contact.copiedEmail.length >= 2);
+
+    if (locale !== "en") {
+      assert.notEqual(revBadge, formatCompareReverseBadge("en"));
+      assert.notEqual(creemBadge, formatCreemQuickTableBadge("en", 50));
+      assert.notEqual(nf.title, formatNotFoundCopy("en").title);
+      assert.notEqual(contact.copyEmail, TRUST_COPY.en.contact.copyEmail);
+    }
   }
 });

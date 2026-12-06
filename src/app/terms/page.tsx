@@ -1,13 +1,8 @@
 import type { Metadata } from "next";
-import { SITE_CONFIG } from "@/lib/site";
-import { TermsPageView } from "@/components/TrustPageViews";
+import { buildTrustMetadata, renderTrustPage } from "@/lib/pageBuilders";
 
-export const metadata: Metadata = {
-  title: "Terms of Use",
-  description: `Terms of Use and informational disclaimer for ${SITE_CONFIG.name}.`,
-  alternates: { canonical: "/terms" },
-};
+export const metadata: Metadata = buildTrustMetadata("terms", "/terms", "en");
 
 export default function TermsPage() {
-  return <TermsPageView />;
+  return renderTrustPage("terms", "en");
 }
