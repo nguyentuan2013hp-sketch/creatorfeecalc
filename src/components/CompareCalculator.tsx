@@ -22,16 +22,15 @@ import {
   type PaymentMethod,
   type PlatformId,
 } from "@/lib/fees";
-import { PLATFORMS } from "@/data/platforms";
-import type { ComparisonMeta } from "@/data/comparisons";
-import { getLocalizedPlatform } from "@/data/locales";
+import { PLATFORMS_CORE as PLATFORMS } from "@/data/platformsCore";
+import type { ComparisonCoreMeta } from "@/data/comparisonsCore";
 import { localizeFeeResult } from "@/data/locales/feesI18n";
 import {
   formatCompareCrossoverText,
   formatCompareMixedSplitText,
   formatCompareNoCrossoverText,
   formatJumpOrdersBtn,
-} from "@/data/locales/ui";
+} from "@/data/locales/uiHelpers";
 import {
   formatAchIntlConflictNotice,
   formatCompareReverseBadge,
@@ -48,7 +47,7 @@ import {
 } from "@/data/locales/formatters";
 import { ProReportButton } from "@/components/ProReportButton";
 import { type Locale } from "@/lib/locales";
-import { PRESERVE_DRAFT_KEY, UI_COPY, useLanguage } from "@/lib/i18n";
+import { PRESERVE_DRAFT_KEY, useLanguage } from "@/lib/i18n";
 import { useCurrency } from "@/lib/currency";
 import { buildCalcHref, parseCalcSearchParams } from "@/lib/queryParams";
 import { useRates } from "@/lib/rates";
@@ -60,17 +59,21 @@ import { useValidatedNumericField, validationBorderClass } from "@/lib/useValida
 import { InputValidationNotice } from "@/components/InputValidationNotice";
 
 interface Props {
-  comparison: ComparisonMeta;
+  comparison: ComparisonCoreMeta;
   locale?: Locale;
+  localizedHeadlines?: Partial<Record<PlatformId, string>>;
 }
 
-export function CompareCalculator({ comparison, locale: explicitLocale }: Props) {
-  const { locale: ctxLocale } = useLanguage();
+export function CompareCalculator({
+  comparison,
+  locale: explicitLocale,
+  localizedHeadlines,
+}: Props) {
+  const { locale: ctxLocale, t } = useLanguage();
   const locale = explicitLocale ?? ctxLocale;
   const { currency, currencyMeta, activeRate, formatLocal } = useCurrency();
   const { taxRatePct, taxPricingMode, platformRates, rateOverrides } = useRates();
   const showLocal = currency !== "USD";
-  const t = UI_COPY[locale];
   const revLabels = useMemo(() => formatHubReverseLabels(locale), [locale]);
 
   const leftMeta = PLATFORMS[comparison.leftId];
@@ -257,7 +260,7 @@ export function CompareCalculator({ comparison, locale: explicitLocale }: Props)
     prevLocalSyncRef.current = { currency, activeRate, isLocalInput };
   }, [isLocalInput, currency, activeRate, priceField.numericValue, priceDecimals]);
 
-  // Persist draft to sessionStorage for seamless language switching
+  // Persist draft to sessionStorage for smooth language switching
   useEffect(() => {
     if (!draftHydratedRef.current) return;
     try {
@@ -520,9 +523,9 @@ export function CompareCalculator({ comparison, locale: explicitLocale }: Props)
 
   const getHeadlineRate = (id: PlatformId) => {
     const snap = platformRates[id];
-    if (locale === "zh") return snap?.headlineZh || getLocalizedPlatform(id, "zh").headlineRate;
-    if (locale === "en") return snap?.headlineEn || PLATFORMS[id].headlineRate;
-    return getLocalizedPlatform(id, locale).headlineRate;
+    if (locale === "zh" && snap?.headlineZh) return snap.headlineZh;
+    if (locale === "en" && snap?.headlineEn) return snap.headlineEn;
+    return localizedHeadlines?.[id] || snap?.headlineEn || PLATFORMS[id].headlineRate;
   };
 
   const renderPlatformSpecificControl = (id: PlatformId) => {
@@ -1057,6 +1060,7 @@ export function CompareCalculator({ comparison, locale: explicitLocale }: Props)
       <TaxAndRatesBox
         variant="panel"
         locale={locale}
+        localizedHeadlines={localizedHeadlines}
         preview={{
           listPrice: leftRes.grossPerSale,
           buyerPaysPerSale: leftRes.buyerPaysPerSale,
@@ -1132,7 +1136,7 @@ export function CompareCalculator({ comparison, locale: explicitLocale }: Props)
                 <a
                   href={platformRates[winnerMeta.id]?.officialUrl || winnerMeta.officialUrl}
                   target="_blank"
-                  rel="noopener noreferrer sponsored"
+                  rel="noopener noreferrer"
                   data-partner={winnerMeta.id}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
                 >
@@ -1381,7 +1385,7 @@ export function CompareCalculator({ comparison, locale: explicitLocale }: Props)
                 <a
                   href={platformRates[meta.id]?.officialUrl || meta.officialUrl}
                   target="_blank"
-                  rel="noopener noreferrer sponsored"
+                  rel="noopener noreferrer"
                   data-partner={meta.id}
                   className={
                     isWin

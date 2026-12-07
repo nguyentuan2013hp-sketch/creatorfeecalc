@@ -3,7 +3,16 @@ import type {
   PriceValidationIssue,
   SalesValidationIssue,
 } from "../../lib/inputValidation.ts";
-import { UI_COPY } from "./ui.ts";
+
+const TAX_MODE_LABELS: Record<Locale, { inclusive: string; exclusive: string }> = {
+  en: { inclusive: "Tax-Inclusive", exclusive: "Tax-Exclusive" },
+  zh: { inclusive: "标价含税", exclusive: "结账另加税" },
+  es: { inclusive: "Impuestos Incluidos", exclusive: "Más Impuestos" },
+  ja: { inclusive: "内税", exclusive: "外税" },
+  de: { inclusive: "Inkl. Steuer", exclusive: "Zzgl. Steuer" },
+  fr: { inclusive: "TTC", exclusive: "HT + Taxe" },
+  pt: { inclusive: "Imposto Incluso", exclusive: "Mais Imposto" },
+};
 
 export function formatRatesSyncedStatus(
   locale: Locale,
@@ -210,8 +219,8 @@ export function formatTaxInlineSummary(
   taxPricingMode: "inclusive" | "exclusive"
 ): string {
   if (taxRatePct <= 0) return "";
-  const t = UI_COPY[locale];
-  const modeLabel = taxPricingMode === "inclusive" ? t.csvModeInclusive : t.csvModeExclusive;
+  const labels = TAX_MODE_LABELS[locale] ?? TAX_MODE_LABELS.en;
+  const modeLabel = taxPricingMode === "inclusive" ? labels.inclusive : labels.exclusive;
   switch (locale) {
     case "zh": return ` · 买家税率 ${taxRatePct}%(${modeLabel})`;
     case "es": return ` · Impuesto ${taxRatePct}% (${modeLabel})`;
@@ -686,8 +695,8 @@ export function formatHubMobileResultsJump(
   switch (locale) {
     case "zh":
       return isReverse
-        ? "当前最低标价：" + winnerShortName + "（" + metricStr + "）· 查看全部 15 家排名 ↓"
-        : "当前省钱第 1：" + winnerShortName + "（" + metricStr + "）· 查看全部 15 家排名 ↓";
+        ? "最低标价：" + winnerShortName + "（" + metricStr + "）· 看全部 15 家 ↓"
+        : "省钱第 1：" + winnerShortName + "（" + metricStr + "）· 看全部 15 家 ↓";
     case "es":
       return isReverse
         ? "Precio más bajo: " + winnerShortName + " (" + metricStr + ") · Ver las 15 ↓"
@@ -1138,9 +1147,16 @@ export function formatProReportCopy(locale: Locale): {
   emailPlaceholder: string;
   emailInvalidError: string;
   submitBtn: string;
+  submittingBtn: string;
   privacyNote: string;
   successTitle: string;
   successBody: string;
+  fallbackTitle: string;
+  fallbackBody: string;
+  fallbackMailtoBtn: string;
+  fallbackCopyBtn: string;
+  fallbackCopiedBtn: string;
+  fallbackRetryBtn: string;
   customContactPrefix: string;
   customContactCta: string;
   closeLabel: string;
@@ -1165,9 +1181,16 @@ export function formatProReportCopy(locale: Locale): {
         emailPlaceholder: "you@example.com",
         emailInvalidError: "请输入有效的电子邮箱地址。",
         submitBtn: "上线时通知我",
-        privacyNote: "仅用于验证需求热度：不会扣款，也不会将你的邮箱发送到任何公开埋点或第三方分析。",
-        successTitle: "已为你登记早鸟名额",
-        successBody: "感谢反馈！该功能目前处于早期验证阶段，今日不会产生任何费用。",
+        submittingBtn: "正在登记...",
+        privacyNote: "仅用于早鸟通知登记：今日不扣款，邮箱仅提交至专属登记接口，绝不进入公开统计 URL。",
+        successTitle: "已成功登记早鸟名单",
+        successBody: "我们已收到你的早鸟登记，正式上线时将第一时间发送通知，今日不会产生任何费用。",
+        fallbackTitle: "当前环境暂未接通自动登记接口",
+        fallbackBody: "我们绝不静默丢弃你的需求：点击下方按钮即可一键发送预填好的早鸟预约邮件，或复制邮箱直接联系我们。",
+        fallbackMailtoBtn: "一键发送预填预约邮件",
+        fallbackCopyBtn: "复制邮箱",
+        fallbackCopiedBtn: "已复制邮箱",
+        fallbackRetryBtn: "重新提交",
         customContactPrefix: "现在就急需定制导出报告？可直接邮件联系：",
         customContactCta: "发送定制邮件",
         closeLabel: "关闭弹窗",
@@ -1191,9 +1214,16 @@ export function formatProReportCopy(locale: Locale): {
         emailPlaceholder: "tu@ejemplo.com",
         emailInvalidError: "Ingresa un correo electrónico válido.",
         submitBtn: "Avísame al lanzamiento",
-        privacyNote: "Sin cobros hoy. Tu correo no se envía a URLs de analítica ni registros públicos.",
-        successTitle: "Lugar de acceso anticipado registrado",
-        successBody: "Gracias por tu interés. Esta función está en acceso anticipado y no se realiza ningún cargo hoy.",
+        submittingBtn: "Registrando...",
+        privacyNote: "Sin cobros hoy. Tu correo solo se envía al endpoint de lista de espera, nunca a URLs de analítica.",
+        successTitle: "Lugar de acceso anticipado confirmado",
+        successBody: "Hemos registrado tu correo en la lista de acceso anticipado. No se realiza ningún cargo hoy.",
+        fallbackTitle: "El registro automático no está disponible aquí",
+        fallbackBody: "No queremos perder tu solicitud: envía el correo prellenado con un clic o copia nuestra dirección para reservar tu lugar.",
+        fallbackMailtoBtn: "Enviar correo prellenado",
+        fallbackCopyBtn: "Copiar correo",
+        fallbackCopiedBtn: "Correo copiado",
+        fallbackRetryBtn: "Intentar de nuevo",
         customContactPrefix: "¿Necesitas un informe personalizado ahora? Escríbenos a:",
         customContactCta: "Solicitar por correo",
         closeLabel: "Cerrar ventana",
@@ -1217,9 +1247,16 @@ export function formatProReportCopy(locale: Locale): {
         emailPlaceholder: "you@example.com",
         emailInvalidError: "有効なメールアドレスを入力してください。",
         submitBtn: "公開時に通知を受け取る",
-        privacyNote: "本日は課金されません。メールアドレスは分析URLや公開ログには一切送信されません。",
-        successTitle: "早期アクセスの登録を受け付けました",
-        successBody: "ご関心ありがとうございます。現在リリース準備中のため、本日の課金はありません。",
+        submittingBtn: "登録中...",
+        privacyNote: "本日は課金されません。メールアドレスは専用の受付窓口のみに送信され、分析URLには含まれません。",
+        successTitle: "早期アクセスの登録が完了しました",
+        successBody: "登録を受け付けました。公開時にご案内をお送りします（本日の課金はありません）。",
+        fallbackTitle: "自動登録エンドポイントに接続できませんでした",
+        fallbackBody: "ご要望を取りこぼさないよう、下のボタンから入力済みメールを1クリックで送信するか、アドレスをコピーしてご連絡ください。",
+        fallbackMailtoBtn: "入力済みメールを送信",
+        fallbackCopyBtn: "アドレスをコピー",
+        fallbackCopiedBtn: "コピーしました",
+        fallbackRetryBtn: "再試行",
         customContactPrefix: "今すぐカスタムレポートが必要な場合は直接メールでご相談ください：",
         customContactCta: "メールで問い合わせる",
         closeLabel: "閉じる",
@@ -1243,9 +1280,16 @@ export function formatProReportCopy(locale: Locale): {
         emailPlaceholder: "name@beispiel.de",
         emailInvalidError: "Bitte geben Sie eine gültige E-Mail-Adresse ein.",
         submitBtn: "Zum Start benachrichtigen",
-        privacyNote: "Heute keine Belastung. Ihre E-Mail wird niemals an Analyse-URLs oder öffentliche Logs gesendet.",
-        successTitle: "Early-Access-Interesse vorgemerkt",
-        successBody: "Vielen Dank! Diese Funktion befindet sich im Early Access – heute fallen keine Kosten an.",
+        submittingBtn: "Wird gesendet...",
+        privacyNote: "Heute keine Belastung. Ihre E-Mail geht nur an den Wartelisten-Endpunkt, niemals an Analyse-URLs.",
+        successTitle: "Early-Access-Anmeldung bestätigt",
+        successBody: "Vielen Dank! Ihre E-Mail wurde vorgemerkt – heute fallen keine Kosten an.",
+        fallbackTitle: "Direkte Anmeldung hier nicht erreichbar",
+        fallbackBody: "Damit Ihre Anfrage nicht verloren geht: Senden Sie uns per Klick eine vorausgefüllte E-Mail oder kopieren Sie unsere Adresse.",
+        fallbackMailtoBtn: "Vorausgefüllte E-Mail öffnen",
+        fallbackCopyBtn: "E-Mail kopieren",
+        fallbackCopiedBtn: "Kopiert",
+        fallbackRetryBtn: "Erneut versuchen",
         customContactPrefix: "Sie brauchen sofort einen individuellen Export? Schreiben Sie uns direkt:",
         customContactCta: "Per E-Mail anfragen",
         closeLabel: "Dialog schließen",
@@ -1269,9 +1313,16 @@ export function formatProReportCopy(locale: Locale): {
         emailPlaceholder: "vous@exemple.fr",
         emailInvalidError: "Veuillez saisir une adresse e-mail valide.",
         submitBtn: "M'avertir au lancement",
-        privacyNote: "Aucun paiement aujourd'hui. Votre e-mail n'est jamais transmis aux URL d'analyse ni aux journaux publics.",
-        successTitle: "Place en accès anticipé enregistrée",
-        successBody: "Merci ! Cette option est en accès anticipé et aucun frais n'est facturé aujourd'hui.",
+        submittingBtn: "Inscription...",
+        privacyNote: "Aucun paiement aujourd'hui. Votre e-mail est transmis uniquement à la liste d'attente, jamais aux URL d'analyse.",
+        successTitle: "Place en accès anticipé confirmée",
+        successBody: "Merci ! Votre adresse est enregistrée pour le lancement — aucun frais n'est facturé aujourd'hui.",
+        fallbackTitle: "Inscription directe indisponible ici",
+        fallbackBody: "Nous ne voulons pas perdre votre demande : envoyez un e-mail prérempli en un clic ou copiez notre adresse.",
+        fallbackMailtoBtn: "Envoyer l'e-mail prérempli",
+        fallbackCopyBtn: "Copier l'adresse",
+        fallbackCopiedBtn: "Adresse copiée",
+        fallbackRetryBtn: "Réessayer",
         customContactPrefix: "Besoin d'un export sur mesure dès maintenant ? Contactez-nous :",
         customContactCta: "Nous écrire par e-mail",
         closeLabel: "Fermer la fenêtre",
@@ -1295,9 +1346,16 @@ export function formatProReportCopy(locale: Locale): {
         emailPlaceholder: "voce@exemplo.com",
         emailInvalidError: "Informe um endereço de e-mail válido.",
         submitBtn: "Avise-me no lançamento",
-        privacyNote: "Nenhuma cobrança hoje. Seu e-mail nunca é enviado para URLs de analytics ou logs públicos.",
-        successTitle: "Interesse no acesso antecipado registrado",
-        successBody: "Obrigado! Este recurso está em acesso antecipado e não há nenhuma cobrança hoje.",
+        submittingBtn: "Registrando...",
+        privacyNote: "Nenhuma cobrança hoje. Seu e-mail vai apenas para o endpoint da lista de espera, nunca para URLs de analytics.",
+        successTitle: "Interesse no acesso antecipado confirmado",
+        successBody: "Recebemos seu cadastro na lista de acesso antecipado. Não há nenhuma cobrança hoje.",
+        fallbackTitle: "Cadastro automático indisponível neste ambiente",
+        fallbackBody: "Para não perder seu pedido, envie um e-mail já preenchido com um clique ou copie nosso endereço abaixo.",
+        fallbackMailtoBtn: "Enviar e-mail pré-preenchido",
+        fallbackCopyBtn: "Copiar e-mail",
+        fallbackCopiedBtn: "E-mail copiado",
+        fallbackRetryBtn: "Tentar novamente",
         customContactPrefix: "Precisa de um relatório personalizado agora? Fale direto por e-mail:",
         customContactCta: "Solicitar por e-mail",
         closeLabel: "Fechar janela",
@@ -1321,9 +1379,16 @@ export function formatProReportCopy(locale: Locale): {
         emailPlaceholder: "you@example.com",
         emailInvalidError: "Please enter a valid email address.",
         submitBtn: "Notify me at launch",
-        privacyNote: "No payment today. Your email is never sent to analytics URLs or public logs.",
+        submittingBtn: "Joining list...",
+        privacyNote: "No payment today. Your email is only posted to our waitlist endpoint and never enters analytics URLs.",
         successTitle: "You're on the Early Access list",
-        successBody: "Thanks for the vote! This export is in Early Access—no payment is collected today.",
+        successBody: "Your email is recorded for launch access—no payment is collected today.",
+        fallbackTitle: "Direct signup is offline in this environment",
+        fallbackBody: "We never silently drop requests: send a pre-filled email with one click or copy our address so we can reserve your Early Access spot.",
+        fallbackMailtoBtn: "Send pre-filled email",
+        fallbackCopyBtn: "Copy email",
+        fallbackCopiedBtn: "Email copied",
+        fallbackRetryBtn: "Try again",
         customContactPrefix: "Need a custom export right now? Email us directly:",
         customContactCta: "Request via email",
         closeLabel: "Close dialog",

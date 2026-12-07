@@ -1,6 +1,8 @@
 {
-  "version": "v1.2",
-  "updatedAt": "live",
+  "version": "v1.3",
+  "updatedAt": "2026-12-06",
+  "waitlistEndpoint": "",
+  "proCheckoutUrl": "",
   "analytics": {
     "beaconEnabled": true,
     "beaconEndpoint": "/api/event",

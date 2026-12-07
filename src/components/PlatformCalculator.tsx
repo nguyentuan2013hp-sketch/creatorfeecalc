@@ -29,13 +29,13 @@ import {
   type PaymentMethod,
   type PlatformId,
 } from "@/lib/fees";
-import { PLATFORMS } from "@/data/platforms";
+import { PLATFORMS_CORE as PLATFORMS } from "@/data/platformsCore";
 import { localizeFeeResult, localizeTierLabel } from "@/data/locales/feesI18n";
 import {
   formatAltBreakEvenText,
   formatMixedSplitText,
   formatTaxBannerText,
-} from "@/data/locales/ui";
+} from "@/data/locales/uiHelpers";
 import {
   formatLocalInputUsdEquiv,
   formatNegativeNetNotice,
@@ -46,7 +46,7 @@ import {
 } from "@/data/locales/formatters";
 import { ProReportButton } from "@/components/ProReportButton";
 import { localizePath, type Locale } from "@/lib/locales";
-import { PRESERVE_DRAFT_KEY, UI_COPY, useLanguage } from "@/lib/i18n";
+import { PRESERVE_DRAFT_KEY, useLanguage } from "@/lib/i18n";
 import { buildLocalQuickPrices, formatRateDisplay, useCurrency } from "@/lib/currency";
 import { buildCalcHref, parseCalcSearchParams } from "@/lib/queryParams";
 import { useRates } from "@/lib/rates";
@@ -60,16 +60,20 @@ import { InputValidationNotice } from "@/components/InputValidationNotice";
 interface Props {
   platformId: PlatformId;
   locale?: Locale;
+  localizedHeadlines?: Partial<Record<PlatformId, string>>;
 }
 
-export function PlatformCalculator({ platformId, locale: explicitLocale }: Props) {
-  const { locale: ctxLocale } = useLanguage();
+export function PlatformCalculator({
+  platformId,
+  locale: explicitLocale,
+  localizedHeadlines,
+}: Props) {
+  const { locale: ctxLocale, t } = useLanguage();
   const locale = explicitLocale ?? ctxLocale;
   const lp = (path: string) => localizePath(path, locale);
   const { currency, currencyMeta, activeRate, formatLocal } = useCurrency();
   const { taxRatePct, taxPricingMode, platformRates, rateOverrides } = useRates();
   const showLocal = currency !== "USD";
-  const t = UI_COPY[locale];
 
   const meta = PLATFORMS[platformId];
   const [mode, setMode] = useState<"forward" | "reverse">("forward");
@@ -270,7 +274,7 @@ export function PlatformCalculator({ platformId, locale: explicitLocale }: Props
     prevLocalSyncRef.current = { currency, activeRate, isLocalInput };
   }, [isLocalInput, currency, activeRate, priceField.numericValue, priceDecimals]);
 
-  // Persist draft to sessionStorage for seamless language switching
+  // Persist draft to sessionStorage for smooth language switching
   useEffect(() => {
     if (!draftHydratedRef.current) return;
     try {
@@ -1242,7 +1246,7 @@ export function PlatformCalculator({ platformId, locale: explicitLocale }: Props
               <a
                 href={platformRates[platformId]?.officialUrl || meta.officialUrl}
                 target="_blank"
-                rel="noopener noreferrer sponsored"
+                rel="noopener noreferrer"
                 data-partner={platformId}
                 className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-colors"
               >
@@ -1557,6 +1561,7 @@ export function PlatformCalculator({ platformId, locale: explicitLocale }: Props
             variant="panel"
             locale={locale}
             platformId={platformId}
+            localizedHeadlines={localizedHeadlines}
             preview={{
               listPrice: result.grossPerSale,
               buyerPaysPerSale: result.buyerPaysPerSale,
@@ -1655,7 +1660,7 @@ export function PlatformCalculator({ platformId, locale: explicitLocale }: Props
                         <a
                           href={platformRates[alt.platformId]?.officialUrl || altMeta.officialUrl}
                           target="_blank"
-                          rel="noopener noreferrer sponsored"
+                          rel="noopener noreferrer"
                           data-partner={alt.platformId}
                           className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50/90 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-colors whitespace-nowrap"
                         >

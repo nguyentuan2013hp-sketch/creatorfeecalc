@@ -851,6 +851,134 @@ export const COMPARISONS_ZH: Record<string, ComparisonZhContent> = {
       },
     ],
   },
+  "stripe-vs-paypal": {
+    title: "Stripe vs PayPal 费率对比计算器",
+    heroSummary:
+      "对比 Stripe 美卡 2.9%+$0.30 与 $5 封顶 ACH，以及 PayPal 标准结账（3.49%+$0.49）、高级刷卡（2.89%+$0.29）与跨境汇损。",
+    verdictSummary:
+      "标准结账场景下，Stripe（2.9%+$0.30）每单比 PayPal Checkout（3.49%+$0.49）省 0.59%+$0.19，且 Stripe 约 1% 换汇远低于 PayPal 的 3%–4% 汇损。仅当开通 PayPal Advanced Card（2.89%+$0.29）且为纯美元国内卡时，PayPal 略微反超。",
+    keyDifferences: [
+      { topic: "美区标准线上费率", left: "2.9% + $0.30（刷卡）", right: "3.49% + $0.49（PayPal Checkout）" },
+      { topic: "直连刷卡结账", left: "2.9% + $0.30", right: "标准 2.99%+$0.49 / 高级 2.89%+$0.29" },
+      { topic: "国际卡 / 跨境商业加收", left: "+1.5% 国际卡", right: "+1.5% 跨境商业收款" },
+      { topic: "货币转换（FX 汇损）", left: "+1.0% 换汇费", right: "约 3.0%–4.0% 汇率点差" },
+      { topic: "美国银行转账（ACH）", left: "0.8%（单笔 $5 封顶）", right: "标准商户结账不支持" },
+    ],
+    whenToPickLeft: [
+      "买家以信用卡、Apple Pay 或美国 ACH 银行转账为主，想压低单笔固定费与换汇成本。",
+      "做 SaaS 订阅、API 计费或高客单价大额发票（ACH 封顶 $5 优势巨大）。",
+    ],
+    whenToPickRight: [
+      "客户强依赖 PayPal 余额、分期（Pay Later）或无信用卡支付习惯。",
+      "美区企业号获批 PayPal Advanced Card（2.89%+$0.29）且主要收美元。",
+    ],
+    faqs: [
+      {
+        question: "一笔 $50 的美国本土订单，Stripe 比 PayPal 省多少？",
+        answer: "Stripe 扣 $1.75（2.9%+$0.30），PayPal Checkout 扣 $2.24（3.49%+$0.49），每单省 $0.49；按每月 50 单算一年多留 $294。",
+      },
+      {
+        question: "什么情况下 PayPal 比 Stripe 更便宜？",
+        answer: "开通 PayPal Advanced Credit and Debit Card Payments 后，美国国内刷卡降至 2.89%+$0.29，在不涉及换汇时略低于 Stripe 的 2.9%+$0.30。",
+      },
+    ],
+  },
+  "stripe-vs-paddle": {
+    title: "Stripe vs Paddle 费率对比计算器",
+    heroSummary:
+      "Stripe 基础费率 2.9%+$0.30 起步更低，但叠加国际卡、Billing（+0.7%）和 Tax（+0.5%）后差距迅速缩小——算清何时选 Paddle 5%+$0.50 全包 MoR。",
+    verdictSummary:
+      "纯美区一次性刷卡时，直连 Stripe（2.9%+$0.30）比 Paddle（5%+$0.50）多留 2.1%+$0.20。但一旦涉及海外订阅并叠加 Stripe Billing（+0.7%）与 Stripe Tax（+0.5%），Stripe 升至 5.6%+$0.30（含换汇达 6.6%），反超 Paddle 且仍需自己申报全球 VAT/销售税。",
+    keyDifferences: [
+      { topic: "美区基础刷卡费率", left: "2.9% + $0.30", right: "5.0% + $0.50 全包" },
+      { topic: "国际卡 + 订阅 + 税务套件", left: "5.6%+$0.30（+1.5%国际/+0.7%Billing/+0.5%Tax）", right: "5.0% + $0.50 全包" },
+      { topic: "全球 VAT / 销售税申报", left: "卖家自报自缴（Stripe Tax 仅算税）", right: "全包（完整 MoR 代报）" },
+      { topic: "PayPal 结账支持", left: "非原生内置（需另接）", right: "原生内置，维持 5%+$0.50" },
+      { topic: "非美元结算换汇", left: "+1.0% 换汇费", right: "美元入账免费（非美元约 1.5%–3%）" },
+    ],
+    whenToPickLeft: [
+      "超 70% 营收来自美国本土卡或大额 ACH（$5 封顶），且公司已有成熟财税申报体系。",
+      "需要深度自定义计费逻辑、Stripe Connect 平台分账或完全掌控支付网关。",
+    ],
+    whenToPickRight: [
+      "面向全球销售 SaaS，希望 Paddle 作为 MoR 彻底接管欧盟 VAT、英国 VAT、GST 与美州税申报。",
+      "国际卡与 PayPal 订单占比高，叠加后的 Stripe 成本已逼近甚至超过 Paddle 的 5%+$0.50。",
+    ],
+    faqs: [
+      {
+        question: "直连 Stripe 真的可能比 Paddle 更贵吗？",
+        answer: "会。国际 SaaS 订阅叠加 Stripe Billing（+0.7%）与 Stripe Tax（+0.5%）后总计 5.6%+$0.30（若含 1% 换汇达 6.6%），不仅贵过 Paddle 美元结算的 5%+$0.50，还另需承担海外报税会计成本。",
+      },
+      {
+        question: "开了 Stripe Tax 就算 MoR 吗？",
+        answer: "不算。Stripe Tax（+0.5%）只负责算税与阈值追踪，法律主体和各国税表申报义务仍归商家本人。",
+      },
+    ],
+  },
+  "whop-vs-gumroad": {
+    title: "Whop vs Gumroad 费率对比计算器",
+    heroSummary:
+      "对比 Whop 2.7%+$0.30 低门槛起步（可选计费、代税与社群插件）与 Gumroad 直客 12.9%+$0.80 及 Discover 30% 抽成。",
+    verdictSummary:
+      "自带流量场景下，Whop 显著胜出：即便开启 Radar/3DS（$0.10）、订阅计费（+0.5%）与代报税（+2.0%），合计 5.2%+$0.40 仍比 Gumroad 直客（12.9%+$0.80）每单省 7.7%+$0.40。只有强依赖 Discover 自然流量或不想管全球税时，Gumroad 才具价值。",
+    keyDifferences: [
+      { topic: "美区直客刷卡费率", left: "2.7% + $0.30（+$0.10 风控/3DS）", right: "12.9% + $0.80（10%+$0.50 + 卡费）" },
+      { topic: "可选增值模块费用", left: "+0.5% Billing · +2% 代税 · +3% 社群插件", right: "包含在 10%+$0.50 平台抽成内" },
+      { topic: "内置市场流量", left: "Whop Marketplace（可选）", right: "Gumroad Discover（全包 30%）" },
+      { topic: "全球税费合规", left: "可选 +2% 代收代缴模块", right: "默认内置 MoR 全球包税" },
+      { topic: "PayPal 与 ACH 支持", left: "支持美国 ACH（0.8% $5 封顶），无 PayPal", right: "支持 PayPal，无 ACH" },
+    ],
+    whenToPickLeft: [
+      "自带流量卖课程、付费社群、软件或陪跑，想从 2.7%+$0.30 起步保住利润。",
+      "运营 Discord/Telegram 会员或订阅制圈子，不想被 Gumroad 抽走 12.9%+。",
+    ],
+    whenToPickRight: [
+      "销售轻量数字下载品，希望零配置由 MoR 全自动代报欧盟与美国销售税。",
+      "买家习惯用 PayPal，或希望借助 Gumroad Discover 市场获取冷启动流量。",
+    ],
+    faqs: [
+      {
+        question: "月销 $2,000 从 Gumroad 转到 Whop 一年省多少？",
+        answer: "以 70 单 $29 美区直客（$2,030/月）计，Gumroad 扣 $317.87/月，Whop（含 Radar/3DS）仅扣 $82.81/月，一年多留 $2,820；即便加开 +2% 代税与 +0.5% 计费，每年仍多省超 $2,200。",
+      },
+      {
+        question: "Whop 像 Gumroad 一样支持 PayPal 吗？",
+        answer: "不支持。Whop 支持银行卡、Apple/Google Pay 与美国 ACH，若必须提供 PayPal 请优先考虑 Gumroad 或 Payhip。",
+      },
+    ],
+  },
+  "whop-vs-stan-store": {
+    title: "Whop vs Stan Store 费率对比计算器",
+    heroSummary:
+      "Whop $0 月租 + 模块化插件 vs Stan Store $29–$299/月 + 0% 抽成 + Stripe——一键测算当前月销下哪家创作者店铺更划算。",
+    verdictSummary:
+      "仅用基础收款（2.7%+$0.40 含风控/3DS）时，Whop 凭借 $0 月租和更低刷卡点位，几乎在所有销量段都比 Stan Store Creator（$29/月+2.9%+$0.30）省钱。只有当你开启 Whop 的 +2% 代税或 +3% 社群插件且月销较高，或需要 Stan 的社媒 Link-in-bio 漏斗与 PayPal 时，Stan Store 才更具性价比。",
+    keyDifferences: [
+      { topic: "固定月费套餐", left: "$0/月", right: "$29/月 Creator · $99 Pro · $299 Max" },
+      { topic: "美区基础刷卡费率", left: "2.7%+$0.30（+$0.10 风控/3DS）", right: "0% Stan + Stripe 2.9%+$0.30" },
+      { topic: "进阶功能附加费", left: "+0.5% Billing · +2% 代税 · +3% 社群插件", right: "漏斗与加购包含在 $99 Pro 月费中" },
+      { topic: "PayPal 结账支持", left: "不支持（卡 + 美国 ACH）", right: "支持（3.49%+$0.49）" },
+      { topic: "核心适用场景", left: "付费社群、训练营与数字产品", right: "TikTok/IG 简介页一键收款与预约" },
+    ],
+    whenToPickLeft: [
+      "希望 $0 固定月费起步，同时经营 Discord/Telegram 社群或数字课程。",
+      "卖高客单价陪跑，需要美国 ACH（0.8% $5 封顶）且不依赖 PayPal。",
+    ],
+    whenToPickRight: [
+      "主要在 TikTok/Instagram 靠简介链接转化，需要移动端单页漏斗、日程预约与邮件自动化。",
+      "客户常用 PayPal，或高销量下固定 $29/月比开启 Whop +2% 代税/+3% 插件更省钱。",
+    ],
+    faqs: [
+      {
+        question: "Whop 比 Stan Store 便宜吗？",
+        answer: "基础美卡收款下是的：Whop（$0/月 + 2.7%+$0.40）既省下 $29/月月租又比 Stripe 少 0.2%。但若开启 Whop 的 +2% 代税或 +3% 插件，月销超过 $1,000–$1,500 后 Stan Store 会反超。",
+      },
+      {
+        question: "Whop 和 Stan Store 都是完整 MoR 包税平台吗？",
+        answer: "默认都不是。Stan Store 需创作者自行报税；Whop 则提供可选的 +2% 代收代缴税务插件。",
+      },
+    ],
+  },
 };
 
 export function localizeBreakdownLabel(label: string, locale: Locale): string {

@@ -1,6 +1,6 @@
 # CreatorFeeCalc
 
-Static-exported Next.js 15 fee intelligence & calculator suite covering **15 creator & SaaS payment platforms**, **9 head-to-head comparisons**, **forward & reverse target pricing**, **live FX & global VAT/sales tax modeling**, and **7 languages** (`en`, `zh`, `es`, `ja`, `de`, `fr`, `pt` — 215 pre-rendered static pages).
+Static-exported Next.js 15 fee intelligence & calculator suite covering **15 creator & SaaS payment platforms**, **13 head-to-head comparisons**, **forward & reverse target pricing**, **live FX & global VAT/sales tax modeling**, and **7 languages** (`en`, `zh`, `es`, `ja`, `de`, `fr`, `pt` — 238 pre-rendered static content pages).
 
 - Live site: https://www.creatorfeecalc.com
 - Product Requirements Document: [docs/PRD.md](docs/PRD.md) (and [Day 1 MVP PRD](docs/day1-creator-fee-calc-prd.md))

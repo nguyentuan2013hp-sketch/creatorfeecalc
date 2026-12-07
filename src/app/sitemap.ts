@@ -17,7 +17,7 @@ interface RouteSpec {
 }
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const now = new Date();
+  const lastModified = new Date(`${SITE_CONFIG.verifiedIsoDate}T00:00:00.000Z`);
 
   const baseRoutes: RouteSpec[] = [
     { enPath: "/", changeFrequency: "weekly", priority: 1.0 },
@@ -47,7 +47,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       const url = locPath === "/" ? SITE_CONFIG.url : `${SITE_CONFIG.url}${locPath}`;
       entries.push({
         url,
-        lastModified: now,
+        lastModified,
         changeFrequency: route.changeFrequency,
         priority: locale === "en" ? route.priority : Number((route.priority * 0.95).toFixed(2)),
         alternates: { languages },

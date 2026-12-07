@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { SITE_CONFIG } from "@/lib/site";
-import { PLATFORMS, STANDALONE_PLATFORMS } from "@/data/platforms";
-import { COMPARISONS } from "@/data/comparisons";
-import { UI_COPY, useLanguage } from "@/lib/i18n";
+import { PLATFORMS_CORE, STANDALONE_PLATFORMS_CORE } from "@/data/platformsCore";
+import { COMPARISONS_CORE } from "@/data/comparisonsCore";
+import { useLanguage } from "@/lib/i18n";
+import { openConsentPreferences } from "@/lib/consent";
+import { formatCookieSettingsLabel } from "@/components/ConsentBanner";
 
 export function Footer() {
-  const { locale, lp } = useLanguage();
-  const t = UI_COPY[locale];
+  const { locale, lp, t } = useLanguage();
 
   return (
     <footer className="mt-20 border-t border-slate-200 bg-white">
@@ -17,7 +18,9 @@ export function Footer() {
           <div className="lg:col-span-3">
             <p className="text-base font-extrabold text-slate-950">{SITE_CONFIG.name}</p>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">{t.footerDesc}</p>
-            <p className="mt-3 text-xs font-medium text-emerald-700">{t.footerVerified}</p>
+            <p className="mt-3 text-xs font-medium text-emerald-700">
+              {t.footerVerified} · <span className="font-mono">{SITE_CONFIG.verifiedIsoDate}</span>
+            </p>
           </div>
 
           <div className="lg:col-span-4">
@@ -25,7 +28,7 @@ export function Footer() {
               {t.footerCalcHead}
             </h3>
             <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-slate-600">
-              {STANDALONE_PLATFORMS.map((p) => (
+              {STANDALONE_PLATFORMS_CORE.map((p) => (
                 <li key={p.id}>
                   <Link href={lp(`/${p.slug}`)} className="hover:text-emerald-700 transition-colors">
                     {p.shortName} {t.footerFeeSuffix}
@@ -40,9 +43,9 @@ export function Footer() {
               {t.footerCompHead}
             </h3>
             <ul className="mt-3 space-y-2 text-sm text-slate-600">
-              {COMPARISONS.map((c) => {
-                const left = PLATFORMS[c.leftId];
-                const right = PLATFORMS[c.rightId];
+              {COMPARISONS_CORE.map((c) => {
+                const left = PLATFORMS_CORE[c.leftId];
+                const right = PLATFORMS_CORE[c.rightId];
                 return (
                   <li key={c.slug}>
                     <Link
@@ -87,6 +90,15 @@ export function Footer() {
                 <Link href={lp("/terms")} className="hover:text-emerald-700 transition-colors">
                   {t.footerTerms}
                 </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => openConsentPreferences()}
+                  className="text-left hover:text-emerald-700 transition-colors"
+                >
+                  {formatCookieSettingsLabel(locale)}
+                </button>
               </li>
             </ul>
           </div>

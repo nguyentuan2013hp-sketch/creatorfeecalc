@@ -1,39 +1,56 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
-  ExternalLink,
-  Layers,
   Scale,
-  ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { PLATFORMS, STANDALONE_PLATFORMS, type PlatformCategory } from "@/data/platforms";
+import { ALL_PLATFORM_IDS, type PlatformId } from "@/lib/fees";
+import { PLATFORMS, STANDALONE_PLATFORMS } from "@/data/platforms";
 import { COMPARISONS } from "@/data/comparisons";
 import { getLocalizedComparison, getLocalizedPlatform } from "@/data/locales";
+import { UI_COPY } from "@/data/locales/ui";
 import { formatSunsetShortBadge } from "@/data/locales/formatters";
 import { HubComparator } from "@/components/HubComparator";
+import {
+  PlatformDirectoryGrid,
+  type PlatformDirectoryCardItem,
+  type PlatformDirectoryTab,
+} from "@/components/PlatformDirectoryGrid";
 import { localizePath, type Locale } from "@/lib/locales";
-import { UI_COPY, useLanguage } from "@/lib/i18n";
+import { SITE_CONFIG } from "@/lib/site";
 
-type DirCategory = "all" | PlatformCategory;
-
-export function HomePageView({ locale: explicitLocale }: { locale?: Locale } = {}) {
-  const { locale: ctxLocale } = useLanguage();
-  const locale = explicitLocale ?? ctxLocale;
+export function HomePageView({ locale = "en" }: { locale?: Locale } = {}) {
   const lp = (path: string) => localizePath(path, locale);
   const t = UI_COPY[locale];
-  const [dirCat, setDirCat] = useState<DirCategory>("all");
 
-  const filteredPlatforms =
-    dirCat === "all"
-      ? STANDALONE_PLATFORMS
-      : STANDALONE_PLATFORMS.filter((p) => p.category === dirCat);
+  const localizedHeadlines: Partial<Record<PlatformId, string>> = {};
+  const localizedCategories: Partial<Record<PlatformId, string>> = {};
+  for (const id of ALL_PLATFORM_IDS) {
+    const loc = getLocalizedPlatform(id, locale);
+    localizedHeadlines[id] = loc.headlineRate;
+    localizedCategories[id] = loc.category;
+  }
 
-  const dirTabs: { id: DirCategory; label: string; count: number }[] = [
+  const directoryItems: PlatformDirectoryCardItem[] = STANDALONE_PLATFORMS.map((p) => {
+    const locMeta = getLocalizedPlatform(p.id, locale);
+    return {
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      href: lp(`/${p.slug}`),
+      officialUrl: p.officialUrl,
+      category: p.category,
+      localizedCategory: locMeta.category,
+      isMoR: p.isMoR,
+      monthlyPlanLabel: p.monthlyPlanLabel,
+      headlineRate: locMeta.headlineRate,
+      heroSummary: locMeta.heroSummary,
+      sunsetBadge: p.id === "lemon-squeezy" ? formatSunsetShortBadge(locale) : undefined,
+    };
+  });
+
+  const dirTabs: PlatformDirectoryTab[] = [
     { id: "all", label: t.catAll, count: STANDALONE_PLATFORMS.length },
     {
       id: "Merchant of Record",
@@ -58,23 +75,52 @@ export function HomePageView({ locale: explicitLocale }: { locale?: Locale } = {
   ];
 
   const morCount = STANDALONE_PLATFORMS.filter((p) => p.isMoR).length;
+  const quickJumpTags = [
+    { href: "/creem-fee-calculator", label: "Creem 3.9%" },
+    { href: "/dodo-payments-fee-calculator", label: "Dodo 4.0%" },
+    { href: "/paddle-fee-calculator", label: "Paddle 5%" },
+    { href: "/polar-fee-calculator", label: "Polar.sh" },
+    { href: "/stan-store-fee-calculator", label: "Stan Store" },
+    { href: "/paypal-fee-calculator", label: "PayPal" },
+  ];
 
   return (
     <>
-      {/* Compact Split Hero */}
-      <section className="grid gap-6 lg:grid-cols-12 lg:items-center">
-        <div className="lg:col-span-8 space-y-4">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/90 px-3 py-1 text-xs font-semibold text-emerald-800">
+      {/* Compact Split Hero — tightened on < md so 390px mobile shows calculator inputs above the fold */}
+      <section className="grid gap-3 sm:gap-6 lg:grid-cols-12 lg:items-center">
+        <div className="lg:col-span-8 space-y-2 sm:space-y-4">
+          <div className="hidden sm:inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/90 px-3 py-1 text-xs font-semibold text-emerald-800">
             <Sparkles className="h-3.5 w-3.5 shrink-0" />
-            {t.heroBadge}
+            <span>{t.heroBadge}</span>
+            <span className="font-mono text-[11px] text-emerald-700">
+              · {SITE_CONFIG.verifiedIsoDate}
+            </span>
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12]">
+          <h1 className="text-xl leading-snug font-extrabold tracking-tight text-slate-950 sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12]">
             {t.heroTitle}
           </h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
+          <p className="max-w-2xl text-xs leading-snug text-slate-600 line-clamp-2 sm:line-clamp-none sm:text-base sm:leading-relaxed">
             {t.heroSub}
           </p>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-xs font-semibold text-slate-700 sm:text-sm">
+
+          {/* Compact single-line mobile overview bar (< lg) */}
+          <div className="flex lg:hidden flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold text-slate-600">
+            <span className="font-mono text-slate-900">
+              {STANDALONE_PLATFORMS.length} {t.heroStatPlatforms}
+            </span>
+            <span className="text-slate-300">·</span>
+            <span className="font-mono text-emerald-700">
+              {morCount} {t.heroStatMor}
+            </span>
+            <span className="text-slate-300">·</span>
+            <span className="font-mono text-slate-900">
+              {COMPARISONS.length} {t.heroStatComps}
+            </span>
+            <span className="text-slate-300">·</span>
+            <span className="font-mono text-emerald-700">{SITE_CONFIG.verifiedIsoDate}</span>
+          </div>
+
+          <div className="hidden md:flex flex-wrap gap-x-5 gap-y-2 pt-1 text-xs font-semibold text-slate-700 sm:text-sm">
             <span className="inline-flex items-center gap-1.5">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" /> {t.heroPill1}
             </span>
@@ -87,8 +133,8 @@ export function HomePageView({ locale: explicitLocale }: { locale?: Locale } = {
           </div>
         </div>
 
-        {/* Right Hero Overview Card */}
-        <div className="lg:col-span-4 rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-sm space-y-4">
+        {/* Right Hero Overview Card (desktop right rail; moved below calculator on mobile) */}
+        <div className="hidden lg:block lg:col-span-4 rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-sm space-y-4">
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-xl bg-slate-50 px-2 py-3">
               <p className="font-mono text-2xl font-extrabold text-slate-950">
@@ -115,14 +161,7 @@ export function HomePageView({ locale: explicitLocale }: { locale?: Locale } = {
               {t.heroQuickJump}
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {[
-                { href: "/creem-fee-calculator", label: "Creem 3.9%" },
-                { href: "/dodo-payments-fee-calculator", label: "Dodo 4.0%" },
-                { href: "/paddle-fee-calculator", label: "Paddle 5%" },
-                { href: "/polar-fee-calculator", label: "Polar.sh" },
-                { href: "/stan-store-fee-calculator", label: "Stan Store" },
-                { href: "/paypal-fee-calculator", label: "PayPal" },
-              ].map((tag) => (
+              {quickJumpTags.map((tag) => (
                 <Link
                   key={tag.href}
                   href={lp(tag.href)}
@@ -137,114 +176,56 @@ export function HomePageView({ locale: explicitLocale }: { locale?: Locale } = {
       </section>
 
       {/* Flagship 15-Platform Split Workbench */}
-      <HubComparator locale={locale} />
+      <HubComparator
+        locale={locale}
+        localizedHeadlines={localizedHeadlines}
+        localizedCategories={localizedCategories}
+      />
 
-      {/* 15 Dedicated Platform Calculators Directory with Category Filter */}
-      <section id="calculators" className="scroll-mt-20 space-y-5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <Layers className="h-5 w-5 text-emerald-600" />
-              <h2 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">
-                {t.dedicatedTitle}
-              </h2>
-            </div>
-            <p className="mt-1 text-sm text-slate-600">{t.dedicatedSub}</p>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {dirTabs.map((tab) => {
-              const active = dirCat === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setDirCat(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
-                    active
-                      ? "bg-slate-900 text-white"
-                      : "bg-white text-slate-600 border border-slate-200 hover:border-slate-300 hover:text-slate-950"
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`font-mono text-[10px] ${
-                      active ? "text-slate-300" : "text-slate-400"
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+      {/* Mobile Quick-Jump & Highlights Card (placed right below workbench on < lg) */}
+      <section className="lg:hidden rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm space-y-3">
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs font-semibold text-slate-700">
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> {t.heroPill1}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> {t.heroPill2}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> {t.heroPill3}
+          </span>
         </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredPlatforms.map((p) => {
-            const locMeta = getLocalizedPlatform(p.id, locale);
-            return (
-              <div
-                key={p.id}
-                className="group flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-md"
+        <div className="border-t border-slate-100 pt-2.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+            {t.heroQuickJump}
+          </p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {quickJumpTags.map((tag) => (
+              <Link
+                key={tag.href}
+                href={lp(tag.href)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-800 transition-colors"
               >
-                <Link href={lp(`/${p.slug}`)} className="block">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                      {locMeta.category}
-                    </span>
-                    <div className="flex flex-wrap items-center justify-end gap-1">
-                      {p.id === "lemon-squeezy" && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-                          {formatSunsetShortBadge(locale)}
-                        </span>
-                      )}
-                      {p.isMoR && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                          <ShieldCheck className="h-3 w-3" /> {t.morBadgeShort}
-                        </span>
-                      )}
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                        {p.monthlyPlanLabel}
-                      </span>
-                    </div>
-                  </div>
-                  <h3 className="mt-2.5 text-base font-bold text-slate-950 group-hover:text-emerald-700 transition-colors">
-                    {`${p.name} ${t.feeCalcSuffix}`}
-                  </h3>
-                  <p className="mt-1 font-mono text-xs font-semibold text-emerald-700">
-                    {locMeta.headlineRate}
-                  </p>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-600 line-clamp-2 sm:text-sm">
-                    {locMeta.heroSummary}
-                  </p>
-                </Link>
-
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs font-semibold">
-                  <Link
-                    href={lp(`/${p.slug}`)}
-                    className="inline-flex items-center text-slate-800 hover:text-emerald-700 transition-colors"
-                  >
-                    {t.calcPayoutCta}{" "}
-                    <ArrowRight className="ml-1 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                  </Link>
-                  <a
-                    href={p.officialUrl}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-emerald-700 transition-colors"
-                  >
-                    {t.officialPricingLabel}
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
-              </div>
-            );
-          })}
+                {tag.label}
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* 9 Head-to-Head Comparisons */}
+      {/* 15 Dedicated Platform Calculators Directory with Client Category Filter */}
+      <PlatformDirectoryGrid
+        title={t.dedicatedTitle}
+        subtitle={t.dedicatedSub}
+        tabs={dirTabs}
+        items={directoryItems}
+        morBadgeShort={t.morBadgeShort}
+        feeCalcSuffix={t.feeCalcSuffix}
+        calcPayoutCta={t.calcPayoutCta}
+        officialPricingLabel={t.officialPricingLabel}
+      />
+
+      {/* Head-to-Head Comparisons */}
       <section id="comparisons" className="scroll-mt-20 space-y-5">
         <div>
           <div className="flex items-center gap-2">

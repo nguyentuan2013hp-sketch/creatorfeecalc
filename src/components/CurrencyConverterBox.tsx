@@ -8,7 +8,7 @@ import {
   useCurrency,
   type CurrencyCode,
 } from "@/lib/currency";
-import { CURRENCY_NAMES } from "@/data/locales/ui";
+import { CURRENCY_NAMES } from "@/data/locales/uiHelpers";
 import {
   formatFxCustomStatus,
   formatFxHintPanelMsg,
@@ -16,7 +16,7 @@ import {
   formatFxUpdatedStatus,
 } from "@/data/locales/formatters";
 import { LOCALE_META, type Locale } from "@/lib/locales";
-import { UI_COPY, useLanguage } from "@/lib/i18n";
+import { useLanguage } from "@/lib/i18n";
 
 interface CurrencyConverterBoxProps {
   variant?: "sidebar" | "panel";
@@ -39,9 +39,8 @@ export function CurrencyConverterBox({
   isNonUsdPayout,
   onEnableNonUsdFx,
 }: CurrencyConverterBoxProps) {
-  const { locale: ctxLocale } = useLanguage();
+  const { locale: ctxLocale, t } = useLanguage();
   const locale = explicitLocale ?? ctxLocale;
-  const t = UI_COPY[locale];
 
   const {
     currency,

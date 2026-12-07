@@ -1,6 +1,6 @@
 {
   "version": "v2.5",
-  "verifiedAt": "live",
+  "verifiedAt": "2026-12-06",
   "source": "CreatorFeeCalc Verified Fee & Tax Registry",
   "taxRegions": [
     { "code": "NONE", "ratePct": 0, "nameEn": "No Tax / B2B Reverse Charge", "nameZh": "免税 / B2B 反向征税", "shortEn": "0% Tax-Free", "shortZh": "免税 0%" },
@@ -21,7 +21,7 @@
       "headlineEn": "3.9% + $0.40 all-in (MoR)",
       "headlineZh": "3.9% + $0.40 全包（MoR）",
       "isMoR": true,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://www.creem.io/pricing",
       "fees": { "basePct": 0.039, "baseFixed": 0.40 }
     },
@@ -29,7 +29,7 @@
       "headlineEn": "4.0% + $0.40 base (MoR)",
       "headlineZh": "4.0% + $0.40 起（MoR）",
       "isMoR": true,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://dodopayments.com/pricing",
       "fees": { "basePct": 0.04, "baseFixed": 0.40, "intlSurchargePct": 0.015, "subSurchargePct": 0.005, "paypalSurchargePct": 0.03 }
     },
@@ -37,7 +37,7 @@
       "headlineEn": "5% + $0.50 all-in (MoR)",
       "headlineZh": "5% + $0.50 全包（MoR）",
       "isMoR": true,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://www.paddle.com/pricing",
       "fees": { "basePct": 0.05, "baseFixed": 0.50 }
     },
@@ -45,7 +45,7 @@
       "headlineEn": "5%+$0.50 Starter / 3.8%+$0.40 Pro",
       "headlineZh": "Starter 5%+$0.50 / Pro 3.8%+$0.40",
       "isMoR": true,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://polar.sh/resources/pricing",
       "fees": { "basePct": 0.05, "baseFixed": 0.50, "intlSurchargePct": 0.015 }
     },
@@ -53,7 +53,7 @@
       "headlineEn": "5% + $0.50 base (+ surcharges)",
       "headlineZh": "5% + $0.50 起（+叠加项）",
       "isMoR": true,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://www.lemonsqueezy.com/pricing",
       "fees": { "basePct": 0.05, "baseFixed": 0.50, "intlSurchargePct": 0.015, "paypalSurchargePct": 0.015, "subSurchargePct": 0.005 }
     },
@@ -61,7 +61,7 @@
       "headlineEn": "10% + $0.50 direct / 30% Discover",
       "headlineZh": "直客 10%+$0.50 / 市场 30%",
       "isMoR": true,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://gumroad.com/pricing",
       "fees": { "basePct": 0.10, "baseFixed": 0.50, "cardPct": 0.029, "cardFixed": 0.30, "paypalSurchargePct": 0.0349, "paypalFixed": 0.49, "intlSurchargePct": 0.015 }
     },
@@ -69,7 +69,7 @@
       "headlineEn": "0% platform + $29/mo + Stripe",
       "headlineZh": "0% 抽成 + $29/月 + 刷卡费",
       "isMoR": false,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://help.stan.store/article/31-creator-vs-creator-pro",
       "fees": { "monthlyFixed": 29, "cardPct": 0.029, "cardFixed": 0.30, "paypalSurchargePct": 0.0349, "paypalFixed": 0.49, "intlSurchargePct": 0.015 }
     },
@@ -77,7 +77,7 @@
       "headlineEn": "5% Free / 2% Plus / 0% Pro + card",
       "headlineZh": "5%免费 / 2%Plus / 0%Pro + 刷卡",
       "isMoR": false,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://payhip.com/pricing",
       "fees": { "basePct": 0.05, "cardPct": 0.029, "cardFixed": 0.30, "paypalSurchargePct": 0.0349, "paypalFixed": 0.49, "intlSurchargePct": 0.015 }
     },
@@ -85,7 +85,7 @@
       "headlineEn": "2.7% + $0.30 base (+ add-ons)",
       "headlineZh": "2.7% + $0.30 起（+可选插件）",
       "isMoR": false,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://whop.com/pricing",
       "fees": { "basePct": 0.027, "baseFixed": 0.30, "intlSurchargePct": 0.015, "subSurchargePct": 0.005 }
     },
@@ -93,7 +93,7 @@
       "headlineEn": "5% + Stripe + 0.5% payout",
       "headlineZh": "5% + Stripe + 0.5% 提现费",
       "isMoR": false,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://buymeacoffee.com/faq",
       "fees": { "basePct": 0.05, "cardPct": 0.029, "cardFixed": 0.30, "intlSurchargePct": 0.01, "subSurchargePct": 0.005 }
     },
@@ -101,7 +101,7 @@
       "headlineEn": "5% Standard / 0% Gold ($12/mo)",
       "headlineZh": "5% 标准 / 0% Gold ($12/月)",
       "isMoR": false,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://ko-fi.com/gold",
       "fees": { "basePct": 0.05, "monthlyFixed": 12, "cardPct": 0.029, "cardFixed": 0.30, "paypalSurchargePct": 0.0349, "paypalFixed": 0.49, "intlSurchargePct": 0.015 }
     },
@@ -109,7 +109,7 @@
       "headlineEn": "10% Standard + processing",
       "headlineZh": "10% 标准新号 + 通道费",
       "isMoR": false,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://www.patreon.com/pricing",
       "fees": { "basePct": 0.10, "cardPct": 0.029, "cardFixed": 0.30, "paypalSurchargePct": 0.0349, "paypalFixed": 0.49, "intlSurchargePct": 0.015 }
     },
@@ -117,7 +117,7 @@
       "headlineEn": "10% + 2.9%+$0.30 + 0.7% Billing",
       "headlineZh": "10% + 2.9%+$0.30 + 0.7% 订阅费",
       "isMoR": false,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://substack.com/going-paid",
       "fees": { "basePct": 0.10, "cardPct": 0.029, "cardFixed": 0.30, "subSurchargePct": 0.007, "intlSurchargePct": 0.015 }
     },
@@ -125,7 +125,7 @@
       "headlineEn": "2.9% + $0.30 US card (+ add-ons)",
       "headlineZh": "2.9% + $0.30 美卡（+跨境/套件）",
       "isMoR": false,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://stripe.com/pricing",
       "fees": { "basePct": 0.029, "baseFixed": 0.30, "intlSurchargePct": 0.015, "subSurchargePct": 0.007 }
     },
@@ -133,7 +133,7 @@
       "headlineEn": "3.49%+$0.49 Checkout / 2.89% Adv",
       "headlineZh": "3.49%+$0.49 标准 / 2.89% 高级",
       "isMoR": false,
-      "verifiedDate": "Verified",
+      "verifiedDate": "2026-12-06",
       "officialUrl": "https://www.paypal.com/us/business/paypal-business-fees",
       "fees": { "basePct": 0.0349, "baseFixed": 0.49, "intlSurchargePct": 0.015 }
     }

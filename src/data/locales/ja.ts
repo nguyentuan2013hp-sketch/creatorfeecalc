@@ -954,5 +954,153 @@ export const JA_DATA: LocaleDataBundle = {
         },
       ],
     },
+    "stripe-vs-paypal": {
+      title: "Stripe vs PayPal 手数料比較",
+      seoTitle: "Stripe vs PayPal 比較：カード・越境・為替手数料シミュレーター",
+      seoDescription:
+        "Stripe（2.9%+$0.30・ACH 上限 $5）と PayPal（Checkout 3.49%+$0.49・Advanced 2.89%+$0.29）を国内・海外・為替コストまで比較。",
+      heroSummary:
+        "Stripe の基本 2.9%+$0.30・ACH 上限 $5 と、PayPal Checkout（3.49%+$0.49）・Advanced Card（2.89%+$0.29）・為替スプレッドを並べて比較します。",
+      verdictSummary:
+        "標準決済では Stripe（2.9%+$0.30）が PayPal Checkout（3.49%+$0.49）より1件あたり 0.59%+$0.19 安く、通貨換算も Stripe 約1%に対し PayPal は 3%〜4%と大差がつきます。PayPal が有利になるのは米国国内カードで Advanced Card（2.89%+$0.29）を使う場合や、PayPal 残高払いの購入者が多い場合です。",
+      keyDifferences: [
+        { topic: "米国標準オンライン料率", left: "2.9% + $0.30（カード）", right: "3.49% + $0.49（PayPal Checkout）" },
+        { topic: "直接カード決済", left: "2.9% + $0.30", right: "標準 2.99%+$0.49 / Advanced 2.89%+$0.29" },
+        { topic: "海外・越境加算", left: "+1.5% 海外カード", right: "+1.5% 越境商用決済" },
+        { topic: "通貨換算（為替 FX）", left: "+1.0% 通貨換算", right: "約 3.0%〜4.0% 為替スプレッド" },
+        { topic: "米国銀行口座振替（ACH）", left: "0.8%（上限 $5.00）", right: "標準商用チェックアウト非対応" },
+      ],
+      whenToPickLeft: [
+        "クレジットカード・Apple Pay・米国 ACH が中心で、固定費と為替コストを低く抑えたい。",
+        "SaaS サブスクや高額請求書（ACH 上限 $5 が大きく効く）を扱う。",
+      ],
+      whenToPickRight: [
+        "購入者が PayPal 残高や分割払い（Pay Later）を強く希望している。",
+        "米国法人で PayPal Advanced Card（2.89%+$0.29）の承認を受け USD 決済が中心。",
+      ],
+      faqs: [
+        {
+          question: "米国内 $50 の決済で Stripe は PayPal よりいくら安いですか？",
+          answer:
+            "Stripe は $1.75（2.9%+$0.30）、PayPal Checkout は $2.24（3.49%+$0.49）となり、1件あたり $0.49（月50件なら年間 $294）Stripe がお得です。",
+        },
+        {
+          question: "PayPal の方が Stripe より安くなるケースはありますか？",
+          answer:
+            "PayPal Advanced Credit and Debit Card Payments（2.89%+$0.29）を米国国内カード・通貨換算なしで利用する場合、Stripe（2.9%+$0.30）をわずかに下回ります。",
+        },
+      ],
+    },
+    "stripe-vs-paddle": {
+      title: "Stripe vs Paddle 手数料比較",
+      seoTitle: "Stripe vs Paddle 比較：直接決済の積み上げ vs MoR 一律 5%",
+      seoDescription:
+        "Stripe（2.9%+$0.30 に海外・Billing・Tax を加算）と Paddle（5%+$0.50 税務込み MoR）の年間手取りと VAT 対応コストを比較。",
+      heroSummary:
+        "Stripe は基本 2.9%+$0.30 と低めですが、海外カード・Billing（+0.7%）・Tax（+0.5%）を重ねると差が縮まります。Paddle 5%+$0.50 の損益分岐を検証。",
+      verdictSummary:
+        "米国内の単発カード決済なら Stripe（2.9%+$0.30）が Paddle（5%+$0.50）より約 2.1%+$0.20 手取りが多くなります。しかし海外向け SaaS サブスクで Stripe Billing（+0.7%）と Stripe Tax（+0.5%）を併用すると 5.6%+$0.30（為替込み 6.6%）に達し、税務申告を代行する Paddle より割高になります。",
+      keyDifferences: [
+        { topic: "米国国内カード基本料率", left: "2.9% + $0.30", right: "5.0% + $0.50 一律込み" },
+        { topic: "海外＋サブスク＋税機能", left: "5.6%+$0.30（+1.5%海外/+0.7%Billing/+0.5%Tax）", right: "5.0% + $0.50 一律込み" },
+        { topic: "海外 VAT・売上税の申告納税", left: "販売者が登録・申告（Stripe Tax は計算のみ）", right: "込み（フル MoR として代行）" },
+        { topic: "PayPal チェックアウト", left: "標準非対応（別途連携が必要）", right: "標準内蔵・追加料率なし" },
+        { topic: "非 USD 出金時の為替", left: "+1.0% 通貨換算", right: "USD 受取無料（非 USD は約 1.5%〜3%）" },
+      ],
+      whenToPickLeft: [
+        "売上の7割以上が米国国内カードまたは高額 ACH（上限 $5）で、社内に税務申告体制がある。",
+        "独自課金ロジックや Stripe Connect の分配など高度な決済制御が必要。",
+      ],
+      whenToPickRight: [
+        "グローバル向け SaaS を展開し、EU VAT・英国 VAT・GST・米国売上税の申告納税を Paddle に任せたい。",
+        "海外カードや PayPal 比率が高く、Stripe の合算料率が 5%+$0.50 に近づくまたは上回る。",
+      ],
+      faqs: [
+        {
+          question: "直接 Stripe の方が Paddle より高くなることはありますか？",
+          answer:
+            "はい。海外カード（+1.5%）、Stripe Billing（+0.7%）、Stripe Tax（+0.5%）を重ねると 5.6%+$0.30（為替 +1% 込みで 6.6%）となり、USD 受取の Paddle（5%+$0.50）を上回ります。",
+        },
+        {
+          question: "Stripe Tax を入れれば Paddle と同じ MoR になりますか？",
+          answer:
+            "なりません。Stripe Tax（+0.5%）は税額計算としきい値管理のみで、各国の税務登録と申告納税の責任は引き続き販売者に残ります。",
+        },
+      ],
+    },
+    "whop-vs-gumroad": {
+      title: "Whop vs Gumroad 手数料比較",
+      seoTitle: "Whop vs Gumroad 比較：基本 2.7% vs 直販 12.9% の手取り差",
+      seoDescription:
+        "Whop（基本 2.7%+$0.30＋任意アドオン）と Gumroad（直販 12.9%+$0.80 / Discover 30%）のデジタル商品手取りを精密比較。",
+      heroSummary:
+        "Whop の低い基本料率（2.7%+$0.30＋任意アドオン）と、Gumroad の直販 10%+$0.50（＋カード料）および Discover 30% の収益差を比較します。",
+      verdictSummary:
+        "自社集客では Whop が大きく有利です。Radar/3DS（$0.10）・Billing（+0.5%）・税務代行（+2.0%）をすべて有効にしても合計 5.2%+$0.40 に収まり、Gumroad 直販（12.9%+$0.80）より1件あたり 7.7%+$0.40 以上安く済みます。",
+      keyDifferences: [
+        { topic: "米国直販カード料率", left: "2.7% + $0.30（+$0.10 Radar/3DS）", right: "12.9% + $0.80（10%+$0.50＋カード）" },
+        { topic: "任意機能アドオン", left: "+0.5% Billing・+2% 税代行・+3% 旧アプリ", right: "10%+$0.50 に含まれる" },
+        { topic: "マーケットプレイス集客", left: "Whop Marketplace（任意）", right: "Gumroad Discover（一律 30%）" },
+        { topic: "グローバル税務対応", left: "任意の +2% 税務納付アドオン", right: "標準 MoR として自動対応" },
+        { topic: "PayPal / ACH 対応", left: "米国 ACH（0.8% 上限 $5）・PayPal 非対応", right: "PayPal 対応・ACH 非対応" },
+      ],
+      whenToPickLeft: [
+        "自社集客で講座・有料コミュニティ・デジタル商品を販売し、2.7%+$0.30 から手数料を抑えたい。",
+        "Discord/Telegram 会員制や継続コミュニティを運営し、Gumroad の 12.9% 負担を減らしたい。",
+      ],
+      whenToPickRight: [
+        "軽量なデジタルコンテンツを手間なく出し、最初から完全 MoR で各国の VAT・売上税を任せたい。",
+        "PayPal 決済を受け付けたい、または Gumroad Discover の自然流入を活用したい。",
+      ],
+      faqs: [
+        {
+          question: "月商 $2,000 で Gumroad から Whop へ移ると年間いくら節約できますか？",
+          answer:
+            "$29 商品を月70件（$2,030/月）販売する場合、Gumroad 直販の手数料は月 $317.87、Whop（Radar/3DS 込み）は月 $82.81 で年間 $2,820 の差になります。+2% 税代行と +0.5% Billing を足しても年間 $2,200 以上お得です。",
+        },
+        {
+          question: "Whop は Gumroad のように PayPal に対応していますか？",
+          answer:
+            "いいえ。Whop はカード・Apple/Google Pay・米国 ACH に対応しており、PayPal は非対応です。",
+        },
+      ],
+    },
+    "whop-vs-stan-store": {
+      title: "Whop vs Stan Store 手数料比較",
+      seoTitle: "Whop vs Stan Store 比較：月額 $0 vs 月額 $29 ストアの手取り差",
+      seoDescription:
+        "Whop（月額 $0＋2.7%+$0.30〜）と Stan Store（月額 $29〜$299＋手数料 0%＋Stripe 2.9%+$0.30）の損益分岐と年間利益を比較。",
+      heroSummary:
+        "月額固定費 $0＋選択式アドオンの Whop と、月額 $29〜$299＋プラットフォーム料 0%＋Stripe の Stan Store を売上規模別に比較します。",
+      verdictSummary:
+        "基本決済のみ（2.7%+$0.40・Radar/3DS 込み）で比較すると、月額固定費がなく料率も低い Whop がほぼ全売上帯で Stan Store Creator（$29/月＋2.9%+$0.30）を上回ります。Stan Store が逆転するのは、高売上で Whop の +2% 税代行や +3% アプリを有効にする場合や、SNS リンク集・PayPal が必須な場合です。",
+      keyDifferences: [
+        { topic: "月額固定プラン", left: "$0/月", right: "$29/月 Creator・$99 Pro・$299 Max" },
+        { topic: "米国カード基本料率", left: "2.7%+$0.30（+$0.10 Radar/3DS）", right: "Stan 0%＋Stripe 2.9%+$0.30" },
+        { topic: "拡張機能コスト", left: "+0.5% Billing・+2% 税代行・+3% 旧アプリ", right: "ファネル・アップセルは $99 Pro に込み" },
+        { topic: "PayPal 決済", left: "非対応（カード＋米国 ACH）", right: "対応（3.49%+$0.49）" },
+        { topic: "得意な販売チャネル", left: "有料コミュニティ・講座・デジタル商品", right: "TikTok/Instagram のプロフィール直販・予約" },
+      ],
+      whenToPickLeft: [
+        "月額固定費 $0 で商品検証や有料コミュニティ運営を始めたい。",
+        "高額コーチングを米国 ACH（0.8%・上限 $5）で受け取りたく、PayPal は不要。",
+      ],
+      whenToPickRight: [
+        "TikTok や Instagram のプロフィール導線でスマホ完結の決済・予約・メール配信を一体化したい。",
+        "PayPal 決済が必要、または Whop の +2%/+3% アドオンより月額 $29 固定が安くなる売上規模がある。",
+      ],
+      faqs: [
+        {
+          question: "Whop と Stan Store はどちらが安いですか？",
+          answer:
+            "追加オプションなしの米国カード販売では Whop（$0/月＋2.7%+$0.40）が月額 $29 と 0.2% 分の両方を節約できます。Whop で +2% 税代行や +3% アプリを使う場合は月商 $1,000〜$1,500 付近で Stan Store が逆転します。",
+        },
+        {
+          question: "Whop と Stan Store はどちらも MoR ですか？",
+          answer:
+            "どちらも標準では MoR ではありません。Stan Store は販売者自身が税務対応を行い、Whop は任意の +2% 税務納付アドオンを提供しています。",
+        },
+      ],
+    },
   },
 };

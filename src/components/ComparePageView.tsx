@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -11,37 +9,52 @@ import {
   Scale,
   ShieldCheck,
 } from "lucide-react";
+import { ALL_PLATFORM_IDS, type PlatformId } from "@/lib/fees";
 import { COMPARISONS, type ComparisonMeta } from "@/data/comparisons";
 import { PLATFORMS } from "@/data/platforms";
 import { getLocalizedComparison, getLocalizedPlatform } from "@/data/locales";
+import { UI_COPY } from "@/data/locales/ui";
 import { formatLemonSqueezySunsetBanner } from "@/data/locales/formatters";
 import { CompareCalculator } from "@/components/CompareCalculator";
 import { localizePath, type Locale } from "@/lib/locales";
-import { UI_COPY, useLanguage } from "@/lib/i18n";
+import { SITE_CONFIG } from "@/lib/site";
 
 export function ComparePageView({
   comp,
-  locale: explicitLocale,
+  locale = "en",
 }: {
   comp: ComparisonMeta;
   locale?: Locale;
 }) {
-  const { locale: ctxLocale } = useLanguage();
-  const locale = explicitLocale ?? ctxLocale;
   const lp = (path: string) => localizePath(path, locale);
   const t = UI_COPY[locale];
 
   const locComp = getLocalizedComparison(comp.slug, locale) ?? comp;
   const leftMeta = getLocalizedPlatform(comp.leftId, locale);
   const rightMeta = getLocalizedPlatform(comp.rightId, locale);
+  const localizedHeadlines: Partial<Record<PlatformId, string>> = {};
+  for (const id of ALL_PLATFORM_IDS) {
+    localizedHeadlines[id] = getLocalizedPlatform(id, locale).headlineRate;
+  }
+
   const includesLemonSqueezy =
     comp.leftId === "lemon-squeezy" || comp.rightId === "lemon-squeezy";
   const sunsetBanner = includesLemonSqueezy ? formatLemonSqueezySunsetBanner(locale) : null;
 
+  const coreComp = {
+    slug: comp.slug,
+    leftId: comp.leftId,
+    rightId: comp.rightId,
+    defaultPrice: comp.defaultPrice,
+    defaultSales: comp.defaultSales,
+    defaultIntl: comp.defaultIntl,
+    defaultSub: comp.defaultSub,
+  };
+
   return (
     <>
       {/* Top Breadcrumb + Quick Comparison Switcher */}
-      <div className="space-y-3">
+      <div className="space-y-2 sm:space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <nav className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
             <Link href={lp("/")} className="hover:text-slate-900 transition-colors">
@@ -81,25 +94,29 @@ export function ComparePageView({
         </div>
       </div>
 
-      {/* Split VS Hero Banner */}
-      <header className="grid gap-6 lg:grid-cols-12 lg:items-stretch">
-        <div className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm space-y-4">
-          <div className="space-y-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-0.5 text-xs font-semibold text-emerald-800">
+      {/* Split VS Hero Banner — compact on mobile so calculator inputs stay above the fold */}
+      <header className="grid gap-4 lg:gap-6 lg:grid-cols-12 lg:items-stretch">
+        <div className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-sm space-y-2.5 sm:space-y-4">
+          <div className="space-y-2 sm:space-y-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] sm:text-xs font-semibold text-emerald-800">
               <Scale className="h-3.5 w-3.5" />
-              {t.h2hBadge}
+              {t.h2hBadge} · <span className="font-mono">{SITE_CONFIG.verifiedIsoDate}</span>
             </span>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl lg:text-[2.1rem] lg:leading-tight">
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-3xl lg:text-[2.1rem] lg:leading-tight">
               {locComp.title}
             </h1>
-            <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
+            <p className="text-xs leading-snug text-slate-600 line-clamp-2 sm:line-clamp-none sm:text-base sm:leading-relaxed">
               {locComp.heroSummary}
+            </p>
+            <p className="lg:hidden font-mono text-[11px] font-bold text-emerald-700">
+              {leftMeta.shortName}: {leftMeta.headlineRate} · {rightMeta.shortName}:{" "}
+              {rightMeta.headlineRate}
             </p>
           </div>
         </div>
 
-        {/* Side-by-Side VS Snapshot Card */}
-        <div className="lg:col-span-5 rounded-2xl border border-slate-200/90 bg-slate-900 p-5 text-white shadow-sm flex flex-col justify-between gap-3">
+        {/* Side-by-Side VS Snapshot Card (desktop only above fold; rendered below calculator on mobile) */}
+        <div className="hidden lg:flex lg:col-span-5 rounded-2xl border border-slate-200/90 bg-slate-900 p-5 text-white shadow-sm flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
               {t.sideBySideSnapshot}
@@ -133,7 +150,7 @@ export function ComparePageView({
                 <a
                   href={meta.officialUrl}
                   target="_blank"
-                  rel="noopener noreferrer sponsored"
+                  rel="noopener noreferrer"
                   data-partner={meta.id}
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-200 hover:text-emerald-300 transition-colors"
                 >
@@ -166,7 +183,11 @@ export function ComparePageView({
         </div>
       )}
 
-      <CompareCalculator comparison={comp} locale={locale} />
+      <CompareCalculator
+        comparison={coreComp}
+        locale={locale}
+        localizedHeadlines={localizedHeadlines}
+      />
 
       {/* Verdict + Feature Comparison Matrix */}
       <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm space-y-5">
@@ -271,7 +292,7 @@ export function ComparePageView({
                 <a
                   href={meta.officialUrl}
                   target="_blank"
-                  rel="noopener noreferrer sponsored"
+                  rel="noopener noreferrer"
                   data-partner={meta.id}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-emerald-700"
                 >

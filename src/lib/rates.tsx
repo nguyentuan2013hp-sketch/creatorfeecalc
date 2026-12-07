@@ -98,7 +98,7 @@ const RatesContext = createContext<RatesContextValue>({
   platformRates: {},
   rateOverrides: {},
   registryVersion: "v2.5",
-  verifiedAt: "live",
+  verifiedAt: "2026-12-06",
   syncedAt: null,
   status: "baseline",
   taxRegion: "NONE",
@@ -116,7 +116,7 @@ export function RatesProvider({ children }: { children: ReactNode }) {
     Partial<Record<PlatformId, PlatformRateSnapshot>>
   >({});
   const [registryVersion, setRegistryVersion] = useState<string>("v2.5");
-  const [verifiedAt, setVerifiedAt] = useState<string>("live");
+  const [verifiedAt, setVerifiedAt] = useState<string>("2026-12-06");
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   const [status, setStatus] = useState<RatesSyncStatus>("baseline");
 
