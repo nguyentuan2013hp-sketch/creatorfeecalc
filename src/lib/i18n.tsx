@@ -19,16 +19,17 @@ import {
   stripLocalePrefix,
   type Locale,
 } from "@/lib/locales";
-import { UI_COPY } from "@/data/locales/ui";
+import type { UiCopyShape } from "@/data/locales/ui";
 
 export type { Locale } from "@/lib/locales";
-export { UI_COPY } from "@/data/locales/ui";
+export type { UiCopyShape } from "@/data/locales/ui";
 
 export const PRESERVE_DRAFT_KEY = "cfc_preserve_draft";
 
 interface LanguageContextValue {
   locale: Locale;
   isZh: boolean;
+  t: UiCopyShape;
   setLocale: (next: Locale) => void;
   toggleLocale: () => void;
   lp: (path: string) => string;
@@ -36,22 +37,24 @@ interface LanguageContextValue {
 
 const STORAGE_KEY = "creatorfeecalc_lang";
 
-const LanguageContext = createContext<LanguageContextValue>({
-  locale: DEFAULT_LOCALE,
-  isZh: false,
-  setLocale: () => {},
-  toggleLocale: () => {},
-  lp: (path: string) => path,
-});
+const LanguageContext = createContext<LanguageContextValue | null>(null);
 
-export function LanguageProvider({ children }: { children: ReactNode }) {
+export function LanguageProvider({
+  initialLocale = DEFAULT_LOCALE,
+  uiCopy,
+  children,
+}: {
+  initialLocale?: Locale;
+  uiCopy: UiCopyShape;
+  children: ReactNode;
+}) {
   const pathname = usePathname() || "/";
   const router = useRouter();
   const detectedLocale = getLocaleFromPathname(pathname);
 
   // When Next.js static export serves /404.html for a localized invalid URL (e.g. /zh/foo),
-  // SSR baked the 404 tree in DEFAULT_LOCALE ("en"). Guard the first hydration pass with
-  // DEFAULT_LOCALE so React hydrates with zero mismatch, then switch to detectedLocale.
+  // SSR baked the 404 tree in initialLocale ("en"). Guard the first hydration pass with
+  // initialLocale so React hydrates with zero mismatch, then switch to detectedLocale.
   const [isStatic404] = useState<boolean>(() => {
     if (typeof document === "undefined") return false;
     return Boolean(document.querySelector('[data-cfc-404="1"]'));
@@ -63,7 +66,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const locale: Locale =
-    isStatic404 && !hydratedReady ? DEFAULT_LOCALE : detectedLocale;
+    isStatic404 && !hydratedReady ? initialLocale : detectedLocale;
 
   useEffect(() => {
     try {
@@ -124,16 +127,21 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     () => ({
       locale,
       isZh: locale === "zh",
+      t: uiCopy,
       setLocale,
       toggleLocale: () => setLocale(locale === "en" ? "zh" : "en"),
       lp: (path: string) => localizePath(path, locale),
     }),
-    [locale, setLocale]
+    [locale, uiCopy, setLocale]
   );
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
 
 export function useLanguage(): LanguageContextValue {
-  return useContext(LanguageContext);
+  const ctx = useContext(LanguageContext);
+  if (!ctx) {
+    throw new Error("useLanguage must be used within LanguageProvider");
+  }
+  return ctx;
 }

@@ -1,0 +1,266 @@
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = process.cwd();
+const OUT_DIR = path.join(ROOT, "out");
+
+const LOCALES = [
+  { code: "en", htmlLang: "en", prefix: "" },
+  { code: "zh", htmlLang: "zh-Hans", prefix: "zh" },
+  { code: "es", htmlLang: "es", prefix: "es" },
+  { code: "ja", htmlLang: "ja", prefix: "ja" },
+  { code: "de", htmlLang: "de", prefix: "de" },
+  { code: "fr", htmlLang: "fr", prefix: "fr" },
+  { code: "pt", htmlLang: "pt", prefix: "pt" },
+];
+
+const PLATFORM_SLUGS = [
+  "creem-fee-calculator",
+  "dodo-payments-fee-calculator",
+  "paddle-fee-calculator",
+  "polar-fee-calculator",
+  "lemon-squeezy-fee-calculator",
+  "gumroad-fee-calculator",
+  "stan-store-fee-calculator",
+  "payhip-fee-calculator",
+  "whop-fee-calculator",
+  "buy-me-a-coffee-fee-calculator",
+  "kofi-fee-calculator",
+  "patreon-fee-calculator",
+  "substack-fee-calculator",
+  "stripe-fee-calculator",
+  "paypal-fee-calculator",
+];
+
+const COMPARISON_SLUGS = [
+  "creem-vs-paddle",
+  "dodo-payments-vs-lemon-squeezy",
+  "lemon-squeezy-vs-paddle",
+  "polar-vs-paddle",
+  "gumroad-vs-lemon-squeezy",
+  "stan-store-vs-gumroad",
+  "gumroad-vs-payhip",
+  "buy-me-a-coffee-vs-kofi",
+  "substack-vs-patreon",
+  "stripe-vs-paypal",
+  "stripe-vs-paddle",
+  "whop-vs-gumroad",
+  "whop-vs-stan-store",
+];
+
+const NEW_COMPARISON_SLUGS = [
+  "stripe-vs-paypal",
+  "stripe-vs-paddle",
+  "whop-vs-gumroad",
+  "whop-vs-stan-store",
+];
+
+const TRUST_SLUGS = [
+  "methodology",
+  "about",
+  "contact",
+  "privacy-policy",
+  "terms",
+];
+
+const BANNED_AI_WORDS = [
+  "delve",
+  "unleash",
+  "elevate",
+  "seamless",
+  "seamlessly",
+  "revolutionize",
+  "game-changer",
+  "supercharge",
+  "empower",
+  "in today's fast-paced world",
+];
+
+const BANNED_REGEX = new RegExp(
+  `\\b(${BANNED_AI_WORDS.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`,
+  "i"
+);
+
+const errors = [];
+
+function assert(condition, message) {
+  if (!condition) {
+    errors.push(message);
+  }
+}
+
+function resolveHtmlPath(prefix, subPath) {
+  if (!prefix && !subPath) return path.join(OUT_DIR, "index.html");
+  if (prefix && !subPath) {
+    const flat = path.join(OUT_DIR, `${prefix}.html`);
+    const nested = path.join(OUT_DIR, prefix, "index.html");
+    return fs.existsSync(flat) ? flat : nested;
+  }
+  const rel = prefix ? path.join(prefix, subPath) : subPath;
+  const flat = path.join(OUT_DIR, `${rel}.html`);
+  const nested = path.join(OUT_DIR, rel, "index.html");
+  return fs.existsSync(flat) ? flat : nested;
+}
+
+assert(fs.existsSync(OUT_DIR), "out/ directory does not exist. Run `npm run build` first.");
+
+if (errors.length === 0) {
+  let checkedPages = 0;
+  let newCompPagesChecked = 0;
+  let bannedWordHits = 0;
+
+  for (const loc of LOCALES) {
+    const routes = [
+      { kind: "home", subPath: "" },
+      ...PLATFORM_SLUGS.map((s) => ({ kind: "platform", subPath: s })),
+      ...COMPARISON_SLUGS.map((s) => ({ kind: "compare", subPath: path.join("compare", s), slug: s })),
+      ...TRUST_SLUGS.map((s) => ({ kind: "trust", subPath: s })),
+    ];
+
+    for (const route of routes) {
+      const filePath = resolveHtmlPath(loc.prefix, route.subPath);
+      const rel = path.relative(OUT_DIR, filePath);
+      if (!fs.existsSync(filePath)) {
+        errors.push(`Missing expected static page: ${rel} (locale=${loc.code}, kind=${route.kind})`);
+        continue;
+      }
+
+      checkedPages++;
+      const html = fs.readFileSync(filePath, "utf8");
+
+      // 1. Check <html lang="...">
+      const langMatch = html.match(/<html[^>]*\slang="([^"]+)"/i);
+      const actualLang = langMatch ? langMatch[1] : "<missing>";
+      assert(
+        actualLang === loc.htmlLang,
+        `Wrong <html lang> in ${rel}: expected "${loc.htmlLang}", got "${actualLang}"`
+      );
+
+      // 2. Check Consent Mode v2 + GTM gtm.start present, and Clarity NOT unconditionally embedded
+      assert(
+        html.includes("cfc-consent-init") && html.includes("gtm.start"),
+        `Missing Consent Mode v2 or gtm.start bootstrap in ${rel}`
+      );
+      assert(
+        !html.includes("https://www.clarity.ms/tag/"),
+        `Clarity script must not be unconditionally embedded in static HTML (${rel})`
+      );
+
+      // 3. Check no premature rel="...sponsored..." in static HTML when affiliateUrls are empty
+      assert(
+        !html.includes('rel="noopener noreferrer sponsored"'),
+        `Premature sponsored attribute found in static HTML (${rel})`
+      );
+
+      // 4. Check JSON-LD schemas on platform & comparison pages
+      if (route.kind === "platform") {
+        assert(
+          html.includes('"@type":"SoftwareApplication"'),
+          `Missing SoftwareApplication JSON-LD in ${rel}`
+        );
+        assert(
+          html.includes('"@type":"BreadcrumbList"'),
+          `Missing BreadcrumbList JSON-LD in ${rel}`
+        );
+      }
+      if (route.kind === "compare") {
+        assert(
+          html.includes('"@type":"WebApplication"'),
+          `Missing WebApplication JSON-LD in ${rel}`
+        );
+        assert(
+          html.includes('"@type":"BreadcrumbList"'),
+          `Missing BreadcrumbList JSON-LD in ${rel}`
+        );
+        assert(
+          html.includes('"@type":"FAQPage"'),
+          `Missing FAQPage JSON-LD in ${rel}`
+        );
+        if (NEW_COMPARISON_SLUGS.includes(route.slug)) {
+          newCompPagesChecked++;
+        }
+      }
+
+      // 5. Check zero banned AI buzzwords in rendered text (strip scripts/styles first)
+      const visibleText = html
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+        .replace(/<[^>]+>/g, " ");
+      const hit = visibleText.match(BANNED_REGEX);
+      if (hit) {
+        bannedWordHits++;
+        errors.push(`Banned AI buzzword "${hit[0]}" found in ${rel}`);
+      }
+    }
+  }
+
+  assert(
+    checkedPages === 238,
+    `Expected exactly 238 localized static pages, verified ${checkedPages}`
+  );
+  assert(
+    newCompPagesChecked === 28,
+    `Expected 28 new comparison pages (4 slugs x 7 locales), verified ${newCompPagesChecked}`
+  );
+
+  // 6. Check 404.html, robots.txt, sitemap.xml, rates.json, tracking.json
+  for (const requiredFile of ["404.html", "robots.txt", "sitemap.xml", "rates.json", "tracking.json"]) {
+    assert(
+      fs.existsSync(path.join(OUT_DIR, requiredFile)),
+      `Missing required static output file: out/${requiredFile}`
+    );
+  }
+
+  // 7. Verify sitemap.xml has all 238 URLs and deterministic verified date
+  if (fs.existsSync(path.join(OUT_DIR, "sitemap.xml"))) {
+    const sitemapXml = fs.readFileSync(path.join(OUT_DIR, "sitemap.xml"), "utf8");
+    const locCount = (sitemapXml.match(/<loc>/g) || []).length;
+    assert(locCount === 238, `Expected 238 <loc> entries in sitemap.xml, found ${locCount}`);
+    const ratesJson = JSON.parse(fs.readFileSync(path.join(OUT_DIR, "rates.json"), "utf8"));
+    assert(
+      /^\d{4}-\d{2}-\d{2}$/.test(ratesJson.verifiedAt),
+      `rates.json verifiedAt must be ISO YYYY-MM-DD, got "${ratesJson.verifiedAt}"`
+    );
+    assert(
+      sitemapXml.includes(`<lastmod>${ratesJson.verifiedAt}T00:00:00.000Z</lastmod>`),
+      `sitemap.xml lastmod must match deterministic verifiedAt (${ratesJson.verifiedAt})`
+    );
+  }
+
+  // 8. Verify apple-touch-icon.png is valid 180x180 PNG
+  const iconPath = path.join(OUT_DIR, "apple-touch-icon.png");
+  if (!fs.existsSync(iconPath)) {
+    errors.push("Missing out/apple-touch-icon.png");
+  } else {
+    const buf = fs.readFileSync(iconPath);
+    const pngSig = buf.subarray(0, 8).toString("hex");
+    const width = buf.length >= 24 ? buf.readUInt32BE(16) : 0;
+    const height = buf.length >= 24 ? buf.readUInt32BE(20) : 0;
+    assert(pngSig === "89504e470d0a1a0a", "apple-touch-icon.png is not a valid PNG file");
+    assert(
+      width === 180 && height === 180,
+      `apple-touch-icon.png must be 180x180, got ${width}x${height} (${buf.length} bytes)`
+    );
+  }
+
+  if (errors.length === 0) {
+    const iconBuf = fs.readFileSync(iconPath);
+    console.log(
+      `PASS verify-static-export: ${checkedPages}/238 pages verified across 7 locales ` +
+        `(incl. ${newCompPagesChecked}/28 new comparison pages), ` +
+        `<html lang> 100% accurate, JSON-LD valid, ${bannedWordHits} banned AI words, ` +
+        `apple-touch-icon.png 180x180 (${iconBuf.length} bytes), sitemap.xml 238 URLs.`
+    );
+  }
+}
+
+if (errors.length > 0) {
+  console.error(`FAIL verify-static-export (${errors.length} issue(s)):`);
+  for (const err of errors.slice(0, 30)) {
+    console.error(`  - ${err}`);
+  }
+  if (errors.length > 30) {
+    console.error(`  ... and ${errors.length - 30} more`);
+  }
+  process.exit(1);
+}

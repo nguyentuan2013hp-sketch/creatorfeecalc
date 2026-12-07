@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { STANDALONE_PLATFORMS } from "@/data/platforms";
-import { buildPlatformMetadata, renderPlatformPage } from "@/lib/pageBuilders";
+import { buildPlatformMetadata, renderPlatformPage } from "@/lib/builders/platformBuilder";
 
 interface PageProps {
   params: Promise<{ slug: string }>;

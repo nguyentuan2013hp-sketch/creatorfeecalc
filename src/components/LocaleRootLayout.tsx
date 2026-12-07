@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
-import "./globals.css";
+import "@/app/globals.css";
 import { SITE_CONFIG } from "@/lib/site";
+import { LOCALE_META, type Locale } from "@/lib/locales";
+import { UI_COPY } from "@/data/locales/ui";
 import { LanguageProvider } from "@/lib/i18n";
 import { CurrencyProvider } from "@/lib/currency";
 import { RatesProvider } from "@/lib/rates";
 import { Header } from "@/components/Header";
 import { AnalyticsAndAffiliates } from "@/lib/analytics";
 import { Footer } from "@/components/Footer";
+import { ConsentBanner } from "@/components/ConsentBanner";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -21,7 +25,7 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
-export const metadata: Metadata = {
+export const ROOT_METADATA: Metadata = {
   metadataBase: new URL(SITE_CONFIG.url),
   title: {
     default: `${SITE_CONFIG.name} — ${SITE_CONFIG.tagline}`,
@@ -62,40 +66,57 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+const CONSENT_AND_TAG_BOOTSTRAP = [
+  "window.dataLayer=window.dataLayer||[];",
+  "function gtag(){window.dataLayer.push(arguments);}",
+  "window.gtag=gtag;",
+  "var cfcConsent=null;",
+  "try{var v=window.localStorage.getItem('cfc_consent_v1');if(v==='granted'||v==='denied'){cfcConsent=v;}}catch(e){}",
+  "var cfcDefault=cfcConsent==='granted'?'granted':'denied';",
+  "gtag('consent','default',{ad_storage:cfcDefault,ad_user_data:cfcDefault,ad_personalization:cfcDefault,analytics_storage:cfcDefault,wait_for_update:500});",
+  "gtag('set','ads_data_redaction',true);",
+  "gtag('set','url_passthrough',true);",
+  "window.dataLayer.push({'gtm.start':new Date().getTime(),event:'gtm.js'});",
+  "gtag('js',new Date());",
+  "gtag('config','G-PKD1TY5QPK',{anonymize_ip:true});",
+].join("");
+
+export function LocaleRootLayout({
+  locale,
   children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+}: {
+  locale: Locale;
+  children: ReactNode;
+}) {
+  const htmlLang = LOCALE_META[locale].htmlLang;
+
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+    <html lang={htmlLang} className={`${inter.variable} ${jetbrainsMono.variable}`}>
       <head>
         <script
-          id="cfc-ga4-script"
+          id="cfc-consent-init"
+          dangerouslySetInnerHTML={{ __html: CONSENT_AND_TAG_BOOTSTRAP }}
+        />
+        <script
+          id="cfc-gtm-script"
           async
           src="https://www.googletagmanager.com/gtm.js?id=GTM-M73RT934"
         />
         <script
-          dangerouslySetInnerHTML={{
-            __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-PKD1TY5QPK',{anonymize_ip:true});`,
-          }}
-        />
-        <script
-          id="cfc-clarity-script"
-          type="text/javascript"
-          dangerouslySetInnerHTML={{
-            __html: `(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window, document, "clarity", "script", "zk2gm6iqg0");`,
-          }}
+          id="cfc-ga4-script"
+          async
+          src="https://www.googletagmanager.com/gtag/js?id=G-PKD1TY5QPK"
         />
       </head>
       <body className="min-h-screen flex flex-col font-sans bg-slate-50 text-slate-900">
-        <LanguageProvider>
+        <LanguageProvider initialLocale={locale} uiCopy={UI_COPY[locale]}>
           <CurrencyProvider>
             <RatesProvider>
               <AnalyticsAndAffiliates />
               <Header />
               <main className="flex-1">{children}</main>
               <Footer />
+              <ConsentBanner />
             </RatesProvider>
           </CurrencyProvider>
         </LanguageProvider>

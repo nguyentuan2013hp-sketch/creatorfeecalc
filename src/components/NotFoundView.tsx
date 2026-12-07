@@ -3,11 +3,11 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { ArrowRight, Compass, Home, Scale } from "lucide-react";
-import { PLATFORMS } from "@/data/platforms";
-import { COMPARISONS } from "@/data/comparisons";
-import { getLocalizedComparison } from "@/data/locales";
+import { PLATFORMS_CORE } from "@/data/platformsCore";
+import { COMPARISONS_CORE } from "@/data/comparisonsCore";
 import { formatNotFoundCopy } from "@/data/locales/formatters";
-import { UI_COPY, useLanguage } from "@/lib/i18n";
+import type { Locale } from "@/lib/locales";
+import { useLanguage } from "@/lib/i18n";
 
 const FEATURED_PLATFORM_IDS = [
   "creem",
@@ -20,10 +20,20 @@ const FEATURED_PLATFORM_IDS = [
   "kofi",
 ] as const;
 
+const FEE_SUFFIX_BY_LOCALE: Record<Locale, string> = {
+  en: "Fees",
+  zh: "费率",
+  es: "Comisiones",
+  ja: "手数料",
+  de: "Gebühren",
+  fr: "Frais",
+  pt: "Taxas",
+};
+
 export function NotFoundView() {
   const { locale, lp } = useLanguage();
   const copy = formatNotFoundCopy(locale);
-  const t = UI_COPY[locale];
+  const feeSuffix = FEE_SUFFIX_BY_LOCALE[locale] ?? "Fees";
 
   useEffect(() => {
     try {
@@ -33,8 +43,8 @@ export function NotFoundView() {
     }
   }, [copy.seoTitle]);
 
-  const featuredPlatforms = FEATURED_PLATFORM_IDS.map((id) => PLATFORMS[id]);
-  const featuredComparisons = COMPARISONS.slice(0, 4);
+  const featuredPlatforms = FEATURED_PLATFORM_IDS.map((id) => PLATFORMS_CORE[id]);
+  const featuredComparisons = COMPARISONS_CORE.slice(0, 4);
 
   return (
     <div
@@ -86,7 +96,7 @@ export function NotFoundView() {
                 className="group flex items-center justify-between gap-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs font-semibold text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/60 hover:text-emerald-800 transition-colors"
               >
                 <span className="truncate">
-                  {p.shortName} {t.footerFeeSuffix}
+                  {p.shortName} {feeSuffix}
                 </span>
                 <ArrowRight className="h-3 w-3 shrink-0 text-slate-400 group-hover:text-emerald-600" />
               </Link>
@@ -103,14 +113,17 @@ export function NotFoundView() {
           </div>
           <div className="space-y-2">
             {featuredComparisons.map((c) => {
-              const loc = getLocalizedComparison(c.slug, locale) ?? c;
+              const left = PLATFORMS_CORE[c.leftId];
+              const right = PLATFORMS_CORE[c.rightId];
               return (
                 <Link
                   key={c.slug}
                   href={lp(`/compare/${c.slug}`)}
                   className="group flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs font-semibold text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/60 hover:text-emerald-800 transition-colors"
                 >
-                  <span className="truncate">{loc.title}</span>
+                  <span className="truncate">
+                    {left.shortName} vs {right.shortName}
+                  </span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400 group-hover:text-emerald-600" />
                 </Link>
               );

@@ -12,11 +12,11 @@
 CreatorFeeCalc 是一款面向全球独立开发者、SaaS 创业者、数字产品卖家、付费专栏作者与创作者的 **纯前端实时收款费率与净收入对比计算器**。
 
 - **核心解决的问题**：主流收款与创作者平台（MoR、创作者店铺、订阅会员、直连网关）在官网标价之外普遍存在叠加成本——跨境卡加收（+1.5%）、PayPal 加收、订阅管理费、银行/USDC 提现费、iOS 内购抽成、汇兑加点、月费套餐盈亏平衡点以及买家增值税（VAT/GST/Sales Tax）计费口径差异。
-- **技术原则**：Next.js 15 静态导出（`output: "export"`），100% 浏览器端实时运算、免注册、零后端推理成本、全站共 **215 个静态预渲染页面**。
+- **技术原则**：Next.js 15 静态导出（`output: "export"`），100% 浏览器端实时运算、免注册、零后端推理成本、全站共 **238 个多语言静态内容页**（含 7 语种首页、15 平台、13 对比页、5 信任页，另含 404/sitemap/robots）。
 
 ---
 
-## 二、覆盖平台与对比矩阵（15 家平台 + 9 组对决）
+## 二、覆盖平台与对比矩阵（15 家平台 + 13 组对决）
 
 ### 1. 支持的 15 个收款与创作者平台
 1. **Merchant of Record（代报全球税费，6 家）**：Creem、Dodo Payments、Paddle、Polar.sh、Lemon Squeezy（含 2027-03-31 关停提示与迁移对比入口）、Gumroad（含 Direct vs Discover 30% 及月销 `$20k` 阶梯降费）。
@@ -24,7 +24,7 @@ CreatorFeeCalc 是一款面向全球独立开发者、SaaS 创业者、数字产
 3. **付费专栏与会员打赏（Newsletter & Membership，4 家）**：Buy Me a Coffee（含支持者代付手续费开关）、Ko-fi（Standard vs Free Tip vs Gold `$12/mo` 回本线）、Patreon（区分 10% Standard 与 Legacy 方案，且 `$3` 以下小额 `5% + $0.10` 仅限 Legacy 方案）、Substack（含 Stripe Billing `0.7%` 与 iOS 15%/30% 内购）。
 4. **直连支付网关（Payment Processor，2 家）**：Stripe（Direct，含 US ACH `0.8% / $5` 封顶）、PayPal（Checkout vs Advanced Card）。
 
-### 2. 9 组高转化两两对比页（`/compare/[slug]`）
+### 2. 13 组高转化两两对比页（`/compare/[slug]`）
 - `creem-vs-paddle`
 - `dodo-payments-vs-lemon-squeezy`
 - `lemon-squeezy-vs-paddle`
@@ -32,8 +32,12 @@ CreatorFeeCalc 是一款面向全球独立开发者、SaaS 创业者、数字产
 - `gumroad-vs-lemon-squeezy`
 - `stan-store-vs-gumroad`
 - `gumroad-vs-payhip`
-- `buymeacoffee-vs-kofi`
+- `buy-me-a-coffee-vs-kofi`
 - `substack-vs-patreon`
+- `stripe-vs-paypal`
+- `stripe-vs-paddle`
+- `whop-vs-gumroad`
+- `whop-vs-stan-store`
 
 ---
 
@@ -62,13 +66,13 @@ CreatorFeeCalc 是一款面向全球独立开发者、SaaS 创业者、数字产
 
 ---
 
-## 四、国际化与 SEO 架构（7 语言 × 215 静态页面）
+## 四、国际化与 SEO 架构（7 语言 × 238 静态内容页）
 
 - **支持语言**：English（根路径 `/`）、简体中文（`/zh`）、Español（`/es`）、日本語（`/ja`）、Deutsch（`/de`）、Français（`/fr`）、Português（`/pt`）。
 - **合规与信任页面**：`methodology`、`about`、`contact`、`privacy-policy`、`terms`（均已多语种化）。
 - **技术 SEO 规范**：
   - 全站静态预渲染，自动输出多语言 `hreflang`（含 `zh-Hans`、`x-default`）、`canonical`、`sitemap.xml` 与 `robots.txt`。
-  - Nginx 路由规则：`/compare` 与 `/{locale}/compare` 302 跳转至对应语言 `#comparisons` 锚点；无效路由统一返回真实 `404` 状态码。
+  - Nginx 路由规则：`/compare` 与 `/{locale}/compare` 301 跳转至对应语言 `#comparisons` 锚点；`http → https` 与裸域 `creatorfeecalc.com → www.creatorfeecalc.com` 单跳 301 跳转；无效路由统一返回真实 `404` 状态码。
   - SEO Title 与 Description 严禁出现硬编码年份 `"2026"`，保持长期检索常青。
 
 ---
@@ -85,6 +89,6 @@ CreatorFeeCalc 是一款面向全球独立开发者、SaaS 创业者、数字产
 
 - **本地校验命令**：
   - 类型检查：`./node_modules/.bin/tsc --noEmit`
-  - 单元测试：`npm test`（`tests/fees.test.mjs`，覆盖核心算费、反向定价、含税/不含税、混合支付、ACH、Patreon `$3` 规则、负净利与 7 语言本地化校验，共 42 项测试）
-  - 静态构建：`npm run build`（产出 215 页至 `out/`）
+  - 单元测试：`npm test`（`tests/fees.test.mjs`，覆盖核心算费、反向定价、含税/不含税、混合支付、ACH、Patreon `$3` 规则、负净利、13 组对比页与 7 语言本地化校验）
+  - 静态构建与产物校验：`npm run build && node scripts/verify-static-export.mjs`（产出 238 个静态内容页 + 404/sitemap/robots 至 `out/`）
 - **生产部署**：静态产物部署于自托管 VPS（`/var/www/creatorfeecalc`），由 Nginx + HTTPS 托管于 `https://www.creatorfeecalc.com`。

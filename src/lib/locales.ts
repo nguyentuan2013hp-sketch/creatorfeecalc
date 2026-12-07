@@ -45,7 +45,7 @@ export const LOCALE_META: Record<Locale, LocaleMeta> = {
     code: "zh",
     shortLabel: "中文",
     nativeName: "简体中文",
-    htmlLang: "zh-CN",
+    htmlLang: "zh-Hans",
     hreflang: "zh-Hans",
     ogLocale: "zh_CN",
     intlLocale: "zh-CN",

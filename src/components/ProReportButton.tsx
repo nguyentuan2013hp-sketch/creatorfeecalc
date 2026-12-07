@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { CheckCircle2, FileSpreadsheet, Mail, ShieldCheck, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  FileSpreadsheet,
+  Mail,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import type { Locale } from "@/lib/locales";
 import { formatProReportCopy } from "@/data/locales/formatters";
 import { trackEvent } from "@/lib/analytics";
@@ -15,6 +24,8 @@ interface ProReportButtonProps {
   compact?: boolean;
 }
 
+type SubmitState = "idle" | "submitting" | "succeeded" | "fallback";
+
 export function ProReportButton({
   locale,
   contextKey,
@@ -25,7 +36,8 @@ export function ProReportButton({
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
+  const [submitState, setSubmitState] = useState<SubmitState>("idle");
+  const [copiedEmail, setCopiedEmail] = useState(false);
   const titleId = useId();
   const inputId = useId();
 
@@ -43,26 +55,85 @@ export function ProReportButton({
   const handleOpen = () => {
     const payload = buildProReportEventPayload("click", contextKey);
     trackEvent(payload.eventName, payload.params);
+
+    const checkoutUrl = window.__cfcTracking?.proCheckoutUrl?.trim();
+    if (checkoutUrl && /^https?:\/\//i.test(checkoutUrl)) {
+      window.open(checkoutUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
     setError(null);
     setOpen(true);
   };
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!isValidWaitlistEmail(email)) {
+    const trimmedEmail = email.trim();
+    if (!isValidWaitlistEmail(trimmedEmail)) {
       setError(copy.emailInvalidError);
       return;
     }
     setError(null);
-    // Strict zero-PII telemetry: never include email in URL query or analytics params.
-    const payload = buildProReportEventPayload("waitlist", contextKey);
-    trackEvent(payload.eventName, payload.params);
-    setSubmitted(true);
+    setSubmitState("submitting");
+
+    const endpoint = window.__cfcTracking?.waitlistEndpoint?.trim() || "/api/waitlist";
+    const currentPage =
+      typeof window !== "undefined" ? window.location.pathname || "/" : "/";
+
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: trimmedEmail,
+          locale,
+          page: currentPage,
+          context: contextKey,
+          snapshot: snapshotSummary || "",
+          timestamp: new Date().toISOString(),
+        }),
+      });
+
+      if (res.ok) {
+        // Strict zero-PII telemetry: never include email in URL query or analytics params.
+        const payload = buildProReportEventPayload("waitlist", contextKey);
+        trackEvent(payload.eventName, payload.params);
+        setSubmitState("succeeded");
+        return;
+      }
+
+      setSubmitState("fallback");
+    } catch {
+      setSubmitState("fallback");
+    }
   };
+
+  const handleCopyContactEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(SITE_CONFIG.contactEmail);
+      setCopiedEmail(true);
+      window.setTimeout(() => setCopiedEmail(false), 2200);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const currentPath =
+    typeof window !== "undefined" ? window.location.pathname || "/" : "/";
+  const prefilledBody = [
+    "Hi CreatorFeeCalc team,",
+    "",
+    "Please add me to the $9 Annual Tax & FX Report Early Access list.",
+    email.trim() ? `My email: ${email.trim()}` : "",
+    snapshotSummary ? `Scenario: ${snapshotSummary}` : "",
+    `Page: ${currentPath} (${locale})`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const mailtoHref = `mailto:${SITE_CONFIG.contactEmail}?subject=${encodeURIComponent(
     "CreatorFeeCalc Annual Tax & FX Report ($9 Early Access)"
-  )}`;
+  )}&body=${encodeURIComponent(prefilledBody)}`;
 
   return (
     <>
@@ -76,7 +147,13 @@ export function ProReportButton({
             : "inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-400 hover:text-emerald-800 transition-colors"
         }
       >
-        <FileSpreadsheet className={compact ? "h-3 w-3 text-emerald-600 shrink-0" : "h-3.5 w-3.5 text-emerald-600 shrink-0"} />
+        <FileSpreadsheet
+          className={
+            compact
+              ? "h-3 w-3 text-emerald-600 shrink-0"
+              : "h-3.5 w-3.5 text-emerald-600 shrink-0"
+          }
+        />
         <span className="truncate">{copy.buttonLabel}</span>
         <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-emerald-800 shrink-0">
           {copy.proBadge}
@@ -146,7 +223,7 @@ export function ProReportButton({
               </ul>
             </div>
 
-            {submitted ? (
+            {submitState === "succeeded" ? (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2.5">
                 <div className="flex items-center gap-2 text-emerald-900">
                   <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
@@ -164,6 +241,47 @@ export function ProReportButton({
                   </a>
                 </div>
               </div>
+            ) : submitState === "fallback" ? (
+              <div className="rounded-xl border border-amber-300 bg-amber-50/90 p-4 space-y-3">
+                <div className="flex items-start gap-2 text-amber-950">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 text-amber-600 shrink-0" />
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold">{copy.fallbackTitle}</p>
+                    <p className="text-xs leading-relaxed text-amber-900">{copy.fallbackBody}</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={mailtoHref}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition-colors"
+                  >
+                    <Mail className="h-3.5 w-3.5 shrink-0" />
+                    {copy.fallbackMailtoBtn}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleCopyContactEmail}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+                  >
+                    {copiedEmail ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-slate-500" />
+                    )}
+                    {copiedEmail ? copy.fallbackCopiedBtn : copy.fallbackCopyBtn}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between pt-1 border-t border-amber-200/80 text-[11px] text-amber-900">
+                  <span className="font-mono font-semibold">{SITE_CONFIG.contactEmail}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSubmitState("idle")}
+                    className="font-semibold underline hover:text-slate-950"
+                  >
+                    {copy.fallbackRetryBtn}
+                  </button>
+                </div>
+              </div>
             ) : (
               <form onSubmit={handleSubmit} noValidate className="space-y-3">
                 <div>
@@ -179,12 +297,13 @@ export function ProReportButton({
                     inputMode="email"
                     autoComplete="email"
                     value={email}
+                    disabled={submitState === "submitting"}
                     onChange={(e) => {
                       setEmail(e.target.value);
                       if (error) setError(null);
                     }}
                     placeholder={copy.emailPlaceholder}
-                    className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-base text-slate-950 placeholder:text-slate-400 focus:outline-none ${
+                    className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-base text-slate-950 placeholder:text-slate-400 focus:outline-none disabled:opacity-60 ${
                       error
                         ? "border-rose-400 focus:border-rose-500"
                         : "border-slate-300 focus:border-emerald-600"
@@ -195,9 +314,10 @@ export function ProReportButton({
 
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
+                  disabled={submitState === "submitting"}
+                  className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60 transition-colors"
                 >
-                  {copy.submitBtn}
+                  {submitState === "submitting" ? copy.submittingBtn : copy.submitBtn}
                 </button>
 
                 <p className="text-[11px] leading-relaxed text-slate-500">{copy.privacyNote}</p>

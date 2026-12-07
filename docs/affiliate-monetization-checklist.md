@@ -69,20 +69,27 @@
 
 ---
 
-## 4. 拿到返佣链接后：0 构建热生效
+## 4. 拿到返佣链接 / 开通 Pro 结账或 Waitlist 后：0 构建热生效
 
 1. **只改 `public/tracking.json`** 中对应槽位，例如：
 
    ```json
-   "affiliateUrls": {
-     "payhip": "https://payhip.com/<你在 Payhip 后台拿到的真实推荐链接>",
-     "whop": ""
+   {
+     "version": "v1.3",
+     "updatedAt": "2026-12-06",
+     "waitlistEndpoint": "",
+     "proCheckoutUrl": "",
+     "affiliateUrls": {
+       "payhip": "https://payhip.com/<你在 Payhip 后台拿到的真实推荐链接>",
+       "whop": ""
+     }
    }
    ```
 
-   - 必须是完整的 `https://` 链接；保持 JSON 合法（可用 `node -e "JSON.parse(require('fs').readFileSync('public/tracking.json','utf8'))"` 校验）。
-   - 其他未申请的槽位继续保持 `""`。
-   - 可顺手把 `updatedAt` 改为当天日期，便于排查。
+   - **返佣链接（`affiliateUrls` 16 槽位）**：必须是完整的 `https://` 链接；未填槽位保持 `""`，页面静态输出默认仅带 `rel="noopener noreferrer"`（不提前加 `sponsored`），填入有效返佣链接后才自动打上 `rel="noopener noreferrer sponsored"` 与 `data-affiliate="1"`。
+   - **Pro 报告直连结账（`proCheckoutUrl`）**：留空时点击「$9 年度税费与汇损报告」弹出早鸟登记弹窗；一旦在 Stripe / Creem / Paddle / Lemon Squeezy 建好 `$9` 结账页，把完整 `https://` 结账链接填进 `proCheckoutUrl`，点击按钮即直接跳转真实结账页并记录事件。
+   - **早鸟留资接口（`waitlistEndpoint`）**：默认留空即自动 `POST /api/waitlist`（配合 `deploy/nginx/creatorfeecalc.conf` 在腾讯服务器零 Node 进程直接落盘 `/var/log/nginx/creatorfeecalc-waitlist.log` 返回 `204`）；也可随时改为任意外部 Form/Webhook URL（需返回 `2xx` 且允许 CORS）。
+   - 保持 JSON 合法（可用 `node -e "JSON.parse(require('fs').readFileSync('public/tracking.json','utf8'))"` 校验），顺手把 `updatedAt` 改为当天 ISO 日期。
 2. **同步到线上**：把同一份文件覆盖到服务器 `/var/www/creatorfeecalc/tracking.json`（静态站根目录）。前端每次加载都以 `no-store` + 时间戳请求该文件，**无需 `npm run build`、无需重新部署、无需清 CDN**，刷新页面即生效。
 3. **提交 Git**：把 `public/tracking.json` 的改动走 PR 合入，保证仓库与线上一致（否则下次完整部署会被旧文件覆盖）。
 4. **回滚**：把槽位改回 `""` 并同步线上即可，页面会自动恢复官方链接、去掉 `sponsored`。

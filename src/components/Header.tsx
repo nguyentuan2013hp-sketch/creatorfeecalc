@@ -4,17 +4,16 @@ import Link from "next/link";
 import { Calculator, Globe } from "lucide-react";
 import { SITE_CONFIG } from "@/lib/site";
 import { LOCALE_META, SUPPORTED_LOCALES, type Locale } from "@/lib/locales";
-import { UI_COPY, useLanguage } from "@/lib/i18n";
+import { useLanguage } from "@/lib/i18n";
 import { CURRENCIES, useCurrency, type CurrencyCode } from "@/lib/currency";
 
 export function Header() {
-  const { locale, setLocale, lp } = useLanguage();
+  const { locale, setLocale, lp, t } = useLanguage();
   const { currency, setCurrency } = useCurrency();
-  const t = UI_COPY[locale];
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-2.5">
         <Link href={lp("/")} className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm group-hover:bg-emerald-700 transition-colors">
             <Calculator className="h-4 w-4" />

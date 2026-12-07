@@ -6,6 +6,7 @@ export const SITE_CONFIG = {
   description:
     "Calculate real take-home pay, hidden surcharges, reverse list prices, and annual savings across Creem, Dodo Payments, Paddle, Polar.sh, Lemon Squeezy, Stripe, PayPal, Gumroad, Stan Store, Payhip, Whop, Buy Me a Coffee, Ko-fi, Patreon, and Substack.",
   contactEmail: "hello@creatorfeecalc.com",
-  lastVerifiedDate: "Continuously Verified",
-  lastVerifiedLabel: "latest official schedules",
+  verifiedIsoDate: "2026-12-06",
+  lastVerifiedDate: "2026-12-06",
+  lastVerifiedLabel: "verified official schedules (2026-12-06)",
 } as const;

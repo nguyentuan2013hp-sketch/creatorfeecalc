@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { buildHomeMetadata, renderHomePage } from "@/lib/pageBuilders";
+import { buildHomeMetadata, renderHomePage } from "@/lib/builders/homeBuilder";
 
 export const metadata: Metadata = buildHomeMetadata("es");
 

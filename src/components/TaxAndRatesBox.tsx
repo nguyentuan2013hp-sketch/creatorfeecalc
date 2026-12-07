@@ -12,10 +12,9 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { ALL_PLATFORM_IDS, formatCurrency, type PlatformId } from "@/lib/fees";
-import { PLATFORMS } from "@/data/platforms";
-import { getLocalizedPlatform } from "@/data/locales";
+import { PLATFORMS_CORE } from "@/data/platformsCore";
 import { getLocalizedTaxRegion } from "@/data/locales/feesI18n";
-import { formatTaxModeNotice, formatCompareMorComplianceNote } from "@/data/locales/ui";
+import { formatTaxModeNotice, formatCompareMorComplianceNote } from "@/data/locales/uiHelpers";
 import {
   formatAllSchedulesBtn,
   formatOpenPlatformOfficialBtn,
@@ -24,7 +23,7 @@ import {
   formatTaxPerOrderLabel,
 } from "@/data/locales/formatters";
 import { LOCALE_META, type Locale } from "@/lib/locales";
-import { UI_COPY, useLanguage } from "@/lib/i18n";
+import { useLanguage } from "@/lib/i18n";
 import { useCurrency } from "@/lib/currency";
 import { useRates, type TaxRegionCode } from "@/lib/rates";
 
@@ -48,6 +47,7 @@ interface Props {
   variant?: "sidebar" | "panel";
   platformId?: PlatformId;
   locale?: Locale;
+  localizedHeadlines?: Partial<Record<PlatformId, string>>;
   preview?: TaxPreviewData;
   compareMorNote?: {
     leftName: string;
@@ -61,17 +61,18 @@ export function TaxAndRatesBox({
   variant = "sidebar",
   platformId,
   locale: explicitLocale,
+  localizedHeadlines,
   preview,
   compareMorNote,
 }: Props) {
-  const { locale: ctxLocale } = useLanguage();
+  const { locale: ctxLocale, t } = useLanguage();
   const locale = explicitLocale ?? ctxLocale;
-  const t = UI_COPY[locale];
   const { currency, formatLocal } = useCurrency();
   const {
     taxRegions,
     platformRates,
     registryVersion,
+    verifiedAt,
     syncedAt,
     status,
     taxRegion,
@@ -113,19 +114,19 @@ export function TaxAndRatesBox({
 
   const getPlatformHeadline = (id: PlatformId) => {
     const snap = platformRates[id];
-    if (locale === "zh") return snap?.headlineZh || getLocalizedPlatform(id, "zh").headlineRate;
-    if (locale === "en") return snap?.headlineEn || PLATFORMS[id].headlineRate;
-    return getLocalizedPlatform(id, locale).headlineRate;
+    if (locale === "zh" && snap?.headlineZh) return snap.headlineZh;
+    if (locale === "en" && snap?.headlineEn) return snap.headlineEn;
+    return localizedHeadlines?.[id] || snap?.headlineEn || PLATFORMS_CORE[id].headlineRate;
   };
 
-  const currentPlatformMeta = platformId ? PLATFORMS[platformId] : null;
+  const currentPlatformMeta = platformId ? PLATFORMS_CORE[platformId] : null;
   const currentPlatformSnap = platformId ? platformRates[platformId] : undefined;
 
   const statusBadge =
     status === "synced" ? (
       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-        {formatRatesSyncedStatus(locale, registryVersion, formattedSyncTime)}
+        {formatRatesSyncedStatus(locale, `${registryVersion} · ${verifiedAt}`, formattedSyncTime)}
       </span>
     ) : status === "loading" ? (
       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
@@ -140,7 +141,7 @@ export function TaxAndRatesBox({
     ) : (
       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
         <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-        {formatRatesBaselineStatus(locale, registryVersion)}
+        {formatRatesBaselineStatus(locale, `${registryVersion} · ${verifiedAt}`)}
       </span>
     );
 
@@ -282,11 +283,12 @@ export function TaxAndRatesBox({
       {directoryOpen && (
         <div className="mt-2.5 max-h-60 overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
           {ALL_PLATFORM_IDS.map((id) => {
-            const meta = PLATFORMS[id];
+            const meta = PLATFORMS_CORE[id];
             const snap = platformRates[id];
             const headline = getPlatformHeadline(id);
             const officialUrl = snap?.officialUrl || meta.officialUrl;
             const isMor = snap ? snap.isMoR : meta.isMoR;
+            const rowVerified = snap?.verifiedDate || verifiedAt;
 
             return (
               <div
@@ -307,13 +309,14 @@ export function TaxAndRatesBox({
                     )}
                   </div>
                   <p className="text-[10px] text-slate-500 truncate">
-                    {headline} · {t.taxVerifiedBadge}
+                    {headline} · {t.taxVerifiedBadge} ({rowVerified})
                   </p>
                 </div>
                 <a
                   href={officialUrl}
                   target="_blank"
-                  rel="noopener noreferrer nofollow"
+                  rel="noopener noreferrer"
+                  data-partner={id}
                   className="inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50 transition-colors shrink-0"
                 >
                   {t.officialShort}

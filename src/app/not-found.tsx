@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LocaleRootLayout } from "@/components/LocaleRootLayout";
 import { NotFoundView } from "@/components/NotFoundView";
 
 export const metadata: Metadata = {
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function NotFound() {
-  return <NotFoundView />;
+  return (
+    <LocaleRootLayout locale="en">
+      <NotFoundView />
+    </LocaleRootLayout>
+  );
 }

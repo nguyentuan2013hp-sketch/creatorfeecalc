@@ -8,7 +8,9 @@ import {
   calculateReversePrice,
   comparePlatforms,
   ALL_PLATFORM_IDS,
+  FEE_SCHEDULE_VERIFIED_DATE,
 } from "../src/lib/fees.ts";
+import { PLATFORMS } from "../src/data/platforms.ts";
 import {
   SUPPORTED_LOCALES,
   NON_DEFAULT_LOCALES,
@@ -561,7 +563,8 @@ test("Locale routing helpers handle root EN, prefixes, hashes, and alternates cl
   assert.equal(Object.keys(homeAlt.languages).length, 8);
 });
 
-test("All 7 locales provide complete SEO, 15 platforms, 9 comparisons, and 5 trust pages without 2026", () => {
+test("All 7 locales provide complete SEO, 15 platforms, 13 comparisons, and 5 trust pages without 2026", () => {
+  assert.equal(COMPARISONS.length, 13);
   const trustTabs = ["methodology", "about", "contact", "privacy", "terms"];
   for (const locale of SUPPORTED_LOCALES) {
     assert.ok(LOCALE_META[locale]);
@@ -1029,6 +1032,9 @@ test("tracking.json preserves all 16 empty affiliateUrls and CTA/404 contracts h
     assert.equal(url, "", `Expected empty affiliateUrl for ${partner}`);
   }
 
+  assert.equal(tracking.waitlistEndpoint, "");
+  assert.equal(tracking.proCheckoutUrl, "");
+
   // HubComparator: no internal <Link> should contain <ArrowUpRight
   const hubSrc = fs.readFileSync(path.join(root, "src/components/HubComparator.tsx"), "utf8");
   const internalLinkBlocks = hubSrc.match(/<Link[\s\S]*?<\/Link>/g) || [];
@@ -1041,7 +1047,14 @@ test("tracking.json preserves all 16 empty affiliateUrls and CTA/404 contracts h
   assert.ok(hubSrc.includes('data-partner={bestRow.platformId}'));
   assert.ok(hubSrc.includes('data-partner={bestMorRow.platformId}'));
   assert.ok(hubSrc.includes('data-partner={row.platformId}'));
-  assert.ok(hubSrc.includes('rel="noopener noreferrer sponsored"'));
+  // Bare official links default to rel="noopener noreferrer"; sponsored is added only on affiliate rewrite
+  assert.ok(!hubSrc.includes('rel="noopener noreferrer sponsored"'));
+
+  const analyticsSrc = fs.readFileSync(path.join(root, "src/lib/analytics.tsx"), "utf8");
+  assert.ok(analyticsSrc.includes('a.rel = "noopener noreferrer sponsored"'));
+  assert.ok(analyticsSrc.includes('a.setAttribute("data-affiliate", "1")'));
+  assert.ok(analyticsSrc.includes('window.dataLayer?.push(arguments)'));
+  assert.ok(analyticsSrc.includes('if (eventName === "outbound_click" && params.plat)'));
 
   // CompareCalculator & ComparePageView: data-partner + no double arrow
   const compCalcSrc = fs.readFileSync(path.join(root, "src/components/CompareCalculator.tsx"), "utf8");
@@ -1059,4 +1072,73 @@ test("tracking.json preserves all 16 empty affiliateUrls and CTA/404 contracts h
   // 404 metadata title does not duplicate brand suffix
   const notFoundSrc = fs.readFileSync(path.join(root, "src/app/not-found.tsx"), "utf8");
   assert.ok(!notFoundSrc.includes("| CreatorFeeCalc"));
+});
+
+test("4 new comparison pages exist across all 7 locales with bidirectional platform links and accurate fee math", () => {
+  const expectedNew = [
+    { slug: "stripe-vs-paypal", leftId: "stripe", rightId: "paypal" },
+    { slug: "stripe-vs-paddle", leftId: "stripe", rightId: "paddle" },
+    { slug: "whop-vs-gumroad", leftId: "whop", rightId: "gumroad" },
+    { slug: "whop-vs-stan-store", leftId: "whop", rightId: "stan-store" },
+  ];
+
+  for (const spec of expectedNew) {
+    const comp = COMPARISONS.find((c) => c.slug === spec.slug);
+    assert.ok(comp, `Missing comparison ${spec.slug}`);
+    assert.equal(comp.leftId, spec.leftId);
+    assert.equal(comp.rightId, spec.rightId);
+    assert.ok(comp.keyDifferences.length >= 4);
+    assert.ok(comp.whenToPickLeft.length >= 2);
+    assert.ok(comp.whenToPickRight.length >= 2);
+    assert.ok(comp.faqs.length >= 2);
+
+    // Bidirectional relatedComparisons links
+    assert.ok(
+      PLATFORMS[spec.leftId].relatedComparisons.includes(spec.slug),
+      `${spec.leftId} missing relatedComparison ${spec.slug}`
+    );
+    assert.ok(
+      PLATFORMS[spec.rightId].relatedComparisons.includes(spec.slug),
+      `${spec.rightId} missing relatedComparison ${spec.slug}`
+    );
+
+    // All 7 locales have complete translations
+    for (const locale of SUPPORTED_LOCALES) {
+      const loc = getLocalizedComparison(spec.slug, locale);
+      assert.ok(loc, `Missing ${locale} localization for ${spec.slug}`);
+      assert.ok(loc.title.length > 5);
+      assert.ok(loc.verdictSummary.length > 30);
+      assert.equal(loc.keyDifferences.length, comp.keyDifferences.length);
+      assert.equal(loc.faqs.length, comp.faqs.length);
+    }
+
+    // Fee calculation sanity for default scenario
+    const leftRes = calculatePlatformFee(spec.leftId, {
+      price: comp.defaultPrice,
+      monthlySales: comp.defaultSales,
+      isInternational: Boolean(comp.defaultIntl),
+      isSubscription: Boolean(comp.defaultSub),
+    });
+    const rightRes = calculatePlatformFee(spec.rightId, {
+      price: comp.defaultPrice,
+      monthlySales: comp.defaultSales,
+      isInternational: Boolean(comp.defaultIntl),
+      isSubscription: Boolean(comp.defaultSub),
+    });
+    assert.ok(leftRes.annualNet > 0 && rightRes.annualNet > 0);
+  }
+});
+
+test("Verified ISO date is consistent across fees.ts, rates.json, and site.ts", () => {
+  const root = process.cwd();
+  const rates = JSON.parse(fs.readFileSync(path.join(root, "public/rates.json"), "utf8"));
+  assert.match(FEE_SCHEDULE_VERIFIED_DATE, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(rates.verifiedAt, FEE_SCHEDULE_VERIFIED_DATE);
+  for (const [id, entry] of Object.entries(rates.platformRates)) {
+    assert.equal(
+      entry.verifiedDate,
+      FEE_SCHEDULE_VERIFIED_DATE,
+      `rates.json platformRates.${id}.verifiedDate mismatch`
+    );
+  }
 });

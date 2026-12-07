@@ -125,4 +125,24 @@ export const ZH_COMPARISON_SEO: Record<string, SeoMetaContent> = {
     description:
       "对比 Substack 网页订阅（13.6%+$0.30）与 Patreon（12.9%+$0.30 Standard 或老号 5%–8%）在月付、年付与 iOS 端的手续费。",
   },
+  "stripe-vs-paypal": {
+    title: "Stripe vs PayPal 费率对比：刷卡、跨境加收与汇损实收测算",
+    description:
+      "对比 Stripe（2.9%+$0.30 与 ACH $5 封顶）与 PayPal（3.49%+$0.49 Checkout 或 2.89%+$0.29 高级卡）在美区、跨境及换汇下的净收入。",
+  },
+  "stripe-vs-paddle": {
+    title: "Stripe vs Paddle 费率对比：直连通道叠加 vs 5% 全包 MoR",
+    description:
+      "对比直连 Stripe（2.9%+$0.30 叠加国际卡、Billing 与 Tax）与 Paddle 一口价 5%+$0.50 MoR 的真实年净利与税务成本。",
+  },
+  "whop-vs-gumroad": {
+    title: "Whop vs Gumroad 费率对比：2.7% 起步 vs 12.9% 直客差价",
+    description:
+      "对比 Whop（2.7%+$0.30 起加可选计费/代税插件）与 Gumroad（12.9%+$0.80 直客 / 30% Discover）的数字产品净到手收益。",
+  },
+  "whop-vs-stan-store": {
+    title: "Whop vs Stan Store 费率对比：$0 月租 vs $29/月创作者店铺",
+    description:
+      "对比 Whop（$0 月租 + 2.7%+$0.30 起）与 Stan Store（$29–$299/月 + 0% 抽成 + Stripe），精准算出当前月销下哪家净收入更高。",
+  },
 };

@@ -953,5 +953,153 @@ export const DE_DATA: LocaleDataBundle = {
         },
       ],
     },
+    "stripe-vs-paypal": {
+      title: "Stripe vs. PayPal Vergleich",
+      seoTitle: "Stripe vs. PayPal Rechner: Karten-, Auslands- & FX-Gebühren",
+      seoDescription:
+        "Vergleichen Sie Stripe (2,9 % + $0,30 & ACH 0,8 % max. $5) mit PayPal (3,49 % + $0,49 Checkout oder 2,89 % + $0,29 Advanced Card) inkl. Ausland & FX.",
+      heroSummary:
+        "Vergleichen Sie Stripes 2,9 % + $0,30 Basisrate und $5-ACH-Deckel gegen PayPal Checkout (3,49 % + $0,49), PayPal Advanced Card (2,89 % + $0,29) und Währungsspannen.",
+      verdictSummary:
+        "Bei Standardzahlungen spart Stripe (2,9 % + $0,30) pro Bestellung 0,59 % + $0,19 gegenüber PayPal Checkout (3,49 % + $0,49) – und ~1 % FX liegt weit unter PayPals 3 %–4 %. Nur mit freigeschaltetem PayPal Advanced Card (2,89 % + $0,29) bei US-Inlandskarten zieht PayPal knapp vorbei.",
+      keyDifferences: [
+        { topic: "US-Standard-Onlinegebühr", left: "2,9 % + $0,30 (Karten)", right: "3,49 % + $0,49 (PayPal Checkout)" },
+        { topic: "Direkte Kartenzahlung", left: "2,9 % + $0,30", right: "2,99 % + $0,49 Standard / 2,89 % + $0,29 Advanced" },
+        { topic: "Auslandsaufschlag", left: "+1,5 % Auslandskarte", right: "+1,5 % grenzüberschreitend" },
+        { topic: "Währungsumrechnung (FX)", left: "+1,0 % Wechselkursgebühr", right: "~3,0 %–4,0 % FX-Spanne" },
+        { topic: "US-Bankeinzug (ACH)", left: "0,8 % gedeckelt bei $5,00", right: "Nicht Standard im Händler-Checkout" },
+      ],
+      whenToPickLeft: [
+        "Käufer zahlen überwiegend per Karte, Apple Pay oder US-ACH und Sie wollen niedrige Fix- und FX-Kosten.",
+        "SaaS-Abos oder hohe B2B-Rechnungen, bei denen der $5-ACH-Deckel Hunderte spart.",
+      ],
+      whenToPickRight: [
+        "Ihre Zielgruppe bevorzugt PayPal-Guthaben, Ratenzahlung oder kartenlose Checkouts.",
+        "Ihr US-Geschäftskonto nutzt PayPal Advanced Card (2,89 % + $0,29) ohne Währungswechsel.",
+      ],
+      faqs: [
+        {
+          question: "Wie viel günstiger ist Stripe als PayPal bei einer $50-US-Bestellung?",
+          answer:
+            "Bei $50 Inland berechnet Stripe $1,75 (2,9 % + $0,30) und PayPal Checkout $2,24 (3,49 % + $0,49) – $0,49 Ersparnis pro Kauf bzw. $294/Jahr bei 50 Verkäufen/Monat.",
+        },
+        {
+          question: "Wann ist PayPal günstiger als Stripe?",
+          answer:
+            "Mit genehmigtem PayPal Advanced Card Checkout zahlen US-Händler 2,89 % + $0,29 auf Inlandskarten – minimal unter Stripes 2,9 % + $0,30, solange kein Währungswechsel anfällt.",
+        },
+      ],
+    },
+    "stripe-vs-paddle": {
+      title: "Stripe vs. Paddle Vergleich",
+      seoTitle: "Stripe vs. Paddle Rechner: Direkt-Gateway vs. All-in-MoR",
+      seoDescription:
+        "Vergleichen Sie Stripe (2,9 % + $0,30 plus Ausland, Billing & Tax) gegen Paddle (5 % + $0,50 All-in-MoR) bei SaaS-Nettoertrag und globaler MwSt.",
+      heroSummary:
+        "Stripe startet günstiger bei 2,9 % + $0,30, doch mit Auslandskarten, Billing (+0,7 %) und Tax (+0,5 %) schrumpft der Vorsprung – prüfen Sie Paddles 5 % + $0,50 MoR.",
+      verdictSummary:
+        "Bei reinen US-Einmalzahlungen behält Stripe (2,9 % + $0,30) rund 2,1 % + $0,20 mehr als Paddle (5 % + $0,50). Bei internationalen SaaS-Abos mit Stripe Billing (+0,7 %) und Stripe Tax (+0,5 %) klettert Stripe jedoch auf 5,6 % + $0,30 (6,6 % mit FX) – teurer als Paddle, ohne dass Steuererklärungen übernommen werden.",
+      keyDifferences: [
+        { topic: "US-Inlandskarte Basis", left: "2,9 % + $0,30", right: "5,0 % + $0,50 All-in" },
+        { topic: "Ausland + Abo + Steuer-Add-on", left: "5,6 % + $0,30 (+1,5 % Intl, +0,7 % Billing, +0,5 % Tax)", right: "5,0 % + $0,50 All-in" },
+        { topic: "Globale MwSt. & Sales Tax", left: "Eigenregistrierung & Meldung (Stripe Tax rechnet nur)", right: "Inklusive — voller Merchant of Record" },
+        { topic: "PayPal-Checkout", left: "Nicht nativ (eigene Anbindung)", right: "Integriert zu 5 % + $0,50 ohne Aufpreis" },
+        { topic: "Währungsumrechnung", left: "+1,0 % FX-Gebühr", right: "Gratis USD-Auszahlung (~1,5 %–3 % Nicht-USD)" },
+      ],
+      whenToPickLeft: [
+        "Über 70 % Ihres Umsatzes stammt aus US-Inlandskarten oder hohem ACH ($5-Deckel) bei bestehender Steuerbuchhaltung.",
+        "Sie benötigen maßgeschneiderte Billing-Logik, Connect-Splits oder volle Gateway-Kontrolle.",
+      ],
+      whenToPickRight: [
+        "Sie verkaufen global SaaS und möchten EU-MwSt., UK-VAT, GST und US-Sales-Tax komplett an Paddle abgeben.",
+        "Hohe Auslands- und PayPal-Anteile treiben gestapelte Stripe-Gebühren an oder über Paddles 5 % + $0,50.",
+      ],
+      faqs: [
+        {
+          question: "Kann direktes Stripe wirklich teurer sein als Paddle?",
+          answer:
+            "Ja. Bei einem internationalen SaaS-Abo mit Stripe Billing (+0,7 %) und Stripe Tax (+0,5 %) landet Stripe bei 5,6 % + $0,30 (6,6 % mit FX) – höher als Paddles 5 % + $0,50 bei USD-Auszahlung, zuzüglich eigener Steuerberaterkosten.",
+        },
+        {
+          question: "Macht Stripe Tax aus Stripe einen Merchant of Record wie Paddle?",
+          answer:
+            "Nein. Stripe Tax (+0,5 %) berechnet Steuersätze und Schwellenwerte, aber Registrierung, Meldung und Abführung bleiben rechtlich bei Ihnen.",
+        },
+      ],
+    },
+    "whop-vs-gumroad": {
+      title: "Whop vs. Gumroad Vergleich",
+      seoTitle: "Whop vs. Gumroad Rechner: 2,7 % Basis vs. 12,9 % Direktgebühr",
+      seoDescription:
+        "Vergleichen Sie Whop (2,7 % + $0,30 Basis plus optionale Radar-, Billing- & Tax-Module) mit Gumroad (12,9 % + $0,80 direkt / 30 % Discover).",
+      heroSummary:
+        "Vergleichen Sie Whops niedrige 2,7 % + $0,30 Einstiegsrate (plus optionale Add-ons) mit Gumroads 10 % + $0,50 (+ Karte) direkt und 30 % Discover.",
+      verdictSummary:
+        "Bei eigenem Traffic schlägt Whop Gumroad Direct klar: Selbst mit aktiviertem Radar/3DS ($0,10), Billing (+0,5 %) und Steuerabführung (+2,0 %) – insgesamt 5,2 % + $0,40 – spart Whop über 7,7 % + $0,40 pro Bestellung gegenüber Gumroad Direct (12,9 % + $0,80).",
+      keyDifferences: [
+        { topic: "US-Direktkarte", left: "2,7 % + $0,30 (+ $0,10 Radar/3DS)", right: "12,9 % + $0,80 (10 %+$0,50 + Karte)" },
+        { topic: "Optionale Add-ons", left: "+0,5 % Billing · +2 % Tax · +3 % Legacy-App", right: "Im 10 %+$0,50-Anteil enthalten" },
+        { topic: "Marktplatz-Traffic", left: "Whop Marketplace (optional)", right: "Gumroad Discover (30 % All-in)" },
+        { topic: "Globale Steuern", left: "Optionales +2 % Steuer-Modul", right: "Eingebauter Merchant of Record" },
+        { topic: "PayPal & ACH", left: "US-ACH (0,8 % max. $5), kein PayPal", right: "PayPal unterstützt, kein ACH" },
+      ],
+      whenToPickLeft: [
+        "Sie bringen eigene Käufer für Kurse, bezahlte Communities oder Software und wollen Gebühren ab 2,7 % + $0,30.",
+        "Sie betreiben Discord-/Telegram-Mitgliedschaften und möchten die 12,9 % bei Gumroad vermeiden.",
+      ],
+      whenToPickRight: [
+        "Sie verkaufen schnelle digitale Downloads und wünschen automatische globale MoR-Steuerabführung ab Verkauf eins.",
+        "Käufer nutzen PayPal oder Sie profitieren von organischem Gumroad-Discover-Traffic.",
+      ],
+      faqs: [
+        {
+          question: "Wie viel spare ich beim Wechsel von Gumroad zu Whop bei $2.000/Monat?",
+          answer:
+            "Bei 70 US-Verkäufen à $29 ($2.030/Monat) zieht Gumroad Direct $317,87/Monat ab, Whop mit Radar/3DS nur $82,81/Monat – $235/Monat ($2.820/Jahr) Ersparnis. Selbst mit +2 % Tax und +0,5 % Billing bleiben über $2.200/Jahr extra.",
+        },
+        {
+          question: "Unterstützt Whop PayPal wie Gumroad?",
+          answer:
+            "Nein. Whop verarbeitet Karten, Apple/Google Pay und US-ACH; für PayPal-Käufer sind Gumroad oder Payhip besser geeignet.",
+        },
+      ],
+    },
+    "whop-vs-stan-store": {
+      title: "Whop vs. Stan Store Vergleich",
+      seoTitle: "Whop vs. Stan Store Rechner: $0/Monat vs. $29/Monat Creator-Shop",
+      seoDescription:
+        "Vergleichen Sie Whop ($0/Monat + 2,7 % + $0,30 Basis + Add-ons) mit Stan Store ($29–$299/Monat + 0 % Provision + Stripe 2,9 % + $0,30).",
+      heroSummary:
+        "$0 Fixgebühr mit modularen Add-ons bei Whop gegen $29–$299/Monat mit 0 % Provision + Stripe bei Stan Store – finden Sie den profitableren Shop.",
+      verdictSummary:
+        "Für den reinen Standard-Checkout (2,7 % + $0,40 inkl. Radar/3DS) ist Whop bei fast jedem Umsatz günstiger als Stan Store Creator ($29/Monat + 2,9 % + $0,30), da sowohl die Grundgebühr entfällt als auch 0,2 % weniger anfallen. Stan Store liegt erst vorn, wenn bei höherem Umsatz Whops +2 % Tax oder +3 % App-Gebühren aktiv sind oder PayPal sowie Bio-Funnels gefragt sind.",
+      keyDifferences: [
+        { topic: "Monatliche Fixkosten", left: "$0/Monat", right: "$29/Monat Creator · $99 Pro · $299 Max" },
+        { topic: "US-Kartenbasis", left: "2,7 % + $0,30 (+ $0,10 Radar/3DS)", right: "0 % Stan + Stripe 2,9 % + $0,30" },
+        { topic: "Zusatzfunktionen", left: "+0,5 % Billing · +2 % Tax · +3 % Legacy-App", right: "Funnels & Upsells im $99 Pro enthalten" },
+        { topic: "PayPal-Checkout", left: "Nicht unterstützt (Karten + US-ACH)", right: "Unterstützt (3,49 % + $0,49)" },
+        { topic: "Stärkster Kanal", left: "Communities, Kohorten & digitale Produkte", right: "TikTok-/IG-Link-in-Bio & Terminbuchungen" },
+      ],
+      whenToPickLeft: [
+        "Sie wollen $0 monatliche Fixkosten beim Start von Kursen, Communities oder digitalen Produkten.",
+        "Sie verkaufen hochpreisiges Coaching via US-ACH (0,8 %, max. $5) ohne PayPal-Bedarf.",
+      ],
+      whenToPickRight: [
+        "Sie verkaufen über TikTok-/Instagram-Bio-Links und brauchen mobilen Ein-Klick-Checkout, Kalender und E-Mail-Flows.",
+        "Käufer zahlen per PayPal oder Ihr Volumen macht $29/Monat günstiger als Whops +2 %/+3 %-Module.",
+      ],
+      faqs: [
+        {
+          question: "Ist Whop günstiger als Stan Store?",
+          answer:
+            "Bei einfachen US-Kartenverkäufen ohne Add-ons ja: Whop ($0/Monat + 2,7 % + $0,40) spart die $29/Monat Grundgebühr und 0,2 % je Order gegenüber Stan Store ($29/Monat + 2,9 % + $0,30). Mit Whops +2 % Tax oder +3 % App liegt der Break-even etwa bei $1.000–$1.500/Monat.",
+        },
+        {
+          question: "Agieren Whop oder Stan Store standardmäßig als Merchant of Record?",
+          answer:
+            "Standardmäßig keiner von beiden. Stan Store überlässt Steuern dem Verkäufer, während Whop ein optionales +2 %-Steuermodul anbietet.",
+        },
+      ],
+    },
   },
 };

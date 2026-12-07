@@ -3,11 +3,19 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import type { PlatformId } from "@/lib/fees";
+import {
+  CONSENT_CHANGE_EVENT,
+  getStoredConsent,
+  type ConsentChoice,
+} from "@/lib/consent";
 
 export type PartnerKey = PlatformId | "wise";
 
 export interface TrackingConfigPayload {
   version?: string;
+  updatedAt?: string;
+  waitlistEndpoint?: string;
+  proCheckoutUrl?: string;
   analytics?: {
     beaconEnabled?: boolean;
     beaconEndpoint?: string;
@@ -58,6 +66,17 @@ export function detectPartnerFromUrl(href: string): PartnerKey | null {
   return null;
 }
 
+function ensureGtagFn(): void {
+  window.dataLayer = window.dataLayer || [];
+  if (typeof window.gtag !== "function") {
+    // Must push `arguments` (IArguments), never a rest Array, per gtag.js / GTM spec.
+    window.gtag = function gtag() {
+      // eslint-disable-next-line prefer-rest-params
+      window.dataLayer?.push(arguments);
+    };
+  }
+}
+
 export function trackEvent(
   eventName: string,
   params: {
@@ -83,7 +102,7 @@ export function trackEvent(
     // Ignore malformed referrer
   }
 
-  // 1. Forward custom events to Google Analytics 4 when configured
+  // 1. Forward custom events to Google Analytics 4 (Consent Mode v2 governs cookieless vs full)
   if (typeof window.gtag === "function" && eventName !== "page_view") {
     window.gtag("event", eventName, {
       page_path: page,
@@ -94,11 +113,12 @@ export function trackEvent(
     });
   }
 
-  // 1b. Forward custom smart events & partner tags to Microsoft Clarity
+  // 1b. Forward custom smart events to Microsoft Clarity (only loaded after analytics consent)
   if (typeof window.clarity === "function" && eventName !== "page_view") {
     try {
       window.clarity("event", eventName);
-      if (params.plat) {
+      // Only tag last_partner_click on genuine outbound partner clicks
+      if (eventName === "outbound_click" && params.plat) {
         window.clarity("set", "last_partner_click", params.plat);
       }
     } catch {
@@ -132,33 +152,37 @@ export function trackEvent(
   }
 }
 
-function injectGa4(measurementId: string, gtmId?: string) {
+function injectGtmAndGa4(measurementId: string, gtmId?: string) {
   const id = measurementId.trim();
   const container = (gtmId || "").trim();
   if (!id && !container) return;
-  if (document.getElementById("cfc-ga4-script")) return;
 
-  window.dataLayer = window.dataLayer || [];
-  window.gtag = function gtag(...args: unknown[]) {
-    window.dataLayer?.push(args);
-  };
-  window.gtag("js", new Date());
-  if (id) {
-    window.gtag("config", id, { anonymize_ip: true });
+  ensureGtagFn();
+
+  if (container && !document.getElementById("cfc-gtm-script")) {
+    window.dataLayer?.push({ "gtm.start": new Date().getTime(), event: "gtm.js" });
+    const gtmScript = document.createElement("script");
+    gtmScript.id = "cfc-gtm-script";
+    gtmScript.async = true;
+    gtmScript.src = `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(container)}`;
+    document.head.appendChild(gtmScript);
   }
 
-  const s = document.createElement("script");
-  s.id = "cfc-ga4-script";
-  s.async = true;
-  s.src = container
-    ? `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(container)}`
-    : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
-  document.head.appendChild(s);
+  if (id && !document.getElementById("cfc-ga4-script")) {
+    window.gtag?.("js", new Date());
+    window.gtag?.("config", id, { anonymize_ip: true });
+    const gaScript = document.createElement("script");
+    gaScript.id = "cfc-ga4-script";
+    gaScript.async = true;
+    gaScript.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
+    document.head.appendChild(gaScript);
+  }
 }
 
 function injectClarity(projectId: string) {
   const id = projectId.trim();
   if (!id || document.getElementById("cfc-clarity-script")) return;
+  if (getStoredConsent() !== "granted") return;
 
   const s = document.createElement("script");
   s.id = "cfc-clarity-script";
@@ -210,9 +234,9 @@ export function AnalyticsAndAffiliates() {
           if (cancelled) return;
           window.__cfcTracking = cfg;
           if (cfg.analytics?.gaMeasurementId || cfg.analytics?.gtmContainerId) {
-            injectGa4(cfg.analytics.gaMeasurementId || "", cfg.analytics.gtmContainerId);
+            injectGtmAndGa4(cfg.analytics.gaMeasurementId || "", cfg.analytics.gtmContainerId);
           }
-          if (cfg.analytics?.clarityProjectId) {
+          if (cfg.analytics?.clarityProjectId && getStoredConsent() === "granted") {
             injectClarity(cfg.analytics.clarityProjectId);
           }
           applyAffiliateRewrites(cfg.affiliateUrls);
@@ -232,6 +256,24 @@ export function AnalyticsAndAffiliates() {
     }
 
     void bootstrap();
+
+    const handleConsentChange = (ev: Event) => {
+      const detail = (ev as CustomEvent<ConsentChoice>).detail;
+      if (detail === "granted") {
+        const clarityId = window.__cfcTracking?.analytics?.clarityProjectId;
+        if (clarityId) {
+          injectClarity(clarityId);
+        }
+        if (typeof window.clarity === "function") {
+          try {
+            window.clarity("consent");
+          } catch {
+            // Ignore Clarity consent errors
+          }
+        }
+      }
+    };
+    window.addEventListener(CONSENT_CHANGE_EVENT, handleConsentChange);
 
     const observer = new MutationObserver(() => {
       if (window.__cfcTracking?.affiliateUrls) {
@@ -254,6 +296,10 @@ export function AnalyticsAndAffiliates() {
       if (isAff && customUrl) {
         anchor.href = customUrl;
         anchor.rel = "noopener noreferrer sponsored";
+        anchor.setAttribute("data-affiliate", "1");
+      } else {
+        anchor.rel = "noopener noreferrer";
+        anchor.removeAttribute("data-affiliate");
       }
       trackEvent("outbound_click", {
         plat: partner,
@@ -266,6 +312,7 @@ export function AnalyticsAndAffiliates() {
     return () => {
       cancelled = true;
       observer.disconnect();
+      window.removeEventListener(CONSENT_CHANGE_EVENT, handleConsentChange);
       document.removeEventListener("click", handleDocClick, { capture: true });
     };
   }, []);

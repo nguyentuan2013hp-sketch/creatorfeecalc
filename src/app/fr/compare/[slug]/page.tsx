@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { COMPARISONS } from "@/data/comparisons";
-import { buildCompareMetadata, renderComparePage } from "@/lib/pageBuilders";
+import { buildCompareMetadata, renderComparePage } from "@/lib/builders/compareBuilder";
 
 interface PageProps {
   params: Promise<{ slug: string }>;

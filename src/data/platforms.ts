@@ -187,7 +187,7 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
           "Yes. As Merchant of Record, Paddle calculates, collects, files, and remits global sales taxes, VAT, and GST on your behalf.",
       },
     ],
-    relatedComparisons: ["lemon-squeezy-vs-paddle", "polar-vs-paddle", "creem-vs-paddle"],
+    relatedComparisons: ["lemon-squeezy-vs-paddle", "polar-vs-paddle", "creem-vs-paddle", "stripe-vs-paddle"],
   },
 
   polar: {
@@ -349,7 +349,7 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
           "Yes. Gumroad acts as Merchant of Record, collecting and remitting global VAT, GST, and applicable US state sales taxes automatically.",
       },
     ],
-    relatedComparisons: ["gumroad-vs-lemon-squeezy", "gumroad-vs-payhip", "stan-store-vs-gumroad"],
+    relatedComparisons: ["gumroad-vs-lemon-squeezy", "gumroad-vs-payhip", "stan-store-vs-gumroad", "whop-vs-gumroad"],
   },
 
   "stan-store": {
@@ -401,7 +401,7 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
           "Both have 0% platform fees. Creator Pro adds email marketing flows, upsells, order bumps, payment plans, Klarna/Afterpay, and affiliate tracking.",
       },
     ],
-    relatedComparisons: ["stan-store-vs-gumroad"],
+    relatedComparisons: ["stan-store-vs-gumroad", "whop-vs-stan-store"],
   },
 
   payhip: {
@@ -500,7 +500,7 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
           "Whop offers an optional +2% Tax & Remittance add-on for US/EU/UK tax handling, or you can manage taxes yourself to keep fees lower.",
       },
     ],
-    relatedComparisons: [],
+    relatedComparisons: ["whop-vs-gumroad", "whop-vs-stan-store"],
   },
 
   buymeacoffee: {
@@ -752,7 +752,7 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
           "Standard Stripe does not act as Merchant of Record. Stripe Tax (+0.5%) calculates tax, but you are still legally responsible for registering and filing returns.",
       },
     ],
-    relatedComparisons: [],
+    relatedComparisons: ["stripe-vs-paypal", "stripe-vs-paddle"],
   },
 
   paypal: {
@@ -804,7 +804,7 @@ export const PLATFORMS: Record<PlatformId, PlatformMeta> = {
           "For a US domestic PayPal Checkout transaction (3.49% + $0.49), invoice $104.13 so you net $100.00 after fees.",
       },
     ],
-    relatedComparisons: [],
+    relatedComparisons: ["stripe-vs-paypal"],
   },
 };
 

@@ -1,3 +1,5 @@
+export const FEE_SCHEDULE_VERIFIED_DATE = "2026-12-06";
+
 export type PlatformId =
   | "stripe"
   | "paypal"

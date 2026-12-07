@@ -1,15 +1,11 @@
-"use client";
-
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
-  Check,
   CheckCircle2,
   ChevronRight,
-  Copy,
   ExternalLink,
   FileText,
   Info,
@@ -23,7 +19,7 @@ import { COMPARISONS } from "@/data/comparisons";
 import { getLocalizedPlatform } from "@/data/locales";
 import { TRUST_COPY, type TrustTab } from "@/data/locales/trust";
 import { localizePath, type Locale } from "@/lib/locales";
-import { useLanguage } from "@/lib/i18n";
+import { CopyEmailButton } from "@/components/CopyEmailButton";
 
 function TrustPageShell({
   activeTab,
@@ -113,9 +109,7 @@ function TrustPageShell({
   );
 }
 
-export function MethodologyPageView({ locale: explicitLocale }: { locale?: Locale } = {}) {
-  const { locale: ctxLocale } = useLanguage();
-  const locale = explicitLocale ?? ctxLocale;
+export function MethodologyPageView({ locale = "en" }: { locale?: Locale } = {}) {
   const lp = (path: string) => localizePath(path, locale);
   const tc = TRUST_COPY[locale] ?? TRUST_COPY.en;
   const m = tc.methodology;
@@ -169,7 +163,7 @@ export function MethodologyPageView({ locale: explicitLocale }: { locale?: Local
             <p className="mt-1 text-sm text-slate-600">{m.tableSub}</p>
           </div>
           <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-            {m.continuouslyAudited}
+            {m.continuouslyAudited} · <span className="font-mono">{SITE_CONFIG.verifiedIsoDate}</span>
           </span>
         </div>
 
@@ -216,7 +210,8 @@ export function MethodologyPageView({ locale: explicitLocale }: { locale?: Local
                       <a
                         href={p.officialUrl}
                         target="_blank"
-                        rel="noopener noreferrer nofollow"
+                        rel="noopener noreferrer"
+                        data-partner={p.id}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
                       >
                         {m.official}
@@ -234,9 +229,7 @@ export function MethodologyPageView({ locale: explicitLocale }: { locale?: Local
   );
 }
 
-export function AboutPageView({ locale: explicitLocale }: { locale?: Locale } = {}) {
-  const { locale: ctxLocale } = useLanguage();
-  const locale = explicitLocale ?? ctxLocale;
+export function AboutPageView({ locale = "en" }: { locale?: Locale } = {}) {
   const lp = (path: string) => localizePath(path, locale);
   const tc = TRUST_COPY[locale] ?? TRUST_COPY.en;
   const a = tc.about;
@@ -318,22 +311,9 @@ export function AboutPageView({ locale: explicitLocale }: { locale?: Locale } = 
   );
 }
 
-export function ContactPageView({ locale: explicitLocale }: { locale?: Locale } = {}) {
-  const { locale: ctxLocale } = useLanguage();
-  const locale = explicitLocale ?? ctxLocale;
+export function ContactPageView({ locale = "en" }: { locale?: Locale } = {}) {
   const tc = TRUST_COPY[locale] ?? TRUST_COPY.en;
   const c = tc.contact;
-  const [copiedEmail, setCopiedEmail] = useState(false);
-
-  const handleCopyEmail = async () => {
-    try {
-      await navigator.clipboard.writeText(SITE_CONFIG.contactEmail);
-      setCopiedEmail(true);
-      window.setTimeout(() => setCopiedEmail(false), 2000);
-    } catch {
-      // Ignore clipboard failure
-    }
-  };
 
   return (
     <TrustPageShell
@@ -360,18 +340,11 @@ export function ContactPageView({ locale: explicitLocale }: { locale?: Locale } 
                 >
                   {SITE_CONFIG.contactEmail}
                 </a>
-                <button
-                  type="button"
-                  onClick={handleCopyEmail}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
-                >
-                  {copiedEmail ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5 text-slate-400" />
-                  )}
-                  {copiedEmail ? c.copiedEmail : c.copyEmail}
-                </button>
+                <CopyEmailButton
+                  email={SITE_CONFIG.contactEmail}
+                  copyLabel={c.copyEmail}
+                  copiedLabel={c.copiedEmail}
+                />
               </div>
             </div>
           </div>
@@ -398,9 +371,7 @@ export function ContactPageView({ locale: explicitLocale }: { locale?: Locale } 
   );
 }
 
-export function PrivacyPolicyPageView({ locale: explicitLocale }: { locale?: Locale } = {}) {
-  const { locale: ctxLocale } = useLanguage();
-  const locale = explicitLocale ?? ctxLocale;
+export function PrivacyPolicyPageView({ locale = "en" }: { locale?: Locale } = {}) {
   const tc = TRUST_COPY[locale] ?? TRUST_COPY.en;
   const p = tc.privacy;
   const sections = p.sections(SITE_CONFIG.name, SITE_CONFIG.contactEmail);
@@ -434,9 +405,7 @@ export function PrivacyPolicyPageView({ locale: explicitLocale }: { locale?: Loc
   );
 }
 
-export function TermsPageView({ locale: explicitLocale }: { locale?: Locale } = {}) {
-  const { locale: ctxLocale } = useLanguage();
-  const locale = explicitLocale ?? ctxLocale;
+export function TermsPageView({ locale = "en" }: { locale?: Locale } = {}) {
   const tc = TRUST_COPY[locale] ?? TRUST_COPY.en;
   const tm = tc.terms;
   const sections = tm.sections(SITE_CONFIG.name);

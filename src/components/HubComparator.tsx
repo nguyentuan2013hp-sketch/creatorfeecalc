@@ -38,14 +38,14 @@ import {
   type FeeResult,
   type PaymentMethod,
 } from "@/lib/fees";
-import { PLATFORMS, type PlatformCategory } from "@/data/platforms";
-import { getLocalizedPlatform } from "@/data/locales";
+import { PLATFORMS_CORE as PLATFORMS } from "@/data/platformsCore";
+import type { PlatformCategory } from "@/data/platforms";
 import { localizeTierLabel } from "@/data/locales/feesI18n";
 import {
   formatHubBreakEvenText,
   formatMixedSplitText,
   formatTestOrdersBtn,
-} from "@/data/locales/ui";
+} from "@/data/locales/uiHelpers";
 import {
   formatAchIntlConflictNotice,
   formatFilterMorBtn,
@@ -72,9 +72,9 @@ import {
   formatTurnOffIntlBtn,
 } from "@/data/locales/formatters";
 import { ProReportButton } from "@/components/ProReportButton";
-import { matchesPlatformSearch } from "@/lib/platformSearch";
+import { getLocalizedCategoryLabel, matchesPlatformSearch } from "@/lib/platformSearch";
 import { localizePath, type Locale } from "@/lib/locales";
-import { PRESERVE_DRAFT_KEY, UI_COPY, useLanguage } from "@/lib/i18n";
+import { PRESERVE_DRAFT_KEY, useLanguage } from "@/lib/i18n";
 import { buildLocalQuickPrices, formatRateDisplay, useCurrency } from "@/lib/currency";
 import { buildCalcHref } from "@/lib/queryParams";
 import { useRates } from "@/lib/rates";
@@ -98,8 +98,16 @@ const QUICK_PRICES = [9, 19, 29, 49, 99, 199];
 const QUICK_VOLUMES = [20, 50, 100, 300];
 const HUB_DRAFT_KEY = "cfc_draft:hub";
 
-export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = {}) {
-  const { locale: ctxLocale } = useLanguage();
+export function HubComparator({
+  locale: explicitLocale,
+  localizedHeadlines,
+  localizedCategories,
+}: {
+  locale?: Locale;
+  localizedHeadlines?: Partial<Record<import("@/lib/fees").PlatformId, string>>;
+  localizedCategories?: Partial<Record<import("@/lib/fees").PlatformId, string>>;
+} = {}) {
+  const { locale: ctxLocale, t } = useLanguage();
   const locale = explicitLocale ?? ctxLocale;
   const {
     currency,
@@ -120,7 +128,6 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
     platformRates,
     rateOverrides,
   } = useRates();
-  const t = UI_COPY[locale];
   const revLabels = useMemo(() => formatHubReverseLabels(locale), [locale]);
 
   const [mode, setMode] = useState<"forward" | "reverse">("forward");
@@ -277,7 +284,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
     prevLocalSyncRef.current = { currency, activeRate, isLocalInput };
   }, [isLocalInput, currency, activeRate, priceField.numericValue, priceDecimals]);
 
-  // Persist workbench draft to sessionStorage for seamless language switching
+  // Persist workbench draft to sessionStorage for smooth language switching
   useEffect(() => {
     if (!draftHydratedRef.current) return;
     try {
@@ -736,11 +743,10 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
       trackEvent("csv_export", { val: currency });
       const rows = ranked.map((r, i) => {
         const meta = PLATFORMS[r.platformId];
-        const locMeta = getLocalizedPlatform(r.platformId, locale);
         const base: (string | number)[] = [
           i + 1,
           meta.name,
-          locMeta.category,
+          getLocalizedCategoryLabel(meta.category, locale),
           meta.isMoR ? t.fullMor : t.selfManaged,
           localizeTierLabel(r.appliedTierLabel, locale) || "-",
           ...(mode === "reverse" ? [r.requiredPrice.toFixed(2)] : []),
@@ -826,14 +832,14 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
   return (
     <section id="compare-all" className="scroll-mt-20 space-y-5">
       {/* Section Header + Share / Export Actions */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div className="hidden sm:block">
           <h2 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">
             {t.hubTitle}
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">{t.hubSub}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="hidden sm:flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleCopyLink}
@@ -1363,7 +1369,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
           </div>
 
           {/* Compact Collapsible Live Tax & Fee Rate Sync Module */}
-          <TaxAndRatesBox variant="sidebar" locale={locale} />
+          <TaxAndRatesBox variant="sidebar" locale={locale} localizedHeadlines={localizedHeadlines} />
 
           {/* Compact Inline FX Strip when a non-USD display currency is selected */}
           {showLocal && (
@@ -1468,7 +1474,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                   <a
                     href="https://wise.com/us/business/"
                     target="_blank"
-                    rel="noopener noreferrer sponsored"
+                    rel="noopener noreferrer"
                     data-partner="wise"
                     className="inline-flex items-center gap-0.5 font-bold text-emerald-700 hover:underline shrink-0"
                   >
@@ -1584,7 +1590,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                       PLATFORMS[bestRow.platformId].officialUrl
                     }
                     target="_blank"
-                    rel="noopener noreferrer sponsored"
+                    rel="noopener noreferrer"
                     data-partner={bestRow.platformId}
                     className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
                   >
@@ -1652,7 +1658,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                       PLATFORMS[bestMorRow.platformId].officialUrl
                     }
                     target="_blank"
-                    rel="noopener noreferrer sponsored"
+                    rel="noopener noreferrer"
                     data-partner={bestMorRow.platformId}
                     className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-colors"
                   >
@@ -1713,7 +1719,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                       PLATFORMS[bestRow.platformId].officialUrl
                     }
                     target="_blank"
-                    rel="noopener noreferrer sponsored"
+                    rel="noopener noreferrer"
                     data-partner={bestRow.platformId}
                     className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-slate-900 px-2.5 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
                   >
@@ -1888,7 +1894,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
               ) : (
                 ranked.map((row, idx) => {
                   const meta = PLATFORMS[row.platformId];
-                  const locMeta = getLocalizedPlatform(row.platformId, locale);
+                  const localizedCategory = localizedCategories?.[row.platformId] ?? meta.category;
                   const unsupported = !row.paymentMethodSupported;
                   const gap =
                     mode === "reverse"
@@ -1954,7 +1960,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                               )}
                             </div>
                             <p className="text-[11px] text-slate-500 truncate">
-                              {locMeta.category}
+                              {localizedCategory}
                             </p>
                           </div>
                         </div>
@@ -1978,7 +1984,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                           <a
                             href={officialHref}
                             target="_blank"
-                            rel="noopener noreferrer sponsored"
+                            rel="noopener noreferrer"
                             data-partner={row.platformId}
                             title={formatOpenPlatformOfficialTitle(locale, meta.name)}
                             className={
@@ -2127,7 +2133,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                   ) : (
                     ranked.map((row, idx) => {
                       const meta = PLATFORMS[row.platformId];
-                      const locMeta = getLocalizedPlatform(row.platformId, locale);
+                      const localizedCategory = localizedCategories?.[row.platformId] ?? meta.category;
                       const unsupported = !row.paymentMethodSupported;
                       const gap =
                         mode === "reverse"
@@ -2182,7 +2188,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                                   <a
                                     href={platformRates[row.platformId]?.officialUrl || meta.officialUrl}
                                     target="_blank"
-                                    rel="noopener noreferrer sponsored"
+                                    rel="noopener noreferrer"
                                     data-partner={row.platformId}
                                     title={formatOpenPlatformOfficialTitle(locale, meta.name)}
                                     className={
@@ -2199,7 +2205,7 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                                 </div>
                                 <div className="mt-0.5 flex flex-wrap items-center gap-1">
                                   <span className="text-[11px] text-slate-500 truncate">
-                                    {locMeta.category}
+                                    {localizedCategory}
                                   </span>
                                   {row.platformId === "lemon-squeezy" && (
                                     <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 whitespace-nowrap">
@@ -2362,6 +2368,51 @@ export function HubComparator({ locale: explicitLocale }: { locale?: Locale } = 
                 </tbody>
               </table>
             </div>
+          </div>
+
+          {/* Mobile Share / Export / Pro Report Action Bar (placed below results so inputs stay above the fold) */}
+          <div className="flex sm:hidden flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+            >
+              {copiedMode === "link" ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+              ) : (
+                <Link2 className="h-3.5 w-3.5 text-slate-400" />
+              )}
+              {copiedMode === "link" ? t.copiedLink : t.copyShareLink}
+            </button>
+            <button
+              type="button"
+              onClick={handleCopySummary}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+            >
+              {copiedMode === "summary" ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-slate-400" />
+              )}
+              {copiedMode === "summary" ? t.copiedSummary : t.copySummary}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+            >
+              {copiedMode === "csv" ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+              ) : (
+                <Download className="h-3.5 w-3.5 text-slate-400" />
+              )}
+              {copiedMode === "csv" ? t.csvExportedBtn : t.exportCsvBtn}
+            </button>
+            <ProReportButton
+              locale={locale}
+              contextKey="hub"
+              snapshotSummary={`$${numericPrice} × ${numericSales}/mo · ${currency}`}
+            />
           </div>
         </div>
       </div>
