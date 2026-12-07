@@ -3,7 +3,16 @@ import type {
   PriceValidationIssue,
   SalesValidationIssue,
 } from "../../lib/inputValidation.ts";
-import { UI_COPY } from "./ui.ts";
+
+const TAX_MODE_LABELS: Record<Locale, { inclusive: string; exclusive: string }> = {
+  en: { inclusive: "Tax-Inclusive", exclusive: "Tax-Exclusive" },
+  zh: { inclusive: "标价含税", exclusive: "结账另加税" },
+  es: { inclusive: "Impuestos Incluidos", exclusive: "Más Impuestos" },
+  ja: { inclusive: "内税", exclusive: "外税" },
+  de: { inclusive: "Inkl. Steuer", exclusive: "Zzgl. Steuer" },
+  fr: { inclusive: "TTC", exclusive: "HT + Taxe" },
+  pt: { inclusive: "Imposto Incluso", exclusive: "Mais Imposto" },
+};
 
 export function formatRatesSyncedStatus(
   locale: Locale,
@@ -210,8 +219,8 @@ export function formatTaxInlineSummary(
   taxPricingMode: "inclusive" | "exclusive"
 ): string {
   if (taxRatePct <= 0) return "";
-  const t = UI_COPY[locale];
-  const modeLabel = taxPricingMode === "inclusive" ? t.csvModeInclusive : t.csvModeExclusive;
+  const labels = TAX_MODE_LABELS[locale] ?? TAX_MODE_LABELS.en;
+  const modeLabel = taxPricingMode === "inclusive" ? labels.inclusive : labels.exclusive;
   switch (locale) {
     case "zh": return ` · 买家税率 ${taxRatePct}%(${modeLabel})`;
     case "es": return ` · Impuesto ${taxRatePct}% (${modeLabel})`;
@@ -686,8 +695,8 @@ export function formatHubMobileResultsJump(
   switch (locale) {
     case "zh":
       return isReverse
-        ? "当前最低标价：" + winnerShortName + "（" + metricStr + "）· 查看全部 15 家排名 ↓"
-        : "当前省钱第 1：" + winnerShortName + "（" + metricStr + "）· 查看全部 15 家排名 ↓";
+        ? "最低标价：" + winnerShortName + "（" + metricStr + "）· 看全部 15 家 ↓"
+        : "省钱第 1：" + winnerShortName + "（" + metricStr + "）· 看全部 15 家 ↓";
     case "es":
       return isReverse
         ? "Precio más bajo: " + winnerShortName + " (" + metricStr + ") · Ver las 15 ↓"

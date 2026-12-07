@@ -1142,3 +1142,34 @@ test("Verified ISO date is consistent across fees.ts, rates.json, and site.ts", 
     );
   }
 });
+
+test("Client components and client-shared locale helpers never import runtime UI_COPY", () => {
+  const root = process.cwd();
+  const walk = (dir) => {
+    let files = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) files = files.concat(walk(full));
+      else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) files.push(full);
+    }
+    return files;
+  };
+
+  const clientSharedHelpers = new Set([
+    path.join(root, "src/data/locales/formatters.ts"),
+    path.join(root, "src/data/locales/uiHelpers.ts"),
+    path.join(root, "src/data/locales/feesI18n.ts"),
+  ]);
+
+  const runtimeUiImportRe = /import\s+(?!type\b)[^;]*?from\s+["'](?:\.\/ui(?:\.ts)?|@\/data\/locales\/ui)["']/;
+
+  for (const file of walk(path.join(root, "src"))) {
+    const src = fs.readFileSync(file, "utf8");
+    const isClientModule = /^\s*["']use client["'];/m.test(src);
+    if (!isClientModule && !clientSharedHelpers.has(file)) continue;
+    assert.ok(
+      !runtimeUiImportRe.test(src),
+      `Client-reachable module ${path.relative(root, file)} must not import runtime UI_COPY from ui.ts`
+    );
+  }
+});

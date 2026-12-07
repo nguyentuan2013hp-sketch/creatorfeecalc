@@ -133,15 +133,27 @@ export function ConsentBanner() {
     <aside
       role="dialog"
       aria-label={copy.title}
-      className="fixed bottom-3 left-3 right-3 z-40 mx-auto max-w-3xl rounded-2xl border border-slate-200/95 bg-white/95 p-3.5 sm:p-4 shadow-xl backdrop-blur-md"
+      className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-5 sm:bottom-5 z-40 sm:w-full sm:max-w-[400px] rounded-2xl border border-slate-200/95 bg-white/95 p-3 sm:p-4 shadow-xl backdrop-blur-md"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-2.5 min-w-0 pr-5 sm:pr-0">
+      <div className="flex flex-col gap-2.5">
+        <div className="flex items-start gap-2.5 min-w-0">
           <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
             <Cookie className="h-4 w-4" />
           </span>
-          <div className="text-xs leading-relaxed text-slate-600 min-w-0">
-            <p className="font-bold text-slate-900">{copy.title}</p>
+          <div className="text-[11px] sm:text-xs leading-snug sm:leading-relaxed text-slate-600 min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-bold text-slate-900">{copy.title}</p>
+              {choice !== null && (
+                <button
+                  type="button"
+                  onClick={() => setVisible(false)}
+                  aria-label={copy.closeAria}
+                  className="-mr-1 -mt-1 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors shrink-0"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
             <p className="mt-0.5">
               {copy.body}{" "}
               <Link
@@ -154,7 +166,7 @@ export function ConsentBanner() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={() => handleSelect("denied")}
@@ -173,16 +185,6 @@ export function ConsentBanner() {
           >
             {copy.accept}
           </button>
-          {choice !== null && (
-            <button
-              type="button"
-              onClick={() => setVisible(false)}
-              aria-label={copy.closeAria}
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
         </div>
       </div>
     </aside>

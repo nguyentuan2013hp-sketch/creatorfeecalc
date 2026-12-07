@@ -211,6 +211,55 @@ if (errors.length === 0) {
     );
   }
 
+  // 6b. Check out/404.html has strictly ONE <html>, <head>, and <body> (no double-nested root layout)
+  const notFoundPath = path.join(OUT_DIR, "404.html");
+  if (fs.existsSync(notFoundPath)) {
+    const notFoundHtml = fs.readFileSync(notFoundPath, "utf8");
+    const htmlCount = (notFoundHtml.match(/<html\b/gi) || []).length;
+    const headCount = (notFoundHtml.match(/<head\b/gi) || []).length;
+    const bodyCount = (notFoundHtml.match(/<body\b/gi) || []).length;
+    assert(
+      htmlCount === 1,
+      `out/404.html must contain strictly 1 <html> tag, found ${htmlCount}`
+    );
+    assert(
+      headCount === 1,
+      `out/404.html must contain strictly 1 <head> tag, found ${headCount}`
+    );
+    assert(
+      bodyCount === 1,
+      `out/404.html must contain strictly 1 <body> tag, found ${bodyCount}`
+    );
+  }
+
+  // 6c. Guard against full 7-locale UI_COPY dictionary leaking back into client JS chunks
+  const chunksDir = path.join(OUT_DIR, "_next", "static", "chunks");
+  if (fs.existsSync(chunksDir)) {
+    const walkJs = (dir) => {
+      let files = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) files = files.concat(walkJs(full));
+        else if (entry.name.endsWith(".js")) files.push(full);
+      }
+      return files;
+    };
+    const chunkFiles = walkJs(chunksDir);
+    for (const chunkFile of chunkFiles) {
+      const code = fs.readFileSync(chunkFile, "utf8");
+      if (
+        code.includes("edu1Body") &&
+        code.includes("edu2Body") &&
+        code.includes("heroPill1") &&
+        code.includes("dedicatedTitle")
+      ) {
+        errors.push(
+          `Full multi-locale UI_COPY dictionary leaked into client bundle chunk: ${path.relative(OUT_DIR, chunkFile)}`
+        );
+      }
+    }
+  }
+
   // 7. Verify sitemap.xml has all 238 URLs and deterministic verified date
   if (fs.existsSync(path.join(OUT_DIR, "sitemap.xml"))) {
     const sitemapXml = fs.readFileSync(path.join(OUT_DIR, "sitemap.xml"), "utf8");
@@ -248,7 +297,8 @@ if (errors.length === 0) {
     console.log(
       `PASS verify-static-export: ${checkedPages}/238 pages verified across 7 locales ` +
         `(incl. ${newCompPagesChecked}/28 new comparison pages), ` +
-        `<html lang> 100% accurate, JSON-LD valid, ${bannedWordHits} banned AI words, ` +
+        `<html lang> 100% accurate, 404.html single-<html> verified, 0 UI_COPY client bundle leaks, ` +
+        `JSON-LD valid, ${bannedWordHits} banned AI words, ` +
         `apple-touch-icon.png 180x180 (${iconBuf.length} bytes), sitemap.xml 238 URLs.`
     );
   }

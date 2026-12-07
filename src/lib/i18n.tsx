@@ -60,6 +60,7 @@ export function LanguageProvider({
     return Boolean(document.querySelector('[data-cfc-404="1"]'));
   });
   const [hydratedReady, setHydratedReady] = useState<boolean>(false);
+  const [shellOverride, setShellOverride] = useState<Partial<UiCopyShape> | null>(null);
 
   useEffect(() => {
     setHydratedReady(true);
@@ -67,6 +68,29 @@ export function LanguageProvider({
 
   const locale: Locale =
     isStatic404 && !hydratedReady ? initialLocale : detectedLocale;
+
+  // On static /404.html served for a non-English missing path (e.g. /zh/missing),
+  // lazy-load the tiny shell copy slice so Header & Footer match the localized 404 body
+  // without ever bundling all 7 full UI_COPY dictionaries on normal pages.
+  useEffect(() => {
+    if (!isStatic404 || !hydratedReady || locale === initialLocale) {
+      setShellOverride(null);
+      return;
+    }
+    let active = true;
+    import("@/data/locales/shellCopy")
+      .then((mod) => {
+        if (active) {
+          setShellOverride(mod.SHELL_COPY[locale] ?? null);
+        }
+      })
+      .catch(() => {
+        // Keep default shell copy on chunk load error
+      });
+    return () => {
+      active = false;
+    };
+  }, [isStatic404, hydratedReady, locale, initialLocale]);
 
   useEffect(() => {
     try {
@@ -123,16 +147,21 @@ export function LanguageProvider({
     [pathname, router]
   );
 
+  const effectiveCopy = useMemo<UiCopyShape>(
+    () => (shellOverride ? { ...uiCopy, ...shellOverride } : uiCopy),
+    [uiCopy, shellOverride]
+  );
+
   const value = useMemo<LanguageContextValue>(
     () => ({
       locale,
       isZh: locale === "zh",
-      t: uiCopy,
+      t: effectiveCopy,
       setLocale,
       toggleLocale: () => setLocale(locale === "en" ? "zh" : "en"),
       lp: (path: string) => localizePath(path, locale),
     }),
-    [locale, uiCopy, setLocale]
+    [locale, effectiveCopy, setLocale]
   );
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
