@@ -34,7 +34,7 @@ jobs:
         run: npm test
 
       - name: Validate deploy shell scripts syntax
-        run: bash -n deploy/bootstrap-site.sh deploy/atomic-release.sh
+        run: bash -n deploy/bootstrap-site.sh deploy/atomic-release.sh deploy/provision-deploy-user.sh
 
       - name: Static production build
         run: npm run build
