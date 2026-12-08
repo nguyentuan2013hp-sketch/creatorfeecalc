@@ -2,18 +2,26 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import type { PlatformId } from "@/lib/fees";
 import {
   CONSENT_CHANGE_EVENT,
   getStoredConsent,
   type ConsentChoice,
 } from "@/lib/consent";
+import type { AdsConfig } from "@/lib/monetization";
+import {
+  detectPartnerFromUrl,
+  rewriteAffiliateAnchor,
+  type PartnerKey,
+} from "@/lib/affiliateRewrite";
 
-export type PartnerKey = PlatformId | "wise";
+export { detectPartnerFromUrl, rewriteAffiliateAnchor, type PartnerKey };
+
+export const TRACKING_LOADED_EVENT = "cfc:tracking-loaded";
 
 export interface TrackingConfigPayload {
   version?: string;
   updatedAt?: string;
+  useExternalCmp?: boolean;
   waitlistEndpoint?: string;
   proCheckoutUrl?: string;
   analytics?: {
@@ -23,6 +31,7 @@ export interface TrackingConfigPayload {
     gtmContainerId?: string;
     clarityProjectId?: string;
   };
+  ads?: AdsConfig;
   affiliateUrls?: Partial<Record<PartnerKey, string>>;
 }
 
@@ -31,39 +40,18 @@ declare global {
     dataLayer?: unknown[];
     gtag?: (...args: unknown[]) => void;
     clarity?: (...args: unknown[]) => void;
+    adsbygoogle?: unknown[];
+    googlefc?: {
+      showRevocationMessage?: () => void;
+      callbackQueue?: Array<() => void>;
+    };
+    __tcfapi?: (
+      command: string,
+      version: number,
+      callback: (data: unknown, success: boolean) => void
+    ) => void;
     __cfcTracking?: TrackingConfigPayload;
   }
-}
-
-const DOMAIN_TO_PARTNER: Array<{ match: string; key: PartnerKey }> = [
-  { match: "creem.io", key: "creem" },
-  { match: "dodopayments.com", key: "dodo" },
-  { match: "paddle.com", key: "paddle" },
-  { match: "polar.sh", key: "polar" },
-  { match: "lemonsqueezy.com", key: "lemon-squeezy" },
-  { match: "gumroad.com", key: "gumroad" },
-  { match: "stan.store", key: "stan-store" },
-  { match: "payhip.com", key: "payhip" },
-  { match: "whop.com", key: "whop" },
-  { match: "buymeacoffee.com", key: "buymeacoffee" },
-  { match: "ko-fi.com", key: "kofi" },
-  { match: "patreon.com", key: "patreon" },
-  { match: "substack.com", key: "substack" },
-  { match: "stripe.com", key: "stripe" },
-  { match: "paypal.com", key: "paypal" },
-  { match: "wise.com", key: "wise" },
-  { match: "partnerize.com", key: "wise" },
-];
-
-export function detectPartnerFromUrl(href: string): PartnerKey | null {
-  if (!href) return null;
-  const lower = href.toLowerCase();
-  for (const item of DOMAIN_TO_PARTNER) {
-    if (lower.includes(item.match)) {
-      return item.key;
-    }
-  }
-  return null;
 }
 
 function ensureGtagFn(): void {
@@ -195,24 +183,8 @@ function applyAffiliateRewrites(affiliateUrls?: Partial<Record<PartnerKey, strin
   if (!affiliateUrls) return;
   const anchors = document.querySelectorAll<HTMLAnchorElement>('a[target="_blank"]');
   anchors.forEach((a) => {
-    const orig = a.getAttribute("data-orig-href") || a.getAttribute("href") || "";
-    const partner = detectPartnerFromUrl(orig);
-    if (!partner) return;
-    if (!a.getAttribute("data-orig-href")) {
-      a.setAttribute("data-orig-href", orig);
-    }
-    a.setAttribute("data-partner", partner);
-
-    const customUrl = affiliateUrls[partner]?.trim();
-    if (customUrl && /^https?:\/\//i.test(customUrl)) {
-      a.href = customUrl;
-      a.rel = "noopener noreferrer sponsored";
-      a.setAttribute("data-affiliate", "1");
-    } else {
-      a.href = orig;
-      a.rel = "noopener noreferrer";
-      a.removeAttribute("data-affiliate");
-    }
+    if (a.getAttribute("data-monetization-sponsor") === "1") return;
+    rewriteAffiliateAnchor(a, affiliateUrls);
   });
 }
 
@@ -244,6 +216,13 @@ export function AnalyticsAndAffiliates() {
       } catch {
         // Ignore network errors and fall back to default beacon
       } finally {
+        if (!cancelled) {
+          window.dispatchEvent(
+            new CustomEvent<TrackingConfigPayload>(TRACKING_LOADED_EVENT, {
+              detail: window.__cfcTracking ?? {},
+            })
+          );
+        }
         if (!cancelled && !initializedRef.current) {
           initializedRef.current = true;
           const curPath = window.location.pathname || "/";
@@ -286,6 +265,7 @@ export function AnalyticsAndAffiliates() {
       const target = ev.target as HTMLElement | null;
       const anchor = target?.closest?.("a") as HTMLAnchorElement | null;
       if (!anchor) return;
+      if (anchor.getAttribute("data-monetization-sponsor") === "1") return;
       const partner =
         (anchor.getAttribute("data-partner") as PartnerKey | null) ||
         detectPartnerFromUrl(anchor.href);

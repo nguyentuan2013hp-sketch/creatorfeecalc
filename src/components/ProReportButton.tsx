@@ -124,7 +124,6 @@ export function ProReportButton({
     "Hi CreatorFeeCalc team,",
     "",
     "Please add me to the $9 Annual Tax & FX Report Early Access list.",
-    email.trim() ? `My email: ${email.trim()}` : "",
     snapshotSummary ? `Scenario: ${snapshotSummary}` : "",
     `Page: ${currentPath} (${locale})`,
   ]
@@ -234,6 +233,7 @@ export function ProReportButton({
                   <p>{copy.customContactPrefix}</p>
                   <a
                     href={mailtoHref}
+                    data-clarity-mask="true"
                     className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 hover:underline"
                   >
                     <Mail className="h-3.5 w-3.5" />
@@ -253,6 +253,7 @@ export function ProReportButton({
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={mailtoHref}
+                    data-clarity-mask="true"
                     className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition-colors"
                   >
                     <Mail className="h-3.5 w-3.5 shrink-0" />
@@ -296,6 +297,7 @@ export function ProReportButton({
                     type="email"
                     inputMode="email"
                     autoComplete="email"
+                    data-clarity-mask="true"
                     value={email}
                     disabled={submitState === "submitting"}
                     onChange={(e) => {

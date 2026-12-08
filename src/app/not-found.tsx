@@ -41,7 +41,7 @@ export default function NotFound() {
           <RatesProvider>
             <AnalyticsAndAffiliates />
             <Header />
-            <main className="flex-1">
+            <main className="flex-1" data-clarity-unmask="true">
               <NotFoundView />
             </main>
             <Footer />

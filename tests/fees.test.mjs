@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
 import path from "node:path";
+import { execFileSync, spawn } from "node:child_process";
 import {
   calculateBreakEvenCrossover,
   calculatePlatformFee,
@@ -68,6 +71,13 @@ import { TRUST_COPY } from "../src/data/locales/trust.ts";
 import { buildCalcHref, parseCalcSearchParams } from "../src/lib/queryParams.ts";
 import { buildLocalQuickPrices } from "../src/lib/currencyUtils.ts";
 import { matchesPlatformSearch } from "../src/lib/platformSearch.ts";
+import { resolveMonetizationMode } from "../src/lib/monetization.ts";
+import { rewriteAffiliateAnchor } from "../src/lib/affiliateRewrite.ts";
+import {
+  buildIndexNowPayload,
+  extractUrlsFromSitemap,
+  runSubmitIndexNow,
+} from "../scripts/submit-indexnow.mjs";
 
 
 test("Stripe direct domestic $50 sale => $1.75 fee, $48.25 net", () => {
@@ -1051,8 +1061,16 @@ test("tracking.json preserves all 16 empty affiliateUrls and CTA/404 contracts h
   assert.ok(!hubSrc.includes('rel="noopener noreferrer sponsored"'));
 
   const analyticsSrc = fs.readFileSync(path.join(root, "src/lib/analytics.tsx"), "utf8");
-  assert.ok(analyticsSrc.includes('a.rel = "noopener noreferrer sponsored"'));
-  assert.ok(analyticsSrc.includes('a.setAttribute("data-affiliate", "1")'));
+  const affiliateRewriteSrc = fs.readFileSync(
+    path.join(root, "src/lib/affiliateRewrite.ts"),
+    "utf8"
+  );
+  assert.ok(affiliateRewriteSrc.includes('a.rel = "noopener noreferrer sponsored"'));
+  assert.ok(affiliateRewriteSrc.includes('a.setAttribute("data-affiliate", "1")'));
+  assert.ok(affiliateRewriteSrc.includes('a.getAttribute("data-monetization-sponsor") === "1"'));
+  assert.ok(analyticsSrc.includes("rewriteAffiliateAnchor(a, affiliateUrls)"));
+  assert.ok(analyticsSrc.includes('a.getAttribute("data-monetization-sponsor") === "1"'));
+  assert.ok(analyticsSrc.includes('anchor.getAttribute("data-monetization-sponsor") === "1"'));
   assert.ok(analyticsSrc.includes('window.dataLayer?.push(arguments)'));
   assert.ok(analyticsSrc.includes('if (eventName === "outbound_click" && params.plat)'));
 
@@ -1171,5 +1189,596 @@ test("Client components and client-shared locale helpers never import runtime UI
       !runtimeUiImportRe.test(src),
       `Client-reachable module ${path.relative(root, file)} must not import runtime UI_COPY from ui.ts`
     );
+  }
+});
+
+test("tracking.json exposes hot-switchable ads & useExternalCmp contract and resolveMonetizationMode handles all modes safely", () => {
+  const root = process.cwd();
+  const tracking = JSON.parse(fs.readFileSync(path.join(root, "public/tracking.json"), "utf8"));
+
+  assert.equal(tracking.useExternalCmp, false);
+  assert.equal(tracking.ads.enabled, false);
+  assert.equal(tracking.ads.adsenseClientId, "");
+  assert.equal(tracking.ads.slots.belowWorkbench, "");
+  assert.equal(tracking.ads.slots.belowComparison, "");
+  assert.equal(tracking.ads.directSponsor.enabled, false);
+  assert.equal(tracking.ads.directSponsor.badge, "Sponsored Partner");
+  assert.ok(fs.existsSync(path.join(root, "public/ads.txt")));
+
+  // Default all-off: zero DOM across placements and consent states
+  for (const consent of [null, "denied", "granted"]) {
+    assert.deepEqual(resolveMonetizationMode(tracking, consent, "belowWorkbench"), { kind: "none" });
+    assert.deepEqual(resolveMonetizationMode(tracking, consent, "belowComparison"), { kind: "none" });
+  }
+
+  // Direct sponsor mode: active with valid https URL, blocks unsafe schemes
+  const sponsorCfg = {
+    useExternalCmp: false,
+    ads: {
+      enabled: false,
+      directSponsor: {
+        enabled: true,
+        badge: "Sponsored Partner",
+        name: "Creem",
+        headline: "Flat 3.9% MoR fees for SaaS founders.",
+        ctaText: "Start with Creem",
+        url: "https://www.creem.io/?ref=cfc",
+      },
+    },
+  };
+  const sponsorMode = resolveMonetizationMode(sponsorCfg, "denied", "belowWorkbench");
+  assert.equal(sponsorMode.kind, "sponsor");
+  if (sponsorMode.kind === "sponsor") {
+    assert.equal(sponsorMode.partnerKey, "sponsor_creem");
+    assert.equal(sponsorMode.url, "https://www.creem.io/?ref=cfc");
+  }
+
+  const unsafeSponsorCfg = {
+    ads: {
+      directSponsor: {
+        enabled: true,
+        name: "Bad",
+        headline: "Unsafe",
+        url: "javascript:alert(1)",
+      },
+    },
+  };
+  assert.deepEqual(resolveMonetizationMode(unsafeSponsorCfg, "granted", "belowWorkbench"), {
+    kind: "none",
+  });
+
+  // AdSense mode: strictly requires consent === "granted" OR useExternalCmp === true
+  const adsenseCfg = {
+    useExternalCmp: false,
+    ads: {
+      enabled: true,
+      adsenseClientId: "ca-pub-1234567890123456",
+      slots: {
+        belowWorkbench: "1122334455",
+        belowComparison: "",
+      },
+      directSponsor: { enabled: false },
+    },
+  };
+  assert.deepEqual(resolveMonetizationMode(adsenseCfg, null, "belowWorkbench"), { kind: "none" });
+  assert.deepEqual(resolveMonetizationMode(adsenseCfg, "denied", "belowWorkbench"), { kind: "none" });
+  assert.deepEqual(resolveMonetizationMode(adsenseCfg, "granted", "belowWorkbench"), {
+    kind: "adsense",
+    clientId: "ca-pub-1234567890123456",
+    slotId: "1122334455",
+  });
+  // Empty slot for belowComparison stays disabled
+  assert.deepEqual(resolveMonetizationMode(adsenseCfg, "granted", "belowComparison"), {
+    kind: "none",
+  });
+  // External Google TCF v2.2 CMP allows AdSense mount without local consent banner choice
+  const extCmpCfg = { ...adsenseCfg, useExternalCmp: true };
+  assert.deepEqual(resolveMonetizationMode(extCmpCfg, null, "belowWorkbench"), {
+    kind: "adsense",
+    clientId: "ca-pub-1234567890123456",
+    slotId: "1122334455",
+  });
+
+  // Verify MonetizationSlot mounts and ConsentBanner external CMP guard
+  const homeSrc = fs.readFileSync(path.join(root, "src/components/HomePageView.tsx"), "utf8");
+  const platSrc = fs.readFileSync(path.join(root, "src/components/PlatformPageView.tsx"), "utf8");
+  const compSrc = fs.readFileSync(path.join(root, "src/components/ComparePageView.tsx"), "utf8");
+  const consentSrc = fs.readFileSync(path.join(root, "src/components/ConsentBanner.tsx"), "utf8");
+  assert.ok(homeSrc.includes('<MonetizationSlot placement="belowWorkbench" />'));
+  assert.ok(platSrc.includes('<MonetizationSlot placement="belowComparison" />'));
+  assert.ok(compSrc.includes('<MonetizationSlot placement="belowComparison" />'));
+  assert.ok(consentSrc.includes("useExternalCmp"));
+});
+
+test("Clarity unmask/mask attributes protect user email while unmasking public fee layouts", () => {
+  const root = process.cwd();
+  const layoutSrc = fs.readFileSync(path.join(root, "src/components/LocaleRootLayout.tsx"), "utf8");
+  const notFoundSrc = fs.readFileSync(path.join(root, "src/app/not-found.tsx"), "utf8");
+  const proSrc = fs.readFileSync(path.join(root, "src/components/ProReportButton.tsx"), "utf8");
+
+  assert.ok(/<main\b[^>]*data-clarity-unmask="true"/.test(layoutSrc));
+  assert.ok(/<main\b[^>]*data-clarity-unmask="true"/.test(notFoundSrc));
+  assert.ok(/<input[\s\S]*?type="email"[\s\S]*?data-clarity-mask="true"[\s\S]*?\/>/.test(proSrc));
+  // User email must never be interpolated into mailto: href attributes (prevents DOM attribute PII leakage)
+  assert.ok(!proSrc.includes("My email:"));
+});
+
+test("P1/P2 contracts: direct sponsor links are immune to affiliate rewrites, AdSense resets on re-consent, and Footer avoids dead CMP buttons", () => {
+  const root = process.cwd();
+
+  function createMockAnchor({ href, rel, attrs = {} }) {
+    const map = new Map(Object.entries({ href, ...attrs }));
+    const anchor = {
+      href,
+      rel,
+      getAttribute(name) {
+        return map.has(name) ? map.get(name) : null;
+      },
+      setAttribute(name, value) {
+        map.set(name, String(value));
+      },
+      removeAttribute(name) {
+        map.delete(name);
+      },
+    };
+    return anchor;
+  }
+
+  // Direct sponsor pointing at a tracked 16-platform domain (creem.io)
+  const sponsorAnchor = createMockAnchor({
+    href: "https://www.creem.io/?ref=direct_sponsor_deal",
+    rel: "noopener noreferrer sponsored",
+    attrs: {
+      "data-monetization-sponsor": "1",
+      "data-partner": "sponsor_creem",
+    },
+  });
+
+  // Case 1: affiliateUrls empty -> must NOT strip rel="sponsored" or overwrite data-partner
+  assert.equal(rewriteAffiliateAnchor(sponsorAnchor, { creem: "" }), false);
+  assert.equal(sponsorAnchor.href, "https://www.creem.io/?ref=direct_sponsor_deal");
+  assert.equal(sponsorAnchor.rel, "noopener noreferrer sponsored");
+  assert.equal(sponsorAnchor.getAttribute("data-partner"), "sponsor_creem");
+  assert.equal(sponsorAnchor.getAttribute("data-affiliate"), null);
+
+  // Case 2: affiliateUrls populated -> must NOT hijack sponsor href or data-partner
+  assert.equal(
+    rewriteAffiliateAnchor(sponsorAnchor, { creem: "https://creem.io/?via=affiliate_override" }),
+    false
+  );
+  assert.equal(sponsorAnchor.href, "https://www.creem.io/?ref=direct_sponsor_deal");
+  assert.equal(sponsorAnchor.rel, "noopener noreferrer sponsored");
+  assert.equal(sponsorAnchor.getAttribute("data-partner"), "sponsor_creem");
+
+  // Case 3: regular non-sponsor partner anchor IS rewritten normally
+  const regularAnchor = createMockAnchor({
+    href: "https://www.creem.io/",
+    rel: "noopener noreferrer",
+  });
+  assert.equal(
+    rewriteAffiliateAnchor(regularAnchor, { creem: "https://creem.io/?via=affiliate_override" }),
+    true
+  );
+  assert.equal(regularAnchor.href, "https://creem.io/?via=affiliate_override");
+  assert.equal(regularAnchor.rel, "noopener noreferrer sponsored");
+  assert.equal(regularAnchor.getAttribute("data-partner"), "creem");
+  assert.equal(regularAnchor.getAttribute("data-affiliate"), "1");
+
+  // Reset back when affiliateUrls cleared
+  assert.equal(rewriteAffiliateAnchor(regularAnchor, { creem: "" }), true);
+  assert.equal(regularAnchor.href, "https://www.creem.io/");
+  assert.equal(regularAnchor.rel, "noopener noreferrer");
+  assert.equal(regularAnchor.getAttribute("data-affiliate"), null);
+
+  // P2: MonetizationSlot resets pushedKeyRef on non-adsense state and caps mobile height to prevent CLS
+  const slotSrc = fs.readFileSync(path.join(root, "src/components/MonetizationSlot.tsx"), "utf8");
+  assert.ok(slotSrc.includes("pushedKeyRef.current = null;"));
+  assert.ok(slotSrc.includes("max-h-[120px]"));
+  assert.ok(slotSrc.includes("overflow-hidden"));
+  assert.ok(slotSrc.includes('data-full-width-responsive="false"'));
+
+  // P2: Footer hides Cookie Settings when useExternalCmp is true and no external CMP API exists
+  const footerSrc = fs.readFileSync(path.join(root, "src/components/Footer.tsx"), "utf8");
+  const consentLibSrc = fs.readFileSync(path.join(root, "src/lib/consent.ts"), "utf8");
+  assert.ok(footerSrc.includes("hasExternalCmpUi"));
+  assert.ok(footerSrc.includes("openExternalCmpPreferences"));
+  assert.ok(consentLibSrc.includes("showRevocationMessage"));
+  assert.ok(consentLibSrc.includes("__tcfapi"));
+});
+
+test("submit-indexnow extracts sitemap URLs and passes --dry-run cleanly", async () => {
+  const root = process.cwd();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cfc-indexnow-test-"));
+  try {
+    const sampleSitemap = path.join(tmpDir, "sitemap.xml");
+    fs.writeFileSync(
+      sampleSitemap,
+      [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        "  <url><loc>https://www.creatorfeecalc.com</loc></url>",
+        "  <url><loc>https://www.creatorfeecalc.com/zh</loc></url>",
+        "  <url><loc>https://www.creatorfeecalc.com/zh</loc></url>",
+        "</urlset>",
+      ].join("\n"),
+      "utf8"
+    );
+
+    const urls = extractUrlsFromSitemap(fs.readFileSync(sampleSitemap, "utf8"));
+    assert.deepEqual(urls, [
+      "https://www.creatorfeecalc.com",
+      "https://www.creatorfeecalc.com/zh",
+    ]);
+
+    const payload = buildIndexNowPayload({
+      sitemapPath: sampleSitemap,
+      keyFilePath: path.join(root, "public/c7f4a9e2b81d4f63a5e092c17d8b3e46.txt"),
+    });
+    assert.equal(payload.host, "www.creatorfeecalc.com");
+    assert.equal(payload.key, "c7f4a9e2b81d4f63a5e092c17d8b3e46");
+    assert.equal(
+      payload.keyLocation,
+      "https://www.creatorfeecalc.com/c7f4a9e2b81d4f63a5e092c17d8b3e46.txt"
+    );
+    assert.equal(payload.urlList.length, 2);
+
+    const res = await runSubmitIndexNow(["--dry-run", "--sitemap", sampleSitemap]);
+    assert.equal(res.status, "dry-run");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Deploy scripts pass bash -n, use LF endings, wire atomic Nginx root, and losslessly forward-merge shared JSON", () => {
+  const root = process.cwd();
+  const bootstrapPath = path.join(root, "deploy/bootstrap-site.sh");
+  const releasePath = path.join(root, "deploy/atomic-release.sh");
+  const nginxPath = path.join(root, "deploy/nginx/creatorfeecalc.conf");
+  const deployWorkflowPath = path.join(root, ".github/workflows/deploy.yml");
+
+  const bootstrapSrc = fs.readFileSync(bootstrapPath, "utf8");
+  const releaseSrc = fs.readFileSync(releasePath, "utf8");
+  const nginxSrc = fs.readFileSync(nginxPath, "utf8");
+  const deployWorkflowSrc = fs.readFileSync(deployWorkflowPath, "utf8");
+
+  // Strict LF line endings so scripts never break on Linux servers
+  assert.ok(!bootstrapSrc.includes("\r\n"), "deploy/bootstrap-site.sh must use LF line endings");
+  assert.ok(!releaseSrc.includes("\r\n"), "deploy/atomic-release.sh must use LF line endings");
+
+  // Nginx root must point to atomic symlink and serve /ads.txt without stale caching
+  assert.ok(nginxSrc.includes("root /var/www/creatorfeecalc/current;"));
+  assert.ok(nginxSrc.includes("location = /ads.txt"));
+
+  // Deploy workflow must never run on pull_request and must follow standard Secrets contract
+  assert.ok(!deployWorkflowSrc.includes("pull_request:"));
+  assert.ok(deployWorkflowSrc.includes("DEPLOY_HOST"));
+  assert.ok(deployWorkflowSrc.includes("DEPLOY_USER"));
+  assert.ok(deployWorkflowSrc.includes("DEPLOY_SSH_KEY"));
+
+  // Resolve bash cleanly across Linux/macOS and Windows (Git Bash)
+  let bashBin = "bash";
+  if (process.platform === "win32") {
+    const candidates = [];
+    try {
+      const gitExec = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
+      candidates.push(path.resolve(gitExec, "../../../bin/bash.exe"));
+    } catch {
+      // Ignore if git is unavailable
+    }
+    candidates.push(
+      "C:\\Program Files\\Git\\bin\\bash.exe",
+      "C:\\Program Files (x86)\\Git\\bin\\bash.exe"
+    );
+    const found = candidates.find((p) => fs.existsSync(p));
+    assert.ok(found, "Git Bash executable not found for bash -n validation");
+    bashBin = found;
+  }
+  execFileSync(bashBin, ["-n", bootstrapPath, releasePath], { stdio: "pipe" });
+
+  // Extract the exact Python merge snippet from deploy/atomic-release.sh and verify lossless forward merge
+  const pyMatch = releaseSrc.match(/<<'PYEOF'\n([\s\S]*?)\nPYEOF/);
+  assert.ok(pyMatch, "Could not locate Python merge snippet in deploy/atomic-release.sh");
+  const pyScript = pyMatch[1];
+
+  let pythonBin = "python3";
+  if (process.platform === "win32") {
+    pythonBin = "python";
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cfc-merge-test-"));
+  try {
+    const defaultTrackingPath = path.join(root, "public/tracking.json");
+    const liveSharedPath = path.join(tmpDir, "tracking.json");
+
+    // Case 1: legacy live v1.3 tracking.json with populated affiliateUrls and no ads/useExternalCmp
+    fs.writeFileSync(
+      liveSharedPath,
+      JSON.stringify(
+        {
+          version: "v1.3",
+          updatedAt: "2026-12-06",
+          waitlistEndpoint: "/api/waitlist",
+          proCheckoutUrl: "https://checkout.example.com/pro",
+          analytics: {
+            beaconEnabled: true,
+            beaconEndpoint: "/api/event",
+            gaMeasurementId: "G-LIVE123",
+            clarityProjectId: "liveclarity",
+            gtmContainerId: "GTM-LIVE",
+          },
+          affiliateUrls: {
+            creem: "https://creem.io/?ref=live_partner",
+            paddle: "https://paddle.com/?ref=live_paddle",
+            dodo: "",
+          },
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+
+    execFileSync(pythonBin, ["-c", pyScript, defaultTrackingPath, liveSharedPath], {
+      stdio: "pipe",
+    });
+
+    const merged = JSON.parse(fs.readFileSync(liveSharedPath, "utf8"));
+    // Existing live values 100% preserved
+    assert.equal(merged.affiliateUrls.creem, "https://creem.io/?ref=live_partner");
+    assert.equal(merged.affiliateUrls.paddle, "https://paddle.com/?ref=live_paddle");
+    assert.equal(merged.proCheckoutUrl, "https://checkout.example.com/pro");
+    assert.equal(merged.analytics.gaMeasurementId, "G-LIVE123");
+    // Newly introduced default fields seamlessly backfilled
+    assert.equal(merged.useExternalCmp, false);
+    assert.equal(merged.ads.enabled, false);
+    assert.equal(merged.ads.directSponsor.badge, "Sponsored Partner");
+    assert.equal(merged.affiliateUrls.wise, "");
+    assert.equal(Object.keys(merged.affiliateUrls).length, 16);
+
+    // Case 2: partial live ads config preserves live clientId & enabled while backfilling directSponsor
+    fs.writeFileSync(
+      liveSharedPath,
+      JSON.stringify(
+        {
+          useExternalCmp: true,
+          ads: {
+            enabled: true,
+            adsenseClientId: "ca-pub-9876543210987654",
+            slots: { belowWorkbench: "9988776655" },
+          },
+          affiliateUrls: { creem: "https://creem.io/?ref=keep" },
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+
+    execFileSync(pythonBin, ["-c", pyScript, defaultTrackingPath, liveSharedPath], {
+      stdio: "pipe",
+    });
+
+    const merged2 = JSON.parse(fs.readFileSync(liveSharedPath, "utf8"));
+    assert.equal(merged2.useExternalCmp, true);
+    assert.equal(merged2.ads.enabled, true);
+    assert.equal(merged2.ads.adsenseClientId, "ca-pub-9876543210987654");
+    assert.equal(merged2.ads.slots.belowWorkbench, "9988776655");
+    assert.equal(merged2.ads.slots.belowComparison, "");
+    assert.equal(merged2.ads.directSponsor.enabled, false);
+    assert.equal(merged2.affiliateUrls.creem, "https://creem.io/?ref=keep");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("E2E atomic-release.sh: zero-downtime legacy rollback on old Nginx root + clean switch, sentinel verify, rates freshness & override", async () => {
+  const root = process.cwd();
+  const releaseScript = path.join(root, "deploy/atomic-release.sh");
+
+  let bashBin = "bash";
+  if (process.platform === "win32") {
+    const candidates = [];
+    try {
+      const gitExec = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
+      candidates.push(path.resolve(gitExec, "../../../bin/bash.exe"));
+    } catch {
+      // Ignore if git unavailable
+    }
+    candidates.push(
+      "C:\\Program Files\\Git\\bin\\bash.exe",
+      "C:\\Program Files (x86)\\Git\\bin\\bash.exe"
+    );
+    const found = candidates.find((p) => fs.existsSync(p));
+    assert.ok(found, "Git Bash executable not found for E2E atomic-release test");
+    bashBin = found;
+  }
+
+  const toPosix = (p) => (process.platform === "win32" ? p.replace(/\\/g, "/") : p);
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cfc-e2e-atomic-"));
+  const siteRoot = path.join(tmpRoot, "site");
+  const artifactDir = path.join(tmpRoot, "artifact");
+  fs.mkdirSync(siteRoot, { recursive: true });
+  fs.mkdirSync(artifactDir, { recursive: true });
+
+  // Build legacy flat site in siteRoot
+  fs.writeFileSync(path.join(siteRoot, "index.html"), '<!doctype html><html lang="en"><body>legacy-v0</body></html>', "utf8");
+  fs.writeFileSync(path.join(siteRoot, "zh.html"), '<!doctype html><html lang="zh-Hans"><body>legacy-zh</body></html>', "utf8");
+  fs.writeFileSync(
+    path.join(siteRoot, "tracking.json"),
+    JSON.stringify(
+      {
+        version: "v1.3",
+        affiliateUrls: { creem: "https://creem.io/?ref=live_rescue", paddle: "" },
+      },
+      null,
+      2
+    ),
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(siteRoot, "rates.json"),
+    JSON.stringify({ verifiedAt: "2025-01-01", platformRates: { paddle: { basePct: 0.05 } } }),
+    "utf8"
+  );
+  // Simulate a stray real directory named "current" to verify CURRENT_LINK symlink guard
+  fs.mkdirSync(path.join(siteRoot, "current"), { recursive: true });
+  fs.writeFileSync(path.join(siteRoot, "current", "stray.txt"), "stray", "utf8");
+
+  // Build fresh release artifact directory
+  fs.writeFileSync(path.join(artifactDir, "index.html"), '<!doctype html><html lang="en"><body>release-v2</body></html>', "utf8");
+  fs.writeFileSync(path.join(artifactDir, "zh.html"), '<!doctype html><html lang="zh-Hans"><body>release-zh-v2</body></html>', "utf8");
+  fs.copyFileSync(path.join(root, "public/tracking.json"), path.join(artifactDir, "tracking.json"));
+  fs.copyFileSync(path.join(root, "public/ads.txt"), path.join(artifactDir, "ads.txt"));
+  fs.writeFileSync(
+    path.join(artifactDir, "rates.json"),
+    JSON.stringify({
+      verifiedAt: "2026-12-08",
+      platformRates: {
+        paddle: { basePct: 0.05, baseFixed: 0.5 },
+        creem: { basePct: 0.039, baseFixed: 0.4 },
+      },
+    }),
+    "utf8"
+  );
+  fs.writeFileSync(path.join(artifactDir, "sitemap.xml"), "<urlset></urlset>", "utf8");
+  fs.writeFileSync(path.join(artifactDir, "robots.txt"), "User-agent: *\nAllow: /\n", "utf8");
+
+  // Local mock Nginx HTTP server whose docRoot can switch between flat siteRoot and siteRoot/current
+  let activeDocRoot = siteRoot;
+  const server = http.createServer((req, res) => {
+    const reqPath = (req.url || "/").split("?")[0];
+    if (reqPath === "/zh/") {
+      res.writeHead(301, { Location: "/zh" });
+      res.end();
+      return;
+    }
+
+    let filePath;
+    if (reqPath === "/") {
+      filePath = path.join(activeDocRoot, "index.html");
+    } else if (reqPath === "/zh") {
+      filePath = path.join(activeDocRoot, "zh.html");
+    } else {
+      filePath = path.join(activeDocRoot, reqPath.replace(/^\/+/, ""));
+    }
+
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(fs.readFileSync(filePath));
+    } else {
+      res.writeHead(404);
+      res.end("Not Found");
+    }
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+
+  const runRelease = (sha) =>
+    new Promise((resolve) => {
+      const child = spawn(bashBin, [toPosix(releaseScript), toPosix(artifactDir), sha], {
+        env: {
+          ...process.env,
+          MSYS: "winsymlinks:native",
+          SITE_ROOT: toPosix(siteRoot),
+          SITE_HOST: "www.creatorfeecalc.com",
+          SMOKE_SCHEME: "http",
+          SMOKE_HOST: "127.0.0.1",
+          SMOKE_PORT: String(port),
+          NGINX_CONF_PATH: toPosix(path.join(tmpRoot, "no-nginx.conf")),
+          NEEDSRADAR_API: toPosix(path.join(tmpRoot, "no-radar.py")),
+          NEEDSRADAR_DB: toPosix(path.join(tmpRoot, "no-radar.db")),
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (d) => (stdout += d.toString()));
+      child.stderr.on("data", (d) => (stderr += d.toString()));
+      child.on("close", (code) => resolve({ code, stdout, stderr }));
+    });
+
+  try {
+    // --- Scenario A: Old Nginx still points at flat siteRoot (NOT /current) ---
+    activeDocRoot = siteRoot;
+    const resA = await runRelease("sha-fail-001");
+    assert.notEqual(resA.code, 0, `Expected non-zero exit when Nginx root is still flat; stdout=${resA.stdout}`);
+    assert.ok(
+      resA.stderr.includes("sentinel") || resA.stderr.includes("atomic-release.txt"),
+      `Expected sentinel mismatch diagnostic, got: ${resA.stderr}`
+    );
+
+    // Crucial P0 verification: old site STILL serves HTTP 200 after rollback (zero 404 downtime!)
+    const homeAfterRollback = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(homeAfterRollback.status, 200);
+    assert.ok((await homeAfterRollback.text()).includes("legacy-v0"));
+
+    // tracking.json was losslessly rescued & forward-merged; shared/rates.json was NOT created
+    const rescuedTracking = JSON.parse(
+      fs.readFileSync(path.join(siteRoot, "shared/tracking.json"), "utf8")
+    );
+    assert.equal(rescuedTracking.affiliateUrls.creem, "https://creem.io/?ref=live_rescue");
+    assert.equal(rescuedTracking.useExternalCmp, false);
+    assert.equal(rescuedTracking.ads.enabled, false);
+    assert.equal(
+      fs.existsSync(path.join(siteRoot, "shared/rates.json")),
+      false,
+      "Legacy migration must NOT create shared/rates.json"
+    );
+
+    // Stray real directory "current" was backed up and replaced by clean symlink
+    assert.equal(fs.lstatSync(path.join(siteRoot, "current")).isSymbolicLink(), true);
+    const relEntries = fs.readdirSync(path.join(siteRoot, "releases"));
+    assert.ok(relEntries.some((name) => name.startsWith("stray-current-backup-")));
+    assert.ok(relEntries.some((name) => name.startsWith("legacy-pre-atomic-")));
+
+    // --- Scenario B: Nginx now points at siteRoot/current ---
+    activeDocRoot = path.join(siteRoot, "current");
+    const resB = await runRelease("sha-ok-002");
+    assert.equal(
+      resB.code,
+      0,
+      `Expected clean release pass when Nginx points to current.\nSTDOUT:\n${resB.stdout}\nSTDERR:\n${resB.stderr}`
+    );
+
+    const homeLive = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(homeLive.status, 200);
+    assert.ok((await homeLive.text()).includes("release-v2"));
+
+    const sentinelLive = await fetch(`http://127.0.0.1:${port}/.well-known/atomic-release.txt`);
+    assert.equal(sentinelLive.status, 200);
+    assert.equal((await sentinelLive.text()).trim(), "sha-ok-002");
+
+    // Live affiliateUrls still preserved; rates.json is fresh 2026-12-08 (not locked by 2025-01-01)
+    const trackingLive = await (await fetch(`http://127.0.0.1:${port}/tracking.json`)).json();
+    assert.equal(trackingLive.affiliateUrls.creem, "https://creem.io/?ref=live_rescue");
+
+    const ratesLive = await (await fetch(`http://127.0.0.1:${port}/rates.json`)).json();
+    assert.equal(ratesLive.verifiedAt, "2026-12-08");
+    assert.equal(ratesLive.platformRates.paddle.basePct, 0.05);
+
+    // Post-smoke cleanup removed legacy top-level flat files under siteRoot
+    assert.equal(fs.existsSync(path.join(siteRoot, "index.html")), false);
+    assert.equal(fs.existsSync(path.join(siteRoot, "zh.html")), false);
+    assert.equal(fs.existsSync(path.join(siteRoot, "rates.json")), false);
+
+    // --- Scenario B2: Explicit shared/rates.override.json overlays onto fresh release rates.json ---
+    fs.writeFileSync(
+      path.join(siteRoot, "shared/rates.override.json"),
+      JSON.stringify({ platformRates: { paddle: { basePct: 0.042 } } }),
+      "utf8"
+    );
+    const resB2 = await runRelease("sha-ok-003");
+    assert.equal(resB2.code, 0, `Expected pass with rates.override.json.\nSTDERR:\n${resB2.stderr}`);
+    const ratesOverridden = await (await fetch(`http://127.0.0.1:${port}/rates.json`)).json();
+    assert.equal(ratesOverridden.verifiedAt, "2026-12-08");
+    assert.equal(ratesOverridden.platformRates.paddle.basePct, 0.042);
+    assert.equal(ratesOverridden.platformRates.paddle.baseFixed, 0.5);
+    assert.equal(ratesOverridden.platformRates.creem.basePct, 0.039);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });

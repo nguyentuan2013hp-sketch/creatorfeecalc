@@ -16,6 +16,7 @@ import { getLocalizedComparison, getLocalizedPlatform } from "@/data/locales";
 import { UI_COPY } from "@/data/locales/ui";
 import { formatLemonSqueezySunsetBanner } from "@/data/locales/formatters";
 import { CompareCalculator } from "@/components/CompareCalculator";
+import { MonetizationSlot } from "@/components/MonetizationSlot";
 import { localizePath, type Locale } from "@/lib/locales";
 import { SITE_CONFIG } from "@/lib/site";
 
@@ -238,6 +239,9 @@ export function ComparePageView({
           </table>
         </div>
       </section>
+
+      {/* Hot-switchable Monetization Slot (0 DOM when disabled in /tracking.json) */}
+      <MonetizationSlot placement="belowComparison" />
 
       {/* When to Pick Each */}
       <section className="grid gap-6 md:grid-cols-2">

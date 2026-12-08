@@ -33,8 +33,14 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      - name: Validate deploy shell scripts syntax
+        run: bash -n deploy/bootstrap-site.sh deploy/atomic-release.sh
+
       - name: Static production build
         run: npm run build
 
       - name: Verify static export artifacts
         run: node scripts/verify-static-export.mjs
+
+      - name: Validate IndexNow payload (dry-run)
+        run: node scripts/submit-indexnow.mjs --dry-run

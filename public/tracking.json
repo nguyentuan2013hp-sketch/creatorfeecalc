@@ -1,6 +1,7 @@
 {
-  "version": "v1.3",
-  "updatedAt": "2026-12-06",
+  "version": "v1.4",
+  "updatedAt": "2026-12-08",
+  "useExternalCmp": false,
   "waitlistEndpoint": "",
   "proCheckoutUrl": "",
   "analytics": {
@@ -9,6 +10,22 @@
     "gaMeasurementId": "G-PKD1TY5QPK",
     "clarityProjectId": "zk2gm6iqg0",
     "gtmContainerId": "GTM-M73RT934"
+  },
+  "ads": {
+    "enabled": false,
+    "adsenseClientId": "",
+    "slots": {
+      "belowWorkbench": "",
+      "belowComparison": ""
+    },
+    "directSponsor": {
+      "enabled": false,
+      "badge": "Sponsored Partner",
+      "name": "",
+      "headline": "",
+      "ctaText": "",
+      "url": ""
+    }
   },
   "affiliateUrls": {
     "creem": "",

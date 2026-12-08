@@ -24,6 +24,7 @@ import {
 } from "@/data/locales/formatters";
 import { PlatformCalculator } from "@/components/PlatformCalculator";
 import { LocalCurrencyHint } from "@/components/LocalCurrencyHint";
+import { MonetizationSlot } from "@/components/MonetizationSlot";
 import { localizePath, type Locale } from "@/lib/locales";
 import { SITE_CONFIG } from "@/lib/site";
 
@@ -378,6 +379,9 @@ export function PlatformPageView({
           </table>
         </div>
       </section>
+
+      {/* Hot-switchable Monetization Slot (0 DOM when disabled in /tracking.json) */}
+      <MonetizationSlot placement="belowComparison" />
 
       {/* Educational Content Grid */}
       <section className="grid gap-6 lg:grid-cols-2">

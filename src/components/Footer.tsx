@@ -1,15 +1,65 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { SITE_CONFIG } from "@/lib/site";
 import { PLATFORMS_CORE, STANDALONE_PLATFORMS_CORE } from "@/data/platformsCore";
 import { COMPARISONS_CORE } from "@/data/comparisonsCore";
 import { useLanguage } from "@/lib/i18n";
-import { openConsentPreferences } from "@/lib/consent";
+import {
+  hasExternalCmpUi,
+  openConsentPreferences,
+  openExternalCmpPreferences,
+} from "@/lib/consent";
+import { TRACKING_LOADED_EVENT, type TrackingConfigPayload } from "@/lib/analytics";
 import { formatCookieSettingsLabel } from "@/components/ConsentBanner";
 
 export function Footer() {
   const { locale, lp, t } = useLanguage();
+  const [showCookieSettings, setShowCookieSettings] = useState(true);
+
+  useEffect(() => {
+    const syncCookieButton = (cfg?: TrackingConfigPayload) => {
+      if (cfg?.useExternalCmp === true) {
+        setShowCookieSettings(hasExternalCmpUi());
+      } else {
+        setShowCookieSettings(true);
+      }
+    };
+
+    if (window.__cfcTracking) {
+      syncCookieButton(window.__cfcTracking);
+    }
+
+    const onTrackingLoaded = (ev: Event) => {
+      const detail = (ev as CustomEvent<TrackingConfigPayload>).detail;
+      syncCookieButton(detail ?? window.__cfcTracking);
+    };
+
+    // Re-check once after async external CMP bootstrap (e.g. Google Funding Choices)
+    const cmpRecheckTimer = window.setTimeout(() => {
+      if (window.__cfcTracking?.useExternalCmp === true) {
+        setShowCookieSettings(hasExternalCmpUi());
+      }
+    }, 1500);
+
+    window.addEventListener(TRACKING_LOADED_EVENT, onTrackingLoaded);
+    return () => {
+      window.clearTimeout(cmpRecheckTimer);
+      window.removeEventListener(TRACKING_LOADED_EVENT, onTrackingLoaded);
+    };
+  }, []);
+
+  const handleCookieSettingsClick = () => {
+    if (window.__cfcTracking?.useExternalCmp === true) {
+      const opened = openExternalCmpPreferences();
+      if (!opened) {
+        setShowCookieSettings(false);
+      }
+      return;
+    }
+    openConsentPreferences();
+  };
 
   return (
     <footer className="mt-20 border-t border-slate-200 bg-white">
@@ -91,15 +141,17 @@ export function Footer() {
                   {t.footerTerms}
                 </Link>
               </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => openConsentPreferences()}
-                  className="text-left hover:text-emerald-700 transition-colors"
-                >
-                  {formatCookieSettingsLabel(locale)}
-                </button>
-              </li>
+              {showCookieSettings && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={handleCookieSettingsClick}
+                    className="text-left hover:text-emerald-700 transition-colors"
+                  >
+                    {formatCookieSettingsLabel(locale)}
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
         </div>

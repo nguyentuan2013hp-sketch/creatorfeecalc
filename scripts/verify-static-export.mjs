@@ -152,6 +152,12 @@ if (errors.length === 0) {
         `Premature sponsored attribute found in static HTML (${rel})`
       );
 
+      // 3b. Check Clarity unmask attribute on <main> container for public fee content
+      assert(
+        /<main\b[^>]*data-clarity-unmask="true"/i.test(html),
+        `Missing data-clarity-unmask="true" on <main> in ${rel}`
+      );
+
       // 4. Check JSON-LD schemas on platform & comparison pages
       if (route.kind === "platform") {
         assert(
@@ -203,8 +209,15 @@ if (errors.length === 0) {
     `Expected 28 new comparison pages (4 slugs x 7 locales), verified ${newCompPagesChecked}`
   );
 
-  // 6. Check 404.html, robots.txt, sitemap.xml, rates.json, tracking.json
-  for (const requiredFile of ["404.html", "robots.txt", "sitemap.xml", "rates.json", "tracking.json"]) {
+  // 6. Check 404.html, robots.txt, sitemap.xml, rates.json, tracking.json, ads.txt
+  for (const requiredFile of [
+    "404.html",
+    "robots.txt",
+    "sitemap.xml",
+    "rates.json",
+    "tracking.json",
+    "ads.txt",
+  ]) {
     assert(
       fs.existsSync(path.join(OUT_DIR, requiredFile)),
       `Missing required static output file: out/${requiredFile}`
@@ -245,8 +258,12 @@ if (errors.length === 0) {
       return files;
     };
     const chunkFiles = walkJs(chunksDir);
+    let foundClarityMaskInBundle = false;
     for (const chunkFile of chunkFiles) {
       const code = fs.readFileSync(chunkFile, "utf8");
+      if (code.includes("data-clarity-mask")) {
+        foundClarityMaskInBundle = true;
+      }
       if (
         code.includes("edu1Body") &&
         code.includes("edu2Body") &&
@@ -258,6 +275,20 @@ if (errors.length === 0) {
         );
       }
     }
+    assert(
+      foundClarityMaskInBundle,
+      'Missing "data-clarity-mask" in compiled client JS bundles (ProReportButton email input must stay masked for Clarity GDPR)'
+    );
+  }
+
+  // 6d. Verify ProReportButton email input explicitly carries data-clarity-mask="true"
+  const proReportSrcPath = path.join(ROOT, "src", "components", "ProReportButton.tsx");
+  if (fs.existsSync(proReportSrcPath)) {
+    const proSrc = fs.readFileSync(proReportSrcPath, "utf8");
+    assert(
+      /<input[\s\S]*?type="email"[\s\S]*?data-clarity-mask="true"[\s\S]*?\/>/.test(proSrc),
+      'src/components/ProReportButton.tsx email <input> must include data-clarity-mask="true"'
+    );
   }
 
   // 7. Verify sitemap.xml has all 238 URLs and deterministic verified date
@@ -298,6 +329,7 @@ if (errors.length === 0) {
       `PASS verify-static-export: ${checkedPages}/238 pages verified across 7 locales ` +
         `(incl. ${newCompPagesChecked}/28 new comparison pages), ` +
         `<html lang> 100% accurate, 404.html single-<html> verified, 0 UI_COPY client bundle leaks, ` +
+        `Clarity unmask/mask verified, ads.txt present, ` +
         `JSON-LD valid, ${bannedWordHits} banned AI words, ` +
         `apple-touch-icon.png 180x180 (${iconBuf.length} bytes), sitemap.xml 238 URLs.`
     );

@@ -39,8 +39,37 @@ export function saveConsentChoice(choice: ConsentChoice): void {
   window.dispatchEvent(new CustomEvent<ConsentChoice>(CONSENT_CHANGE_EVENT, { detail: choice }));
 }
 
+export function hasExternalCmpUi(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    typeof window.googlefc?.showRevocationMessage === "function" ||
+    typeof window.__tcfapi === "function"
+  );
+}
+
+export function openExternalCmpPreferences(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (typeof window.googlefc?.showRevocationMessage === "function") {
+      window.googlefc.showRevocationMessage();
+      return true;
+    }
+    if (typeof window.__tcfapi === "function") {
+      window.__tcfapi("displayConsentUi", 2, () => {});
+      return true;
+    }
+  } catch {
+    // Ignore third-party CMP invocation errors
+  }
+  return false;
+}
+
 export function openConsentPreferences(): void {
   if (typeof window === "undefined") return;
+  if (window.__cfcTracking?.useExternalCmp === true) {
+    openExternalCmpPreferences();
+    return;
+  }
   window.dispatchEvent(new CustomEvent(CONSENT_OPEN_EVENT));
 }
 
