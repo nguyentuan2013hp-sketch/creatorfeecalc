@@ -114,7 +114,9 @@ export function LocaleRootLayout({
             <RatesProvider>
               <AnalyticsAndAffiliates />
               <Header />
-              <main className="flex-1">{children}</main>
+              <main className="flex-1" data-clarity-unmask="true">
+                {children}
+              </main>
               <Footer />
               <ConsentBanner />
             </RatesProvider>

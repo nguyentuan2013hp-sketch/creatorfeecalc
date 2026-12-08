@@ -8,12 +8,16 @@ import {
   getStoredConsent,
   type ConsentChoice,
 } from "@/lib/consent";
+import type { AdsConfig } from "@/lib/monetization";
+
+export const TRACKING_LOADED_EVENT = "cfc:tracking-loaded";
 
 export type PartnerKey = PlatformId | "wise";
 
 export interface TrackingConfigPayload {
   version?: string;
   updatedAt?: string;
+  useExternalCmp?: boolean;
   waitlistEndpoint?: string;
   proCheckoutUrl?: string;
   analytics?: {
@@ -23,6 +27,7 @@ export interface TrackingConfigPayload {
     gtmContainerId?: string;
     clarityProjectId?: string;
   };
+  ads?: AdsConfig;
   affiliateUrls?: Partial<Record<PartnerKey, string>>;
 }
 
@@ -31,6 +36,7 @@ declare global {
     dataLayer?: unknown[];
     gtag?: (...args: unknown[]) => void;
     clarity?: (...args: unknown[]) => void;
+    adsbygoogle?: unknown[];
     __cfcTracking?: TrackingConfigPayload;
   }
 }
@@ -244,6 +250,13 @@ export function AnalyticsAndAffiliates() {
       } catch {
         // Ignore network errors and fall back to default beacon
       } finally {
+        if (!cancelled) {
+          window.dispatchEvent(
+            new CustomEvent<TrackingConfigPayload>(TRACKING_LOADED_EVENT, {
+              detail: window.__cfcTracking ?? {},
+            })
+          );
+        }
         if (!cancelled && !initializedRef.current) {
           initializedRef.current = true;
           const curPath = window.location.pathname || "/";
@@ -286,6 +299,7 @@ export function AnalyticsAndAffiliates() {
       const target = ev.target as HTMLElement | null;
       const anchor = target?.closest?.("a") as HTMLAnchorElement | null;
       if (!anchor) return;
+      if (anchor.getAttribute("data-monetization-sponsor") === "1") return;
       const partner =
         (anchor.getAttribute("data-partner") as PartnerKey | null) ||
         detectPartnerFromUrl(anchor.href);

@@ -12,6 +12,7 @@ import { getLocalizedComparison, getLocalizedPlatform } from "@/data/locales";
 import { UI_COPY } from "@/data/locales/ui";
 import { formatSunsetShortBadge } from "@/data/locales/formatters";
 import { HubComparator } from "@/components/HubComparator";
+import { MonetizationSlot } from "@/components/MonetizationSlot";
 import {
   PlatformDirectoryGrid,
   type PlatformDirectoryCardItem,
@@ -181,6 +182,9 @@ export function HomePageView({ locale = "en" }: { locale?: Locale } = {}) {
         localizedHeadlines={localizedHeadlines}
         localizedCategories={localizedCategories}
       />
+
+      {/* Hot-switchable Monetization Slot (0 DOM when disabled in /tracking.json) */}
+      <MonetizationSlot placement="belowWorkbench" />
 
       {/* Mobile Quick-Jump & Highlights Card (placed right below workbench on < lg) */}
       <section className="lg:hidden rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm space-y-3">

@@ -1,81 +1,165 @@
-# CreatorFeeCalc 腾讯服务器（Nginx 静态托管）部署指南
+# CreatorFeeCalc 腾讯服务器 4 阶段标准化原子上线指南
 
-本目录提供面向腾讯云服务器（静态目录 `/var/www/creatorfeecalc`）的生产级 Nginx 配置，**无需运行任何 Node.js 后端进程**即可完成全站 238 页静态托管、SEO 301 重定向、匿名埋点日志以及 `$9 Pro Report` 早鸟留资落盘。
+本目录提供面向腾讯云服务器（`/var/www/creatorfeecalc`）的**标准化原子发布 + 零停机切换 + 6 道冒烟拨测 1 秒自动回滚 + IndexNow / NeedsRadar 自动接线**运维套件，无需运行任何 Node.js 后端进程即可稳定托管全站 238 页静态站点、301 SEO 重定向、匿名事件日志与 `$9 Pro Report` 留资落盘。
 
-## 1. 核心路由与能力清单
+## 1. 原子目录架构
+
+```text
+/var/www/creatorfeecalc/
+├── current -> /var/www/creatorfeecalc/releases/<git-sha>   # Nginx root 唯一指向软链（ln -sfn 原子切换）
+├── releases/
+│   ├── <git-sha-latest>/                                   # 不可变构建产物（自动保留最近 5 个版本）
+│   │   ├── tracking.json -> ../../shared/tracking.json
+│   │   ├── rates.json    -> ../../shared/rates.json
+│   │   └── ads.txt       -> ../../shared/ads.txt
+│   └── legacy-pre-atomic-<ts>/                             # 首次从旧平铺目录无损迁移时自动归档的回滚锚点
+└── shared/                                                 # 持久化线上配置（永不被发版冲掉）
+    ├── tracking.json                                       # 真实联盟链接、GA4/Clarity、双模广告与 CMP 开关
+    ├── rates.json                                          # 费率快照
+    └── ads.txt                                             # Google AdSense ads.txt
+```
+
+### 核心 Nginx 路由与能力清单
 
 | 路径 / 规则 | 行为 | 说明 |
 | --- | --- | --- |
+| `root` | `/var/www/creatorfeecalc/current;` | 唯一指向原子软链，切版与回滚毫秒级生效 |
 | `http://creatorfeecalc.com/*` 与 `http://www.creatorfeecalc.com/*` | `301` → `https://www.creatorfeecalc.com$request_uri` | 单跳 HTTPS + 规范 `www` 域名重定向 |
 | `https://creatorfeecalc.com/*` | `301` → `https://www.creatorfeecalc.com$request_uri` | 消除裸域与 `www` 重复收录 |
 | `/{zh,es,ja,de,fr,pt}/` 及任意非根尾斜杠 | `301` → 去尾斜杠规范路径（如 `/zh`） | 匹配无尾斜杠 `canonical`，杜绝 `out/zh/` 目录报 `403 Forbidden` |
 | `/compare` 与 `/{zh,es,ja,de,fr,pt}/compare` | `301` → `/#comparisons` 或 `/{locale}#comparisons` | 避免空目录 404 |
 | `/api/event` | 记录 `/var/log/nginx/creatorfeecalc-events.log` 并返回 `204` | 第一方无 Cookie 匿名事件统计（含 IP 限流） |
-| `POST /api/waitlist` | 记录 `/var/log/nginx/creatorfeecalc-waitlist.log` 并返回 `204` | 零 Node 后端接住早鸟留资邮箱（IP 限流 `5r/m` + 4KB 体积上限 + JSON 转义落盘） |
-| `/tracking.json`、`/rates.json` | `Cache-Control: no-store` | 支持 0 构建热更新联盟链接、结账链接与费率快照 |
+| `POST /api/waitlist` | 记录 `/var/log/nginx/creatorfeecalc-waitlist.log` 并返回 `204` | 零 Node 后端接住早鸟留资邮箱（IP 限流 `5r/m` + 4KB 上限 + JSON 转义落盘） |
+| `/tracking.json`、`/rates.json`、`/ads.txt` | `Cache-Control: no-store` | 支持 0 构建热更新联盟链接、广告/CMP 开关、费率快照与 `ads.txt` |
 | `/_next/static/*` | `max-age=31536000, immutable` | 静态哈希资源强缓存 |
 
 > [!NOTE]
-> - 请按服务器上实际的 SSL 证书路径检查 `ssl_certificate` 与 `ssl_certificate_key` 两行（如使用腾讯云 SSL 证书目录而非 Let's Encrypt，直接替换为实际 `.crt/.pem` 与 `.key` 路径即可）。
-> - **CentOS / OpenCloudOS / RHEL 兼容说明**：腾讯云默认 CentOS/OpenCloudOS 镜像通常使用 `/etc/nginx/conf.d/creatorfeecalc.conf`（无 `sites-available` / `sites-enabled` 目录）且 Nginx 进程用户为 `nginx:nginx`（非 Ubuntu/Debian 的 `www-data:adm`），复制配置与 `chown` 日志时按系统路径调整即可；若 Nginx 版本低于 `1.25.1`，将 `http2 on;` 改回 `listen 443 ssl http2;`。
+> - 请按服务器上实际的 SSL 证书路径检查 `deploy/nginx/creatorfeecalc.conf` 中的 `ssl_certificate` 与 `ssl_certificate_key`。
+> - **CentOS / OpenCloudOS / RHEL 兼容说明**：默认配置目录通常为 `/etc/nginx/conf.d/creatorfeecalc.conf`（进程用户为 `nginx:nginx`），若 Nginx 版本低于 `1.25.1`，将 `http2 on;` 改回 `listen 443 ssl http2;`。
 
-## 2. 上线与日常发布命令清单
+---
 
-### A. 首次配置或更新 Nginx 配置
+## 2. 首次开站 & GitHub Actions 自动部署配置
+
+### A. 首次在腾讯服务器初始化环境与 Nginx
 
 ```bash
-# 1. 备份线上旧配置
-sudo cp /etc/nginx/sites-available/creatorfeecalc.conf /etc/nginx/sites-available/creatorfeecalc.conf.bak.$(date +%F) 2>/dev/null || true
+# 1. 幂等初始化原子目录与日志文件
+sudo bash deploy/bootstrap-site.sh
 
-# 2. 部署新配置（确认 SSL 证书路径与线上一致）
+# 2. 备份旧 Nginx 配置并切换 root 为 /var/www/creatorfeecalc/current
+sudo cp /etc/nginx/sites-available/creatorfeecalc.conf /etc/nginx/sites-available/creatorfeecalc.conf.bak.$(date +%F) 2>/dev/null || true
 sudo cp deploy/nginx/creatorfeecalc.conf /etc/nginx/sites-available/creatorfeecalc.conf
 sudo ln -sf /etc/nginx/sites-available/creatorfeecalc.conf /etc/nginx/sites-enabled/creatorfeecalc.conf
 
-# 3. 预创建日志文件并确保 Nginx 进程可写
-sudo touch /var/log/nginx/creatorfeecalc-events.log /var/log/nginx/creatorfeecalc-waitlist.log
-sudo chown www-data:adm /var/log/nginx/creatorfeecalc-events.log /var/log/nginx/creatorfeecalc-waitlist.log 2>/dev/null || true
-
-# 4. 校验语法并平滑重载（零停机）
+# 3. 校验语法并零停机重载（注意：请先完成一次 atomic-release.sh 确保 current 软链已存在，再 reload）
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-### B. 构建并同步静态产物到 `/var/www/creatorfeecalc`
+> 若服务器此前是旧平铺目录（`/var/www/creatorfeecalc/index.html`），首次运行 `deploy/atomic-release.sh` 会自动**无损抢救**既有 `tracking.json` / `rates.json` / `ads.txt` 至 `shared/`，并将旧文件归档至 `releases/legacy-pre-atomic-<timestamp>/`，再建立 `current` 软链，绝不丢失线上配置。
+
+### B. 在 GitHub 仓库配置 3 个 Secrets 激活全自动上线
+
+打开 **GitHub Repo → Settings → Secrets and variables → Actions → New repository secret**，添加与 `needsradar-personal` 完全一致的 3 个必填项（外加 1 个可选项）：
+
+| Secret 名称 | 必填 | 示例 / 说明 |
+| --- | --- | --- |
+| `DEPLOY_HOST` | 是 | 腾讯云服务器公网 IP 或域名（如 `43.x.x.x`） |
+| `DEPLOY_USER` | 是 | SSH 登录用户名（如 `root` 或 `ubuntu`） |
+| `DEPLOY_SSH_KEY` | 是 | 用于登录服务器的 SSH 私钥全文（PEM / OpenSSH 格式） |
+| `DEPLOY_PORT` | 否 | SSH 端口，默认 `22` |
+
+配置完成后，每次合并至 `main` 或手动触发 `Deploy to Production` 工作流将自动执行：
+1. **Verify Gate**：`tsc --noEmit` → `npm test` → `bash -n` → `npm run build` → `verify-static-export.mjs` → `submit-indexnow.mjs --dry-run`
+2. **原子发版**：上传构建包 → 远端执行 `bootstrap-site.sh` + `atomic-release.sh`（向前兼容合并 `shared/*.json` 补齐新增默认字段且 100% 保留线上已填键值 → `ln -sfn` 原子切换）
+3. **6 道真机冒烟 + 1 秒回滚**：校验 `/`（`lang="en"`）、`/zh`（`lang="zh-Hans"`）、`/zh/`（`301` 非 `403`）、`/tracking.json`（合法 JSON）、`/sitemap.xml` & `/robots.txt`（`200`）、`/ads.txt`（`200`）；任一项失败立即回滚至上一版本并退出告警
+4. **增长与监控接线**：清理旧版本仅留最近 5 份 → 同机存在 NeedsRadar 时自动幂等 `sites --action upsert` 登记台账 → 批量推送 238 个 URL 至 IndexNow
+
+> 未配齐上述 3 个 Secrets 前，工作流会完整跑完 Verify Gate 并优雅跳过 SSH 步骤，不会无故标红。
+
+---
+
+## 3. 手动发版与本机冒烟参数
 
 ```bash
-# 1. 本地或构建机执行全量检查与构建
-npm ci
-./node_modules/.bin/tsc --noEmit
-npm test
-npm run build
-node scripts/verify-static-export.mjs
+# 本地构建并打包
+npm ci && npx tsc --noEmit && npm test && npm run build && node scripts/verify-static-export.mjs
+tar -czf release.tar.gz out
 
-# 2. 增量同步静态产物到腾讯服务器（自动清理废弃旧文件）
-rsync -avz --delete out/ <user>@<tencent-server-ip>:/var/www/creatorfeecalc/
+# 在服务器上执行原子发版（默认通过 https://127.0.0.1:443 + Host: www.creatorfeecalc.com 拨测）
+sudo bash deploy/atomic-release.sh /tmp/release.tar.gz "$(git rev-parse --short HEAD)"
+
+# 若 Nginx 位于 Cloudflare 反代后且本机仅监听 HTTP 80/8080，可按需覆写冒烟协议与端口：
+sudo SMOKE_SCHEME=http SMOKE_PORT=80 bash deploy/atomic-release.sh /tmp/release.tar.gz "$(git rev-parse --short HEAD)"
+
+# 手动触发 IndexNow（支持 --dry-run 演练）
+node scripts/submit-indexnow.mjs --dry-run
+node scripts/submit-indexnow.mjs
 ```
 
-### C. 上线后冒烟验收（Curl）
+---
+
+## 4. 一键热更新线上 `shared/tracking.json` 与 `shared/ads.txt`（0 构建生效）
+
+所有持久化配置均位于 `/var/www/creatorfeecalc/shared/`，修改后立即对所有版本生效且永不被后续发版冲掉：
+
+### A. 一键更新联盟链接 / 广告位 / Google TCF CMP 开关（`shared/tracking.json`）
 
 ```bash
-# 1. 验证裸域与 HTTP 单跳 301
-curl -sI http://creatorfeecalc.com/ | grep -iE 'HTTP/|location:'
-curl -sI https://creatorfeecalc.com/ | grep -iE 'HTTP/|location:'
+# 1. 备份当前线上配置
+sudo cp /var/www/creatorfeecalc/shared/tracking.json /var/www/creatorfeecalc/shared/tracking.json.bak.$(date +%F-%H%M)
 
-# 2. 验证 /compare 与多语言尾斜杠 301（杜绝 /zh/ 报 403）
-curl -sI https://www.creatorfeecalc.com/compare | grep -iE 'HTTP/|location:'
-curl -sI https://www.creatorfeecalc.com/zh/ | grep -iE 'HTTP/|location:'
+# 2. 示例：热开启 Google AdSense（同时开启 useExternalCmp 避免欧盟双隐私弹窗冲突）
+sudo python3 - <<'PY'
+import json
+path = "/var/www/creatorfeecalc/shared/tracking.json"
+with open(path, "r", encoding="utf-8") as f:
+    cfg = json.load(f)
+cfg["useExternalCmp"] = True
+cfg["ads"]["enabled"] = True
+cfg["ads"]["adsenseClientId"] = "ca-pub-XXXXXXXXXXXXXXXX"
+cfg["ads"]["slots"]["belowWorkbench"] = "1111111111"
+cfg["ads"]["slots"]["belowComparison"] = "2222222222"
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(cfg, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PY
 
-# 3. 验证多语言首屏 <html lang>
-curl -s https://www.creatorfeecalc.com/zh | grep -o '<html[^>]*>'
-curl -s https://www.creatorfeecalc.com/ja | grep -o '<html[^>]*>'
-
-# 4. 验证 /api/waitlist 真实落盘与 204 返回
-curl -i -X POST https://www.creatorfeecalc.com/api/waitlist \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"smoke-test@example.com","locale":"en","page":"/","timestamp":"2026-12-07T00:00:00Z"}'
-sudo tail -n 5 /var/log/nginx/creatorfeecalc-waitlist.log
+# 3. 校验 JSON 语法并立即抽检线上响应
+python3 -m json.tool /var/www/creatorfeecalc/shared/tracking.json >/dev/null
+curl -s https://www.creatorfeecalc.com/tracking.json | head -n 30
 ```
 
-## 3. 查看早鸟留资名单
+### B. 一键开启直客赞助位（无需改代码）
+
+```bash
+sudo python3 - <<'PY'
+import json
+path = "/var/www/creatorfeecalc/shared/tracking.json"
+with open(path, "r", encoding="utf-8") as f:
+    cfg = json.load(f)
+cfg["ads"]["directSponsor"] = {
+    "enabled": True,
+    "badge": "Sponsored Partner",
+    "name": "ExampleMoR",
+    "headline": "Flat 3.5% MoR pricing with global VAT handled automatically.",
+    "ctaText": "Try ExampleMoR",
+    "url": "https://example.com/?ref=creatorfeecalc"
+}
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(cfg, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PY
+```
+
+### C. 一键更新线上 `shared/ads.txt`
+
+```bash
+echo "google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0" | sudo tee /var/www/creatorfeecalc/shared/ads.txt >/dev/null
+curl -s https://www.creatorfeecalc.com/ads.txt
+```
+
+### D. 查看早鸟留资名单
 
 ```bash
 sudo tail -n 50 /var/log/nginx/creatorfeecalc-waitlist.log

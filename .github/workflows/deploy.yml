@@ -1,0 +1,159 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      skip_indexnow:
+        description: "Skip Stage 4 IndexNow push after atomic release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: creatorfeecalc-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Gate & Package Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Validate shell scripts syntax
+        run: bash -n deploy/bootstrap-site.sh deploy/atomic-release.sh
+
+      - name: Static production build
+        run: npm run build
+
+      - name: Verify static export artifacts
+        run: node scripts/verify-static-export.mjs
+
+      - name: Dry-run IndexNow payload validation
+        run: node scripts/submit-indexnow.mjs --dry-run
+
+      - name: Package atomic release bundle
+        run: |
+          tar -czf release-bundle.tar.gz out deploy scripts/submit-indexnow.mjs public/c7f4a9e2b81d4f63a5e092c17d8b3e46.txt
+
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: creatorfeecalc-release-bundle
+          path: release-bundle.tar.gz
+          retention-days: 3
+
+  deploy:
+    name: Atomic Release to Tencent Cloud VPS
+    needs: verify
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check deployment secrets availability
+        id: secrets_check
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          missing=()
+          [ -z "${DEPLOY_HOST}" ] && missing+=("DEPLOY_HOST")
+          [ -z "${DEPLOY_USER}" ] && missing+=("DEPLOY_USER")
+          [ -z "${DEPLOY_SSH_KEY}" ] && missing+=("DEPLOY_SSH_KEY")
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "ready=false" >> "${GITHUB_OUTPUT}"
+            echo "INFO: Automated SSH deploy skipped because repository secrets are not configured yet: ${missing[*]}"
+            echo "Configure DEPLOY_HOST, DEPLOY_USER, and DEPLOY_SSH_KEY (optional: DEPLOY_PORT, default 22) in:"
+            echo "  GitHub Repo -> Settings -> Secrets and variables -> Actions -> New repository secret"
+            {
+              echo "### Automated SSH Deployment Skipped"
+              echo ""
+              echo "Missing GitHub Actions secrets: \`${missing[*]}\`."
+              echo ""
+              echo "Add \`DEPLOY_HOST\`, \`DEPLOY_USER\`, and \`DEPLOY_SSH_KEY\` (optional \`DEPLOY_PORT\`, default \`22\`) in **Settings -> Secrets and variables -> Actions** to activate 4-stage atomic releases."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "ready=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Setup Node.js for Stage 4 IndexNow
+        if: steps.secrets_check.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Download verified release bundle
+        if: steps.secrets_check.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: creatorfeecalc-release-bundle
+          path: .
+
+      - name: Upload and execute atomic release over SSH
+        if: steps.secrets_check.outputs.ready == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          PORT="${DEPLOY_PORT:-22}"
+          SSH_DIR="${HOME}/.ssh"
+          KEY_PATH="${SSH_DIR}/deploy_key"
+          mkdir -p "${SSH_DIR}"
+          chmod 700 "${SSH_DIR}"
+          printf '%s\n' "${DEPLOY_SSH_KEY}" > "${KEY_PATH}"
+          chmod 600 "${KEY_PATH}"
+
+          ssh-keyscan -p "${PORT}" -H "${DEPLOY_HOST}" >> "${SSH_DIR}/known_hosts" 2>/dev/null || true
+
+          REMOTE_TMP="/tmp/creatorfeecalc-release-${RELEASE_SHA}"
+          SSH_OPTS=(-i "${KEY_PATH}" -p "${PORT}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
+          SCP_OPTS=(-i "${KEY_PATH}" -P "${PORT}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
+
+          ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "mkdir -p '${REMOTE_TMP}'"
+          scp "${SCP_OPTS[@]}" release-bundle.tar.gz deploy/bootstrap-site.sh deploy/atomic-release.sh "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}/"
+
+          ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s -- "${REMOTE_TMP}" "${RELEASE_SHA}" <<'REMOTE_EOF'
+          set -euo pipefail
+          REMOTE_TMP="$1"
+          RELEASE_SHA="$2"
+          chmod +x "${REMOTE_TMP}/bootstrap-site.sh" "${REMOTE_TMP}/atomic-release.sh"
+          "${REMOTE_TMP}/bootstrap-site.sh"
+          "${REMOTE_TMP}/atomic-release.sh" "${REMOTE_TMP}/release-bundle.tar.gz" "${RELEASE_SHA}"
+          rm -rf "${REMOTE_TMP}"
+          REMOTE_EOF
+
+      - name: Stage 4 - Submit sitemap URLs to IndexNow
+        if: steps.secrets_check.outputs.ready == 'true' && inputs.skip_indexnow != true
+        run: |
+          tar -xzf release-bundle.tar.gz out/sitemap.xml
+          node scripts/submit-indexnow.mjs

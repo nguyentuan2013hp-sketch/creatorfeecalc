@@ -11,6 +11,7 @@ import {
   saveConsentChoice,
   type ConsentChoice,
 } from "@/lib/consent";
+import { TRACKING_LOADED_EVENT, type TrackingConfigPayload } from "@/lib/analytics";
 
 interface ConsentCopy {
   title: string;
@@ -103,23 +104,59 @@ export function ConsentBanner() {
   const { locale, lp } = useLanguage();
   const [visible, setVisible] = useState(false);
   const [choice, setChoice] = useState<ConsentChoice | null>(null);
+  const [externalCmp, setExternalCmp] = useState(false);
 
   useEffect(() => {
     const stored = getStoredConsent();
     setChoice(stored);
-    if (!stored) {
-      setVisible(true);
+
+    let settled = false;
+    const applyTrackingCfg = (cfg?: TrackingConfigPayload) => {
+      settled = true;
+      const useExt = cfg?.useExternalCmp === true;
+      setExternalCmp(useExt);
+      if (useExt) {
+        setVisible(false);
+      } else if (!getStoredConsent()) {
+        setVisible(true);
+      }
+    };
+
+    if (window.__cfcTracking) {
+      applyTrackingCfg(window.__cfcTracking);
     }
 
+    const fallbackTimer = window.setTimeout(() => {
+      if (!settled && !window.__cfcTracking?.useExternalCmp && !getStoredConsent()) {
+        setVisible(true);
+      }
+    }, 1200);
+
+    const onTrackingLoaded = (ev: Event) => {
+      const detail = (ev as CustomEvent<TrackingConfigPayload>).detail;
+      applyTrackingCfg(detail ?? window.__cfcTracking);
+    };
+
     const onOpen = () => {
+      if (window.__cfcTracking?.useExternalCmp === true) {
+        setExternalCmp(true);
+        setVisible(false);
+        return;
+      }
       setChoice(getStoredConsent());
       setVisible(true);
     };
+
+    window.addEventListener(TRACKING_LOADED_EVENT, onTrackingLoaded);
     window.addEventListener(CONSENT_OPEN_EVENT, onOpen);
-    return () => window.removeEventListener(CONSENT_OPEN_EVENT, onOpen);
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      window.removeEventListener(TRACKING_LOADED_EVENT, onTrackingLoaded);
+      window.removeEventListener(CONSENT_OPEN_EVENT, onOpen);
+    };
   }, []);
 
-  if (!visible) return null;
+  if (!visible || externalCmp) return null;
 
   const copy = CONSENT_COPY[locale] ?? CONSENT_COPY.en;
 

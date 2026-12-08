@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import {
   calculateBreakEvenCrossover,
   calculatePlatformFee,
@@ -68,6 +70,12 @@ import { TRUST_COPY } from "../src/data/locales/trust.ts";
 import { buildCalcHref, parseCalcSearchParams } from "../src/lib/queryParams.ts";
 import { buildLocalQuickPrices } from "../src/lib/currencyUtils.ts";
 import { matchesPlatformSearch } from "../src/lib/platformSearch.ts";
+import { resolveMonetizationMode } from "../src/lib/monetization.ts";
+import {
+  buildIndexNowPayload,
+  extractUrlsFromSitemap,
+  runSubmitIndexNow,
+} from "../scripts/submit-indexnow.mjs";
 
 
 test("Stripe direct domestic $50 sale => $1.75 fee, $48.25 net", () => {
@@ -1171,5 +1179,299 @@ test("Client components and client-shared locale helpers never import runtime UI
       !runtimeUiImportRe.test(src),
       `Client-reachable module ${path.relative(root, file)} must not import runtime UI_COPY from ui.ts`
     );
+  }
+});
+
+test("tracking.json exposes hot-switchable ads & useExternalCmp contract and resolveMonetizationMode handles all modes safely", () => {
+  const root = process.cwd();
+  const tracking = JSON.parse(fs.readFileSync(path.join(root, "public/tracking.json"), "utf8"));
+
+  assert.equal(tracking.useExternalCmp, false);
+  assert.equal(tracking.ads.enabled, false);
+  assert.equal(tracking.ads.adsenseClientId, "");
+  assert.equal(tracking.ads.slots.belowWorkbench, "");
+  assert.equal(tracking.ads.slots.belowComparison, "");
+  assert.equal(tracking.ads.directSponsor.enabled, false);
+  assert.equal(tracking.ads.directSponsor.badge, "Sponsored Partner");
+  assert.ok(fs.existsSync(path.join(root, "public/ads.txt")));
+
+  // Default all-off: zero DOM across placements and consent states
+  for (const consent of [null, "denied", "granted"]) {
+    assert.deepEqual(resolveMonetizationMode(tracking, consent, "belowWorkbench"), { kind: "none" });
+    assert.deepEqual(resolveMonetizationMode(tracking, consent, "belowComparison"), { kind: "none" });
+  }
+
+  // Direct sponsor mode: active with valid https URL, blocks unsafe schemes
+  const sponsorCfg = {
+    useExternalCmp: false,
+    ads: {
+      enabled: false,
+      directSponsor: {
+        enabled: true,
+        badge: "Sponsored Partner",
+        name: "Creem",
+        headline: "Flat 3.9% MoR fees for SaaS founders.",
+        ctaText: "Start with Creem",
+        url: "https://www.creem.io/?ref=cfc",
+      },
+    },
+  };
+  const sponsorMode = resolveMonetizationMode(sponsorCfg, "denied", "belowWorkbench");
+  assert.equal(sponsorMode.kind, "sponsor");
+  if (sponsorMode.kind === "sponsor") {
+    assert.equal(sponsorMode.partnerKey, "sponsor_creem");
+    assert.equal(sponsorMode.url, "https://www.creem.io/?ref=cfc");
+  }
+
+  const unsafeSponsorCfg = {
+    ads: {
+      directSponsor: {
+        enabled: true,
+        name: "Bad",
+        headline: "Unsafe",
+        url: "javascript:alert(1)",
+      },
+    },
+  };
+  assert.deepEqual(resolveMonetizationMode(unsafeSponsorCfg, "granted", "belowWorkbench"), {
+    kind: "none",
+  });
+
+  // AdSense mode: strictly requires consent === "granted" OR useExternalCmp === true
+  const adsenseCfg = {
+    useExternalCmp: false,
+    ads: {
+      enabled: true,
+      adsenseClientId: "ca-pub-1234567890123456",
+      slots: {
+        belowWorkbench: "1122334455",
+        belowComparison: "",
+      },
+      directSponsor: { enabled: false },
+    },
+  };
+  assert.deepEqual(resolveMonetizationMode(adsenseCfg, null, "belowWorkbench"), { kind: "none" });
+  assert.deepEqual(resolveMonetizationMode(adsenseCfg, "denied", "belowWorkbench"), { kind: "none" });
+  assert.deepEqual(resolveMonetizationMode(adsenseCfg, "granted", "belowWorkbench"), {
+    kind: "adsense",
+    clientId: "ca-pub-1234567890123456",
+    slotId: "1122334455",
+  });
+  // Empty slot for belowComparison stays disabled
+  assert.deepEqual(resolveMonetizationMode(adsenseCfg, "granted", "belowComparison"), {
+    kind: "none",
+  });
+  // External Google TCF v2.2 CMP allows AdSense mount without local consent banner choice
+  const extCmpCfg = { ...adsenseCfg, useExternalCmp: true };
+  assert.deepEqual(resolveMonetizationMode(extCmpCfg, null, "belowWorkbench"), {
+    kind: "adsense",
+    clientId: "ca-pub-1234567890123456",
+    slotId: "1122334455",
+  });
+
+  // Verify MonetizationSlot mounts and ConsentBanner external CMP guard
+  const homeSrc = fs.readFileSync(path.join(root, "src/components/HomePageView.tsx"), "utf8");
+  const platSrc = fs.readFileSync(path.join(root, "src/components/PlatformPageView.tsx"), "utf8");
+  const compSrc = fs.readFileSync(path.join(root, "src/components/ComparePageView.tsx"), "utf8");
+  const consentSrc = fs.readFileSync(path.join(root, "src/components/ConsentBanner.tsx"), "utf8");
+  assert.ok(homeSrc.includes('<MonetizationSlot placement="belowWorkbench" />'));
+  assert.ok(platSrc.includes('<MonetizationSlot placement="belowComparison" />'));
+  assert.ok(compSrc.includes('<MonetizationSlot placement="belowComparison" />'));
+  assert.ok(consentSrc.includes("useExternalCmp"));
+});
+
+test("Clarity unmask/mask attributes protect user email while unmasking public fee layouts", () => {
+  const root = process.cwd();
+  const layoutSrc = fs.readFileSync(path.join(root, "src/components/LocaleRootLayout.tsx"), "utf8");
+  const notFoundSrc = fs.readFileSync(path.join(root, "src/app/not-found.tsx"), "utf8");
+  const proSrc = fs.readFileSync(path.join(root, "src/components/ProReportButton.tsx"), "utf8");
+
+  assert.ok(/<main\b[^>]*data-clarity-unmask="true"/.test(layoutSrc));
+  assert.ok(/<main\b[^>]*data-clarity-unmask="true"/.test(notFoundSrc));
+  assert.ok(/<input[\s\S]*?type="email"[\s\S]*?data-clarity-mask="true"[\s\S]*?\/>/.test(proSrc));
+});
+
+test("submit-indexnow extracts sitemap URLs and passes --dry-run cleanly", async () => {
+  const root = process.cwd();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cfc-indexnow-test-"));
+  try {
+    const sampleSitemap = path.join(tmpDir, "sitemap.xml");
+    fs.writeFileSync(
+      sampleSitemap,
+      [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        "  <url><loc>https://www.creatorfeecalc.com</loc></url>",
+        "  <url><loc>https://www.creatorfeecalc.com/zh</loc></url>",
+        "  <url><loc>https://www.creatorfeecalc.com/zh</loc></url>",
+        "</urlset>",
+      ].join("\n"),
+      "utf8"
+    );
+
+    const urls = extractUrlsFromSitemap(fs.readFileSync(sampleSitemap, "utf8"));
+    assert.deepEqual(urls, [
+      "https://www.creatorfeecalc.com",
+      "https://www.creatorfeecalc.com/zh",
+    ]);
+
+    const payload = buildIndexNowPayload({
+      sitemapPath: sampleSitemap,
+      keyFilePath: path.join(root, "public/c7f4a9e2b81d4f63a5e092c17d8b3e46.txt"),
+    });
+    assert.equal(payload.host, "www.creatorfeecalc.com");
+    assert.equal(payload.key, "c7f4a9e2b81d4f63a5e092c17d8b3e46");
+    assert.equal(
+      payload.keyLocation,
+      "https://www.creatorfeecalc.com/c7f4a9e2b81d4f63a5e092c17d8b3e46.txt"
+    );
+    assert.equal(payload.urlList.length, 2);
+
+    const res = await runSubmitIndexNow(["--dry-run", "--sitemap", sampleSitemap]);
+    assert.equal(res.status, "dry-run");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Deploy scripts pass bash -n, use LF endings, wire atomic Nginx root, and losslessly forward-merge shared JSON", () => {
+  const root = process.cwd();
+  const bootstrapPath = path.join(root, "deploy/bootstrap-site.sh");
+  const releasePath = path.join(root, "deploy/atomic-release.sh");
+  const nginxPath = path.join(root, "deploy/nginx/creatorfeecalc.conf");
+  const deployWorkflowPath = path.join(root, ".github/workflows/deploy.yml");
+
+  const bootstrapSrc = fs.readFileSync(bootstrapPath, "utf8");
+  const releaseSrc = fs.readFileSync(releasePath, "utf8");
+  const nginxSrc = fs.readFileSync(nginxPath, "utf8");
+  const deployWorkflowSrc = fs.readFileSync(deployWorkflowPath, "utf8");
+
+  // Strict LF line endings so scripts never break on Linux servers
+  assert.ok(!bootstrapSrc.includes("\r\n"), "deploy/bootstrap-site.sh must use LF line endings");
+  assert.ok(!releaseSrc.includes("\r\n"), "deploy/atomic-release.sh must use LF line endings");
+
+  // Nginx root must point to atomic symlink and serve /ads.txt without stale caching
+  assert.ok(nginxSrc.includes("root /var/www/creatorfeecalc/current;"));
+  assert.ok(nginxSrc.includes("location = /ads.txt"));
+
+  // Deploy workflow must never run on pull_request and must follow standard Secrets contract
+  assert.ok(!deployWorkflowSrc.includes("pull_request:"));
+  assert.ok(deployWorkflowSrc.includes("DEPLOY_HOST"));
+  assert.ok(deployWorkflowSrc.includes("DEPLOY_USER"));
+  assert.ok(deployWorkflowSrc.includes("DEPLOY_SSH_KEY"));
+
+  // Resolve bash cleanly across Linux/macOS and Windows (Git Bash)
+  let bashBin = "bash";
+  if (process.platform === "win32") {
+    const candidates = [];
+    try {
+      const gitExec = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
+      candidates.push(path.resolve(gitExec, "../../../bin/bash.exe"));
+    } catch {
+      // Ignore if git is unavailable
+    }
+    candidates.push(
+      "C:\\Program Files\\Git\\bin\\bash.exe",
+      "C:\\Program Files (x86)\\Git\\bin\\bash.exe"
+    );
+    const found = candidates.find((p) => fs.existsSync(p));
+    assert.ok(found, "Git Bash executable not found for bash -n validation");
+    bashBin = found;
+  }
+  execFileSync(bashBin, ["-n", bootstrapPath, releasePath], { stdio: "pipe" });
+
+  // Extract the exact Python merge snippet from deploy/atomic-release.sh and verify lossless forward merge
+  const pyMatch = releaseSrc.match(/<<'PYEOF'\n([\s\S]*?)\nPYEOF/);
+  assert.ok(pyMatch, "Could not locate Python merge snippet in deploy/atomic-release.sh");
+  const pyScript = pyMatch[1];
+
+  let pythonBin = "python3";
+  if (process.platform === "win32") {
+    pythonBin = "python";
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cfc-merge-test-"));
+  try {
+    const defaultTrackingPath = path.join(root, "public/tracking.json");
+    const liveSharedPath = path.join(tmpDir, "tracking.json");
+
+    // Case 1: legacy live v1.3 tracking.json with populated affiliateUrls and no ads/useExternalCmp
+    fs.writeFileSync(
+      liveSharedPath,
+      JSON.stringify(
+        {
+          version: "v1.3",
+          updatedAt: "2026-12-06",
+          waitlistEndpoint: "/api/waitlist",
+          proCheckoutUrl: "https://checkout.example.com/pro",
+          analytics: {
+            beaconEnabled: true,
+            beaconEndpoint: "/api/event",
+            gaMeasurementId: "G-LIVE123",
+            clarityProjectId: "liveclarity",
+            gtmContainerId: "GTM-LIVE",
+          },
+          affiliateUrls: {
+            creem: "https://creem.io/?ref=live_partner",
+            paddle: "https://paddle.com/?ref=live_paddle",
+            dodo: "",
+          },
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+
+    execFileSync(pythonBin, ["-c", pyScript, defaultTrackingPath, liveSharedPath], {
+      stdio: "pipe",
+    });
+
+    const merged = JSON.parse(fs.readFileSync(liveSharedPath, "utf8"));
+    // Existing live values 100% preserved
+    assert.equal(merged.affiliateUrls.creem, "https://creem.io/?ref=live_partner");
+    assert.equal(merged.affiliateUrls.paddle, "https://paddle.com/?ref=live_paddle");
+    assert.equal(merged.proCheckoutUrl, "https://checkout.example.com/pro");
+    assert.equal(merged.analytics.gaMeasurementId, "G-LIVE123");
+    // Newly introduced default fields seamlessly backfilled
+    assert.equal(merged.useExternalCmp, false);
+    assert.equal(merged.ads.enabled, false);
+    assert.equal(merged.ads.directSponsor.badge, "Sponsored Partner");
+    assert.equal(merged.affiliateUrls.wise, "");
+    assert.equal(Object.keys(merged.affiliateUrls).length, 16);
+
+    // Case 2: partial live ads config preserves live clientId & enabled while backfilling directSponsor
+    fs.writeFileSync(
+      liveSharedPath,
+      JSON.stringify(
+        {
+          useExternalCmp: true,
+          ads: {
+            enabled: true,
+            adsenseClientId: "ca-pub-9876543210987654",
+            slots: { belowWorkbench: "9988776655" },
+          },
+          affiliateUrls: { creem: "https://creem.io/?ref=keep" },
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+
+    execFileSync(pythonBin, ["-c", pyScript, defaultTrackingPath, liveSharedPath], {
+      stdio: "pipe",
+    });
+
+    const merged2 = JSON.parse(fs.readFileSync(liveSharedPath, "utf8"));
+    assert.equal(merged2.useExternalCmp, true);
+    assert.equal(merged2.ads.enabled, true);
+    assert.equal(merged2.ads.adsenseClientId, "ca-pub-9876543210987654");
+    assert.equal(merged2.ads.slots.belowWorkbench, "9988776655");
+    assert.equal(merged2.ads.slots.belowComparison, "");
+    assert.equal(merged2.ads.directSponsor.enabled, false);
+    assert.equal(merged2.affiliateUrls.creem, "https://creem.io/?ref=keep");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
