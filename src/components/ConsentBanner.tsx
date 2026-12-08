@@ -8,6 +8,7 @@ import type { Locale } from "@/lib/locales";
 import {
   CONSENT_OPEN_EVENT,
   getStoredConsent,
+  openExternalCmpPreferences,
   saveConsentChoice,
   type ConsentChoice,
 } from "@/lib/consent";
@@ -141,6 +142,7 @@ export function ConsentBanner() {
       if (window.__cfcTracking?.useExternalCmp === true) {
         setExternalCmp(true);
         setVisible(false);
+        openExternalCmpPreferences();
         return;
       }
       setChoice(getStoredConsent());

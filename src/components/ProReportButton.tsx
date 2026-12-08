@@ -124,7 +124,6 @@ export function ProReportButton({
     "Hi CreatorFeeCalc team,",
     "",
     "Please add me to the $9 Annual Tax & FX Report Early Access list.",
-    email.trim() ? `My email: ${email.trim()}` : "",
     snapshotSummary ? `Scenario: ${snapshotSummary}` : "",
     `Page: ${currentPath} (${locale})`,
   ]

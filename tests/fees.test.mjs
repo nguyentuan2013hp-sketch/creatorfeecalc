@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   calculateBreakEvenCrossover,
   calculatePlatformFee,
@@ -71,6 +72,7 @@ import { buildCalcHref, parseCalcSearchParams } from "../src/lib/queryParams.ts"
 import { buildLocalQuickPrices } from "../src/lib/currencyUtils.ts";
 import { matchesPlatformSearch } from "../src/lib/platformSearch.ts";
 import { resolveMonetizationMode } from "../src/lib/monetization.ts";
+import { rewriteAffiliateAnchor } from "../src/lib/affiliateRewrite.ts";
 import {
   buildIndexNowPayload,
   extractUrlsFromSitemap,
@@ -1059,8 +1061,16 @@ test("tracking.json preserves all 16 empty affiliateUrls and CTA/404 contracts h
   assert.ok(!hubSrc.includes('rel="noopener noreferrer sponsored"'));
 
   const analyticsSrc = fs.readFileSync(path.join(root, "src/lib/analytics.tsx"), "utf8");
-  assert.ok(analyticsSrc.includes('a.rel = "noopener noreferrer sponsored"'));
-  assert.ok(analyticsSrc.includes('a.setAttribute("data-affiliate", "1")'));
+  const affiliateRewriteSrc = fs.readFileSync(
+    path.join(root, "src/lib/affiliateRewrite.ts"),
+    "utf8"
+  );
+  assert.ok(affiliateRewriteSrc.includes('a.rel = "noopener noreferrer sponsored"'));
+  assert.ok(affiliateRewriteSrc.includes('a.setAttribute("data-affiliate", "1")'));
+  assert.ok(affiliateRewriteSrc.includes('a.getAttribute("data-monetization-sponsor") === "1"'));
+  assert.ok(analyticsSrc.includes("rewriteAffiliateAnchor(a, affiliateUrls)"));
+  assert.ok(analyticsSrc.includes('a.getAttribute("data-monetization-sponsor") === "1"'));
+  assert.ok(analyticsSrc.includes('anchor.getAttribute("data-monetization-sponsor") === "1"'));
   assert.ok(analyticsSrc.includes('window.dataLayer?.push(arguments)'));
   assert.ok(analyticsSrc.includes('if (eventName === "outbound_click" && params.plat)'));
 
@@ -1289,6 +1299,91 @@ test("Clarity unmask/mask attributes protect user email while unmasking public f
   assert.ok(/<main\b[^>]*data-clarity-unmask="true"/.test(layoutSrc));
   assert.ok(/<main\b[^>]*data-clarity-unmask="true"/.test(notFoundSrc));
   assert.ok(/<input[\s\S]*?type="email"[\s\S]*?data-clarity-mask="true"[\s\S]*?\/>/.test(proSrc));
+  // User email must never be interpolated into mailto: href attributes (prevents DOM attribute PII leakage)
+  assert.ok(!proSrc.includes("My email:"));
+});
+
+test("P1/P2 contracts: direct sponsor links are immune to affiliate rewrites, AdSense resets on re-consent, and Footer avoids dead CMP buttons", () => {
+  const root = process.cwd();
+
+  function createMockAnchor({ href, rel, attrs = {} }) {
+    const map = new Map(Object.entries({ href, ...attrs }));
+    const anchor = {
+      href,
+      rel,
+      getAttribute(name) {
+        return map.has(name) ? map.get(name) : null;
+      },
+      setAttribute(name, value) {
+        map.set(name, String(value));
+      },
+      removeAttribute(name) {
+        map.delete(name);
+      },
+    };
+    return anchor;
+  }
+
+  // Direct sponsor pointing at a tracked 16-platform domain (creem.io)
+  const sponsorAnchor = createMockAnchor({
+    href: "https://www.creem.io/?ref=direct_sponsor_deal",
+    rel: "noopener noreferrer sponsored",
+    attrs: {
+      "data-monetization-sponsor": "1",
+      "data-partner": "sponsor_creem",
+    },
+  });
+
+  // Case 1: affiliateUrls empty -> must NOT strip rel="sponsored" or overwrite data-partner
+  assert.equal(rewriteAffiliateAnchor(sponsorAnchor, { creem: "" }), false);
+  assert.equal(sponsorAnchor.href, "https://www.creem.io/?ref=direct_sponsor_deal");
+  assert.equal(sponsorAnchor.rel, "noopener noreferrer sponsored");
+  assert.equal(sponsorAnchor.getAttribute("data-partner"), "sponsor_creem");
+  assert.equal(sponsorAnchor.getAttribute("data-affiliate"), null);
+
+  // Case 2: affiliateUrls populated -> must NOT hijack sponsor href or data-partner
+  assert.equal(
+    rewriteAffiliateAnchor(sponsorAnchor, { creem: "https://creem.io/?via=affiliate_override" }),
+    false
+  );
+  assert.equal(sponsorAnchor.href, "https://www.creem.io/?ref=direct_sponsor_deal");
+  assert.equal(sponsorAnchor.rel, "noopener noreferrer sponsored");
+  assert.equal(sponsorAnchor.getAttribute("data-partner"), "sponsor_creem");
+
+  // Case 3: regular non-sponsor partner anchor IS rewritten normally
+  const regularAnchor = createMockAnchor({
+    href: "https://www.creem.io/",
+    rel: "noopener noreferrer",
+  });
+  assert.equal(
+    rewriteAffiliateAnchor(regularAnchor, { creem: "https://creem.io/?via=affiliate_override" }),
+    true
+  );
+  assert.equal(regularAnchor.href, "https://creem.io/?via=affiliate_override");
+  assert.equal(regularAnchor.rel, "noopener noreferrer sponsored");
+  assert.equal(regularAnchor.getAttribute("data-partner"), "creem");
+  assert.equal(regularAnchor.getAttribute("data-affiliate"), "1");
+
+  // Reset back when affiliateUrls cleared
+  assert.equal(rewriteAffiliateAnchor(regularAnchor, { creem: "" }), true);
+  assert.equal(regularAnchor.href, "https://www.creem.io/");
+  assert.equal(regularAnchor.rel, "noopener noreferrer");
+  assert.equal(regularAnchor.getAttribute("data-affiliate"), null);
+
+  // P2: MonetizationSlot resets pushedKeyRef on non-adsense state and caps mobile height to prevent CLS
+  const slotSrc = fs.readFileSync(path.join(root, "src/components/MonetizationSlot.tsx"), "utf8");
+  assert.ok(slotSrc.includes("pushedKeyRef.current = null;"));
+  assert.ok(slotSrc.includes("max-h-[120px]"));
+  assert.ok(slotSrc.includes("overflow-hidden"));
+  assert.ok(slotSrc.includes('data-full-width-responsive="false"'));
+
+  // P2: Footer hides Cookie Settings when useExternalCmp is true and no external CMP API exists
+  const footerSrc = fs.readFileSync(path.join(root, "src/components/Footer.tsx"), "utf8");
+  const consentLibSrc = fs.readFileSync(path.join(root, "src/lib/consent.ts"), "utf8");
+  assert.ok(footerSrc.includes("hasExternalCmpUi"));
+  assert.ok(footerSrc.includes("openExternalCmpPreferences"));
+  assert.ok(consentLibSrc.includes("showRevocationMessage"));
+  assert.ok(consentLibSrc.includes("__tcfapi"));
 });
 
 test("submit-indexnow extracts sitemap URLs and passes --dry-run cleanly", async () => {
@@ -1473,5 +1568,217 @@ test("Deploy scripts pass bash -n, use LF endings, wire atomic Nginx root, and l
     assert.equal(merged2.affiliateUrls.creem, "https://creem.io/?ref=keep");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("E2E atomic-release.sh: zero-downtime legacy rollback on old Nginx root + clean switch, sentinel verify, rates freshness & override", async () => {
+  const root = process.cwd();
+  const releaseScript = path.join(root, "deploy/atomic-release.sh");
+
+  let bashBin = "bash";
+  if (process.platform === "win32") {
+    const candidates = [];
+    try {
+      const gitExec = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
+      candidates.push(path.resolve(gitExec, "../../../bin/bash.exe"));
+    } catch {
+      // Ignore if git unavailable
+    }
+    candidates.push(
+      "C:\\Program Files\\Git\\bin\\bash.exe",
+      "C:\\Program Files (x86)\\Git\\bin\\bash.exe"
+    );
+    const found = candidates.find((p) => fs.existsSync(p));
+    assert.ok(found, "Git Bash executable not found for E2E atomic-release test");
+    bashBin = found;
+  }
+
+  const toPosix = (p) => (process.platform === "win32" ? p.replace(/\\/g, "/") : p);
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cfc-e2e-atomic-"));
+  const siteRoot = path.join(tmpRoot, "site");
+  const artifactDir = path.join(tmpRoot, "artifact");
+  fs.mkdirSync(siteRoot, { recursive: true });
+  fs.mkdirSync(artifactDir, { recursive: true });
+
+  // Build legacy flat site in siteRoot
+  fs.writeFileSync(path.join(siteRoot, "index.html"), '<!doctype html><html lang="en"><body>legacy-v0</body></html>', "utf8");
+  fs.writeFileSync(path.join(siteRoot, "zh.html"), '<!doctype html><html lang="zh-Hans"><body>legacy-zh</body></html>', "utf8");
+  fs.writeFileSync(
+    path.join(siteRoot, "tracking.json"),
+    JSON.stringify(
+      {
+        version: "v1.3",
+        affiliateUrls: { creem: "https://creem.io/?ref=live_rescue", paddle: "" },
+      },
+      null,
+      2
+    ),
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(siteRoot, "rates.json"),
+    JSON.stringify({ verifiedAt: "2025-01-01", platformRates: { paddle: { basePct: 0.05 } } }),
+    "utf8"
+  );
+  // Simulate a stray real directory named "current" to verify CURRENT_LINK symlink guard
+  fs.mkdirSync(path.join(siteRoot, "current"), { recursive: true });
+  fs.writeFileSync(path.join(siteRoot, "current", "stray.txt"), "stray", "utf8");
+
+  // Build fresh release artifact directory
+  fs.writeFileSync(path.join(artifactDir, "index.html"), '<!doctype html><html lang="en"><body>release-v2</body></html>', "utf8");
+  fs.writeFileSync(path.join(artifactDir, "zh.html"), '<!doctype html><html lang="zh-Hans"><body>release-zh-v2</body></html>', "utf8");
+  fs.copyFileSync(path.join(root, "public/tracking.json"), path.join(artifactDir, "tracking.json"));
+  fs.copyFileSync(path.join(root, "public/ads.txt"), path.join(artifactDir, "ads.txt"));
+  fs.writeFileSync(
+    path.join(artifactDir, "rates.json"),
+    JSON.stringify({
+      verifiedAt: "2026-12-08",
+      platformRates: {
+        paddle: { basePct: 0.05, baseFixed: 0.5 },
+        creem: { basePct: 0.039, baseFixed: 0.4 },
+      },
+    }),
+    "utf8"
+  );
+  fs.writeFileSync(path.join(artifactDir, "sitemap.xml"), "<urlset></urlset>", "utf8");
+  fs.writeFileSync(path.join(artifactDir, "robots.txt"), "User-agent: *\nAllow: /\n", "utf8");
+
+  // Local mock Nginx HTTP server whose docRoot can switch between flat siteRoot and siteRoot/current
+  let activeDocRoot = siteRoot;
+  const server = http.createServer((req, res) => {
+    const reqPath = (req.url || "/").split("?")[0];
+    if (reqPath === "/zh/") {
+      res.writeHead(301, { Location: "/zh" });
+      res.end();
+      return;
+    }
+
+    let filePath;
+    if (reqPath === "/") {
+      filePath = path.join(activeDocRoot, "index.html");
+    } else if (reqPath === "/zh") {
+      filePath = path.join(activeDocRoot, "zh.html");
+    } else {
+      filePath = path.join(activeDocRoot, reqPath.replace(/^\/+/, ""));
+    }
+
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(fs.readFileSync(filePath));
+    } else {
+      res.writeHead(404);
+      res.end("Not Found");
+    }
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+
+  const runRelease = (sha) =>
+    new Promise((resolve) => {
+      const child = spawn(bashBin, [toPosix(releaseScript), toPosix(artifactDir), sha], {
+        env: {
+          ...process.env,
+          MSYS: "winsymlinks:native",
+          SITE_ROOT: toPosix(siteRoot),
+          SITE_HOST: "www.creatorfeecalc.com",
+          SMOKE_SCHEME: "http",
+          SMOKE_HOST: "127.0.0.1",
+          SMOKE_PORT: String(port),
+          NGINX_CONF_PATH: toPosix(path.join(tmpRoot, "no-nginx.conf")),
+          NEEDSRADAR_API: toPosix(path.join(tmpRoot, "no-radar.py")),
+          NEEDSRADAR_DB: toPosix(path.join(tmpRoot, "no-radar.db")),
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (d) => (stdout += d.toString()));
+      child.stderr.on("data", (d) => (stderr += d.toString()));
+      child.on("close", (code) => resolve({ code, stdout, stderr }));
+    });
+
+  try {
+    // --- Scenario A: Old Nginx still points at flat siteRoot (NOT /current) ---
+    activeDocRoot = siteRoot;
+    const resA = await runRelease("sha-fail-001");
+    assert.notEqual(resA.code, 0, `Expected non-zero exit when Nginx root is still flat; stdout=${resA.stdout}`);
+    assert.ok(
+      resA.stderr.includes("sentinel") || resA.stderr.includes("atomic-release.txt"),
+      `Expected sentinel mismatch diagnostic, got: ${resA.stderr}`
+    );
+
+    // Crucial P0 verification: old site STILL serves HTTP 200 after rollback (zero 404 downtime!)
+    const homeAfterRollback = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(homeAfterRollback.status, 200);
+    assert.ok((await homeAfterRollback.text()).includes("legacy-v0"));
+
+    // tracking.json was losslessly rescued & forward-merged; shared/rates.json was NOT created
+    const rescuedTracking = JSON.parse(
+      fs.readFileSync(path.join(siteRoot, "shared/tracking.json"), "utf8")
+    );
+    assert.equal(rescuedTracking.affiliateUrls.creem, "https://creem.io/?ref=live_rescue");
+    assert.equal(rescuedTracking.useExternalCmp, false);
+    assert.equal(rescuedTracking.ads.enabled, false);
+    assert.equal(
+      fs.existsSync(path.join(siteRoot, "shared/rates.json")),
+      false,
+      "Legacy migration must NOT create shared/rates.json"
+    );
+
+    // Stray real directory "current" was backed up and replaced by clean symlink
+    assert.equal(fs.lstatSync(path.join(siteRoot, "current")).isSymbolicLink(), true);
+    const relEntries = fs.readdirSync(path.join(siteRoot, "releases"));
+    assert.ok(relEntries.some((name) => name.startsWith("stray-current-backup-")));
+    assert.ok(relEntries.some((name) => name.startsWith("legacy-pre-atomic-")));
+
+    // --- Scenario B: Nginx now points at siteRoot/current ---
+    activeDocRoot = path.join(siteRoot, "current");
+    const resB = await runRelease("sha-ok-002");
+    assert.equal(
+      resB.code,
+      0,
+      `Expected clean release pass when Nginx points to current.\nSTDOUT:\n${resB.stdout}\nSTDERR:\n${resB.stderr}`
+    );
+
+    const homeLive = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(homeLive.status, 200);
+    assert.ok((await homeLive.text()).includes("release-v2"));
+
+    const sentinelLive = await fetch(`http://127.0.0.1:${port}/.well-known/atomic-release.txt`);
+    assert.equal(sentinelLive.status, 200);
+    assert.equal((await sentinelLive.text()).trim(), "sha-ok-002");
+
+    // Live affiliateUrls still preserved; rates.json is fresh 2026-12-08 (not locked by 2025-01-01)
+    const trackingLive = await (await fetch(`http://127.0.0.1:${port}/tracking.json`)).json();
+    assert.equal(trackingLive.affiliateUrls.creem, "https://creem.io/?ref=live_rescue");
+
+    const ratesLive = await (await fetch(`http://127.0.0.1:${port}/rates.json`)).json();
+    assert.equal(ratesLive.verifiedAt, "2026-12-08");
+    assert.equal(ratesLive.platformRates.paddle.basePct, 0.05);
+
+    // Post-smoke cleanup removed legacy top-level flat files under siteRoot
+    assert.equal(fs.existsSync(path.join(siteRoot, "index.html")), false);
+    assert.equal(fs.existsSync(path.join(siteRoot, "zh.html")), false);
+    assert.equal(fs.existsSync(path.join(siteRoot, "rates.json")), false);
+
+    // --- Scenario B2: Explicit shared/rates.override.json overlays onto fresh release rates.json ---
+    fs.writeFileSync(
+      path.join(siteRoot, "shared/rates.override.json"),
+      JSON.stringify({ platformRates: { paddle: { basePct: 0.042 } } }),
+      "utf8"
+    );
+    const resB2 = await runRelease("sha-ok-003");
+    assert.equal(resB2.code, 0, `Expected pass with rates.override.json.\nSTDERR:\n${resB2.stderr}`);
+    const ratesOverridden = await (await fetch(`http://127.0.0.1:${port}/rates.json`)).json();
+    assert.equal(ratesOverridden.verifiedAt, "2026-12-08");
+    assert.equal(ratesOverridden.platformRates.paddle.basePct, 0.042);
+    assert.equal(ratesOverridden.platformRates.paddle.baseFixed, 0.5);
+    assert.equal(ratesOverridden.platformRates.creem.basePct, 0.039);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });

@@ -68,7 +68,10 @@ export function MonetizationSlot({ placement }: MonetizationSlotProps) {
   const mode = resolveMonetizationMode(tracking, consent, placement);
 
   useEffect(() => {
-    if (mode.kind !== "adsense") return;
+    if (mode.kind !== "adsense") {
+      pushedKeyRef.current = null;
+      return;
+    }
     ensureAdSenseScript(mode.clientId);
 
     const slotKey = `${mode.clientId}:${mode.slotId}:${placement}`;
@@ -138,17 +141,18 @@ export function MonetizationSlot({ placement }: MonetizationSlotProps) {
     <aside
       aria-label="Advertisement"
       data-monetization-slot={placement}
-      className="rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3 min-h-[112px] flex flex-col justify-center"
+      className="rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-2.5 min-h-[100px] max-h-[120px] overflow-hidden flex flex-col justify-center"
     >
-      <p className="mb-1.5 text-center text-[10px] font-medium uppercase tracking-widest text-slate-400">
+      <p className="mb-1 text-center text-[10px] font-medium uppercase tracking-widest text-slate-400">
         Advertisement
       </p>
       <ins
-        className="adsbygoogle block w-full min-h-[90px]"
+        className="adsbygoogle block w-full h-[90px] max-h-[90px] overflow-hidden"
+        style={{ display: "block", width: "100%", height: "90px" }}
         data-ad-client={mode.clientId}
         data-ad-slot={mode.slotId}
         data-ad-format="horizontal"
-        data-full-width-responsive="true"
+        data-full-width-responsive="false"
       />
     </aside>
   );

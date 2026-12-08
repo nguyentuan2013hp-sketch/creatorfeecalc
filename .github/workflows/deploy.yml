@@ -139,8 +139,9 @@ jobs:
           SSH_OPTS=(-i "${KEY_PATH}" -p "${PORT}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
           SCP_OPTS=(-i "${KEY_PATH}" -P "${PORT}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
 
-          ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "mkdir -p '${REMOTE_TMP}'"
+          ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "mkdir -p '${REMOTE_TMP}/nginx'"
           scp "${SCP_OPTS[@]}" release-bundle.tar.gz deploy/bootstrap-site.sh deploy/atomic-release.sh "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}/"
+          scp "${SCP_OPTS[@]}" deploy/nginx/creatorfeecalc.conf "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}/nginx/"
 
           ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s -- "${REMOTE_TMP}" "${RELEASE_SHA}" <<'REMOTE_EOF'
           set -euo pipefail
@@ -148,7 +149,8 @@ jobs:
           RELEASE_SHA="$2"
           chmod +x "${REMOTE_TMP}/bootstrap-site.sh" "${REMOTE_TMP}/atomic-release.sh"
           "${REMOTE_TMP}/bootstrap-site.sh"
-          "${REMOTE_TMP}/atomic-release.sh" "${REMOTE_TMP}/release-bundle.tar.gz" "${RELEASE_SHA}"
+          NGINX_CONF_SOURCE="${REMOTE_TMP}/nginx/creatorfeecalc.conf" \
+            "${REMOTE_TMP}/atomic-release.sh" "${REMOTE_TMP}/release-bundle.tar.gz" "${RELEASE_SHA}"
           rm -rf "${REMOTE_TMP}"
           REMOTE_EOF
 
