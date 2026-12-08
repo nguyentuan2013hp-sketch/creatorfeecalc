@@ -10,9 +10,10 @@
 #   SMOKE_HOST        127.0.0.1
 #   SMOKE_PORT        443
 #   KEEP_RELEASES     5
-#   NGINX_CONF_PATH    ""                            (auto-detects /etc/nginx/{sites-available,sites-enabled,conf.d}/creatorfeecalc.conf)
-#   NGINX_CONF_SOURCE  ""                            (auto-detects bundled deploy/nginx/creatorfeecalc.conf)
-#   NGINX_SYNC_WRAPPER /usr/local/sbin/cfc-sync-nginx (root-owned least-privilege Nginx sync wrapper)
+#   NGINX_CONF_PATH      ""                            (auto-detects /etc/nginx/{sites-available,sites-enabled,conf.d}/creatorfeecalc.conf)
+#   NGINX_CONF_SOURCE    ""                            (auto-detects bundled deploy/nginx/creatorfeecalc.conf)
+#   NGINX_SYNC_WRAPPER   /usr/local/sbin/cfc-sync-nginx (root-owned least-privilege Nginx sync wrapper)
+#   CFC_NGINX_BACKUP_DIR /var/backups/cfc-nginx        (dedicated off-tree Nginx backup dir; never pollutes sites-enabled/)
 #   NEEDSRADAR_API    /opt/needsradar/current/engine/personal_api.py
 #   NEEDSRADAR_DB     /root/projects/demand-radar-research/radar_database.db
 set -euo pipefail
@@ -36,6 +37,7 @@ KEEP_RELEASES="${KEEP_RELEASES:-5}"
 NGINX_CONF_PATH="${NGINX_CONF_PATH:-}"
 NGINX_CONF_SOURCE="${NGINX_CONF_SOURCE:-}"
 NGINX_SYNC_WRAPPER="${NGINX_SYNC_WRAPPER:-/usr/local/sbin/cfc-sync-nginx}"
+CFC_NGINX_BACKUP_DIR="${CFC_NGINX_BACKUP_DIR:-/var/backups/cfc-nginx}"
 
 NEEDSRADAR_API="${NEEDSRADAR_API:-/opt/needsradar/current/engine/personal_api.py}"
 NEEDSRADAR_DB="${NEEDSRADAR_DB:-/root/projects/demand-radar-research/radar_database.db}"
@@ -447,7 +449,7 @@ maybe_upgrade_legacy_nginx_conf() {
 
     local install_src="${NGINX_CONF_SOURCE}"
     case "${install_src}" in
-      /tmp/creatorfeecalc-release-*|"${SITE_ROOT}"/*)
+      /tmp/creatorfeecalc-release-*/*|"${SITE_ROOT}"/*)
         if [ -L "${install_src}" ]; then
           NGINX_WRAPPER_STAGE_FILE="${SITE_ROOT}/.deploy-staging-nginx-src-$$.conf"
           cp -L "${install_src}" "${NGINX_WRAPPER_STAGE_FILE}"
@@ -486,8 +488,18 @@ maybe_upgrade_legacy_nginx_conf() {
     fi
   fi
 
+  # Resolve symlink target (e.g. sites-enabled -> sites-available) to preserve symlink structure
+  if [ -L "${conf_file}" ]; then
+    conf_file="$(readlink -f "${conf_file}")"
+  fi
+
+  # Store backups in dedicated off-tree directory (NEVER inside sites-enabled/ or conf.d/)
   NGINX_TARGET_CONF="${conf_file}"
-  NGINX_BACKUP_FILE="${conf_file}.bak.atomic-$(date -u +%Y%m%dT%H%M%SZ)"
+  if ! run_nginx_priv mkdir -p "${CFC_NGINX_BACKUP_DIR}"; then
+    rollback_and_fail "Failed to create Nginx backup directory ${CFC_NGINX_BACKUP_DIR}"
+  fi
+  run_nginx_priv chmod 0700 "${CFC_NGINX_BACKUP_DIR}" >/dev/null 2>&1 || true
+  NGINX_BACKUP_FILE="${CFC_NGINX_BACKUP_DIR}/creatorfeecalc.conf.bak.atomic-$(date -u +%Y%m%dT%H%M%SZ)-$$"
   log "Detected legacy Nginx root (${SITE_ROOT}) in ${conf_file}; upgrading smoothly to ${SITE_ROOT}/current..."
 
   if ! run_nginx_priv cp -a "${conf_file}" "${NGINX_BACKUP_FILE}"; then
@@ -684,7 +696,9 @@ smoke_curl() {
     args+=(-H "Host: ${SITE_HOST}")
   fi
 
-  curl "${args[@]}" "${url}" || printf '000'
+  local http_code
+  http_code="$(curl "${args[@]}" "${url}" 2>/dev/null || true)"
+  printf '%s' "${http_code:-000}"
 }
 
 SMOKE_TMP_DIR="$(mktemp -d)"

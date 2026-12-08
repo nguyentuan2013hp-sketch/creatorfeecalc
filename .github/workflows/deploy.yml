@@ -135,10 +135,10 @@ jobs:
 
           ssh-keyscan -p "${PORT}" -H "${DEPLOY_HOST}" >> "${SSH_DIR}/known_hosts" 2>/dev/null || true
 
-          REMOTE_TMP="/tmp/creatorfeecalc-release-${RELEASE_SHA}"
           SSH_OPTS=(-i "${KEY_PATH}" -p "${PORT}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
           SCP_OPTS=(-i "${KEY_PATH}" -P "${PORT}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
 
+          REMOTE_TMP="$(ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "mktemp -d /tmp/creatorfeecalc-release-XXXXXX")"
           ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "mkdir -p '${REMOTE_TMP}/nginx'"
           scp "${SCP_OPTS[@]}" release-bundle.tar.gz deploy/bootstrap-site.sh deploy/atomic-release.sh "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}/"
           scp "${SCP_OPTS[@]}" deploy/nginx/creatorfeecalc.conf "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}/nginx/"
@@ -147,11 +147,11 @@ jobs:
           set -euo pipefail
           REMOTE_TMP="$1"
           RELEASE_SHA="$2"
+          trap 'rm -rf "${REMOTE_TMP}"' EXIT
           chmod +x "${REMOTE_TMP}/bootstrap-site.sh" "${REMOTE_TMP}/atomic-release.sh"
           "${REMOTE_TMP}/bootstrap-site.sh"
           NGINX_CONF_SOURCE="${REMOTE_TMP}/nginx/creatorfeecalc.conf" \
             "${REMOTE_TMP}/atomic-release.sh" "${REMOTE_TMP}/release-bundle.tar.gz" "${RELEASE_SHA}"
-          rm -rf "${REMOTE_TMP}"
           REMOTE_EOF
 
       - name: Stage 4 - Optional Cloudflare edge cache purge
@@ -174,7 +174,8 @@ jobs:
             -X POST "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" \
             -H "Authorization: Bearer ${CF_CACHE_PURGE_TOKEN}" \
             -H "Content-Type: application/json" \
-            --data '{"purge_everything":true}' || printf '000')"
+            --data '{"purge_everything":true}' || true)"
+          HTTP_CODE="${HTTP_CODE:-000}"
 
           if [ "${HTTP_CODE}" = "200" ] && grep -Eq '"success"[[:space:]]*:[[:space:]]*true' "${RESP_FILE}"; then
             echo "Cloudflare edge cache purge succeeded (HTTP 200)."

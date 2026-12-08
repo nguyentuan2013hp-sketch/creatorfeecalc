@@ -66,6 +66,10 @@ test("All deploy/*.sh scripts use strict LF line endings, pass bash -n, and upho
 
   const gitattributes = fs.readFileSync(path.join(root, ".gitattributes"), "utf8");
   assert.ok(gitattributes.includes("*.sh text eol=lf"));
+  assert.ok(gitattributes.includes("*.conf text eol=lf"));
+
+  const nginxRaw = fs.readFileSync(path.join(root, "deploy/nginx/creatorfeecalc.conf"));
+  assert.equal(nginxRaw.includes(0x0d), false, "creatorfeecalc.conf must have 0 CR bytes (strict LF)");
 
   const provisionSrc = fs.readFileSync(path.join(root, "deploy/provision-deploy-user.sh"), "utf8");
   assert.ok(provisionSrc.includes("/usr/local/sbin/cfc-sync-nginx"));
@@ -73,8 +77,11 @@ test("All deploy/*.sh scripts use strict LF line endings, pass bash -n, and upho
   assert.ok(provisionSrc.includes("visudo -cf"));
   assert.ok(provisionSrc.includes("NOPASSWD: ${WRAPPER_PATH}"));
   assert.ok(provisionSrc.includes("ssh-keygen -t ed25519"));
+  assert.ok(provisionSrc.includes("usermod -p '*'"));
+  assert.equal(provisionSrc.includes("passwd -l"), false, "Must use usermod -p '*' instead of passwd -l");
+  assert.ok(provisionSrc.includes("--show-key"));
+  assert.ok(provisionSrc.includes(".creatorfeecalc-deploy.tmp.XXXXXX"));
   assert.ok(provisionSrc.includes("Refusing symlink source config"));
-  assert.ok(provisionSrc.includes("/tmp/creatorfeecalc-release-*/*|/var/www/creatorfeecalc/*"));
   assert.ok(provisionSrc.includes("DEPLOY_HOST"));
   assert.ok(provisionSrc.includes("DEPLOY_USER"));
   assert.ok(provisionSrc.includes("DEPLOY_SSH_KEY"));
@@ -89,6 +96,11 @@ test("All deploy/*.sh scripts use strict LF line endings, pass bash -n, and upho
     false,
     "atomic-release.sh must never execute `sudo -n true`"
   );
+  assert.equal(
+    atomicCodeLines.includes("${conf_file}.bak."),
+    false,
+    "atomic-release.sh must never place .bak files inside sites-enabled/ or conf.d/"
+  );
 
   const deployWorkflowSrc = fs.readFileSync(
     path.join(root, ".github/workflows/deploy.yml"),
@@ -98,6 +110,9 @@ test("All deploy/*.sh scripts use strict LF line endings, pass bash -n, and upho
   assert.ok(deployWorkflowSrc.includes("CF_CACHE_PURGE_TOKEN"));
   assert.ok(deployWorkflowSrc.includes("/purge_cache"));
   assert.ok(deployWorkflowSrc.includes("Skipping Cloudflare edge cache purge"));
+  assert.ok(deployWorkflowSrc.includes("mktemp -d /tmp/creatorfeecalc-release-XXXXXX"));
+  assert.ok(deployWorkflowSrc.includes("trap 'rm -rf \"${REMOTE_TMP}\"' EXIT"));
+  assert.ok(deployWorkflowSrc.includes('HTTP_CODE="${HTTP_CODE:-000}"'));
 });
 
 test("bootstrap-site.sh exits 0 cleanly as non-root without /var/log/nginx write permission", async () => {
@@ -384,26 +399,40 @@ test("atomic-release.sh upgrades legacy Nginx via cfc-sync-nginx under restricte
   }
 });
 
-test("deploy/nginx/creatorfeecalc.conf maps Cloudflare real IP and preserves security headers in every add_header location", () => {
+test("deploy/nginx/creatorfeecalc.conf verifies Cloudflare IP ranges, avoids duplicate Cache-Control, caches static media, and preserves security headers", () => {
   const root = process.cwd();
   const conf = fs.readFileSync(path.join(root, "deploy/nginx/creatorfeecalc.conf"), "utf8");
 
-  // 1. Cloudflare CF-Connecting-IP mapping for rate limits and structured logs
-  assert.match(conf, /map\s+\$http_cf_connecting_ip\s+\$cfc_limit_key\s*\{[\s\S]*?""\s+\$binary_remote_addr;[\s\S]*?default\s+\$http_cf_connecting_ip;[\s\S]*?\}/);
-  assert.match(conf, /map\s+\$http_cf_connecting_ip\s+\$cfc_client_ip\s*\{[\s\S]*?""\s+\$remote_addr;[\s\S]*?default\s+\$http_cf_connecting_ip;[\s\S]*?\}/);
+  // 1. Anti-spoof Cloudflare geo + CF-Connecting-IP mapping for rate limits and structured logs
+  assert.match(conf, /geo\s+\$is_cloudflare_ip\s*\{[\s\S]*?default\s+0;[\s\S]*?173\.245\.48\.0\/20\s+1;[\s\S]*?2606:4700::\/32\s+1;[\s\S]*?\}/);
+  assert.match(
+    conf,
+    /map\s+"\$is_cloudflare_ip:\$http_cf_connecting_ip"\s+\$cfc_limit_key\s*\{[\s\S]*?~\^1:\(\.\+\)\$\s+\$1;[\s\S]*?default\s+\$binary_remote_addr;[\s\S]*?\}/
+  );
+  assert.match(
+    conf,
+    /map\s+"\$is_cloudflare_ip:\$http_cf_connecting_ip"\s+\$cfc_client_ip\s*\{[\s\S]*?~\^1:\(\.\+\)\$\s+\$1;[\s\S]*?default\s+\$remote_addr;[\s\S]*?\}/
+  );
   assert.ok(conf.includes("limit_req_zone $cfc_limit_key zone=cfc_waitlist_limit:10m rate=5r/m;"));
   assert.ok(conf.includes("limit_req_zone $cfc_limit_key zone=cfc_event_limit:10m rate=60r/m;"));
   assert.equal(conf.includes("limit_req_zone $binary_remote_addr"), false);
   assert.ok(conf.includes("log_format cfc_event_log '$time_iso8601\\t$cfc_client_ip\\t"));
   assert.ok(conf.includes('log_format cfc_waitlist_log escape=json \'{"time":"$time_iso8601","ip":"$cfc_client_ip"'));
 
-  // 2. HTML root location enforces immediate revalidation under Cloudflare Orange-Cloud
+  // 2. No duplicate expires 1y + Cache-Control in /_next/static/; static media/fonts cached for 1d
+  assert.equal(conf.includes("expires 1y;"), false, "Remove duplicate expires 1y alongside Cache-Control");
+  assert.match(
+    conf,
+    /location\s+~\*\s+\\\.\(\?:ico\|png\|jpe\?g\|webp\|avif\|gif\|svg\|woff2\?\)\$\s*\{[\s\S]*?add_header\s+Cache-Control\s+"public, max-age=86400"\s+always;/
+  );
+
+  // 3. HTML root location enforces immediate revalidation under Cloudflare Orange-Cloud
   assert.match(
     conf,
     /location\s+\/\s*\{[\s\S]*?add_header\s+Cache-Control\s+"public, max-age=0, must-revalidate"\s+always;/
   );
 
-  // 3. Parse every `location ... { ... }` block (and any nested `if (...) { ... }` block) that uses `add_header`
+  // 4. Parse every `location ... { ... }` block (and any nested `if (...) { ... }` block) that uses `add_header`
   //    and assert none of them drop the 3 baseline security headers.
   const requiredHeaders = [
     'add_header X-Content-Type-Options "nosniff" always;',
@@ -439,7 +468,7 @@ test("deploy/nginx/creatorfeecalc.conf maps Cloudflare real IP and preserves sec
   };
 
   const locationBlocks = extractBlocks(conf, /location\s+[^{]+\{/g);
-  assert.ok(locationBlocks.length >= 8, "Expected at least 8 location blocks in creatorfeecalc.conf");
+  assert.ok(locationBlocks.length >= 9, "Expected at least 9 location blocks in creatorfeecalc.conf");
 
   let checkedLocationCount = 0;
   for (const loc of locationBlocks) {
@@ -467,5 +496,122 @@ test("deploy/nginx/creatorfeecalc.conf maps Cloudflare real IP and preserves sec
     }
   }
 
-  assert.ok(checkedLocationCount >= 8, `Expected >= 8 locations with add_header, checked ${checkedLocationCount}`);
+  assert.ok(checkedLocationCount >= 9, `Expected >= 9 locations with add_header, checked ${checkedLocationCount}`);
+});
+
+test("cfc-sync-nginx --install blocks malicious Nginx directives and never pollutes sites-enabled/ with .bak files", async () => {
+  const root = process.cwd();
+  const bashBin = resolveBashBin();
+  const provisionSrc = fs.readFileSync(path.join(root, "deploy/provision-deploy-user.sh"), "utf8");
+
+  // Extract the exact embedded cfc-sync-nginx body from deploy/provision-deploy-user.sh
+  const bodyMatch = provisionSrc.match(/cat <<'WRAPPER_EOF'\n([\s\S]*?)\nWRAPPER_EOF/);
+  assert.ok(bodyMatch, "Could not extract embedded cfc-sync-nginx script from provision-deploy-user.sh");
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cfc-sync-security-"));
+  const etcNginx = path.join(tmpRoot, "etc-nginx");
+  const sitesEnabled = path.join(etcNginx, "sites-enabled");
+  const backupDir = path.join(tmpRoot, "backups");
+  const allowedReleaseDir = path.join(tmpRoot, "release-test123");
+  const mockBin = path.join(tmpRoot, "mock-bin");
+  const wrapperScript = path.join(tmpRoot, "cfc-sync-nginx");
+
+  fs.mkdirSync(sitesEnabled, { recursive: true });
+  fs.mkdirSync(backupDir, { recursive: true });
+  fs.mkdirSync(allowedReleaseDir, { recursive: true });
+  fs.mkdirSync(mockBin, { recursive: true });
+
+  const fullWrapper = [
+    "#!/usr/bin/env bash",
+    "set -euo pipefail",
+    'DEFAULT_SITE_ROOT="/var/www/creatorfeecalc"',
+    `DEFAULT_BACKUP_DIR="${toPosix(backupDir)}"`,
+    bodyMatch[1],
+    "",
+  ].join("\n");
+  fs.writeFileSync(wrapperScript, fullWrapper, "utf8");
+  fs.chmodSync(wrapperScript, 0o755);
+
+  // Verify extracted wrapper passes bash -n
+  execFileSync(bashBin, ["-n", wrapperScript], { stdio: "pipe" });
+
+  // Mock nginx & systemctl in mockBin
+  for (const binName of ["nginx", "systemctl"]) {
+    const p = path.join(mockBin, binName);
+    fs.writeFileSync(p, "#!/usr/bin/env bash\nexit 0\n", "utf8");
+    fs.chmodSync(p, 0o755);
+  }
+
+  const targetConf = path.join(sitesEnabled, "creatorfeecalc.conf");
+  const originalContent = "# original-sentinel-config\nserver { root /var/www/creatorfeecalc; }\n";
+  fs.writeFileSync(targetConf, originalContent, "utf8");
+
+  const wrapperEnv = {
+    ...process.env,
+    CFC_SITE_ROOT: "/var/www/creatorfeecalc",
+    CFC_NGINX_ETC_DIR: toPosix(etcNginx),
+    CFC_NGINX_BACKUP_DIR: toPosix(backupDir),
+    CFC_ALLOWED_TMP_PREFIX: toPosix(path.join(tmpRoot, "release-")),
+    CFC_TEST_PATH: toPosix(mockBin),
+  };
+
+  try {
+    // 1. Every malicious privilege-escalation config MUST be rejected without modifying targetConf
+    const maliciousPayloads = [
+      { name: "access_log_cron", content: "server {\n    access_log /etc/cron.d/pwn pwn;\n}\n" },
+      { name: "error_log_ssh", content: "server {\n    error_log /root/.ssh/authorized_keys warn;\n}\n" },
+      { name: "include_shadow", content: "include /etc/shadow;\n" },
+      { name: "load_module", content: "load_module /tmp/evil.so;\n" },
+      { name: "user_root", content: "user root;\n" },
+      { name: "root_etc", content: "server {\n    root /etc;\n}\n" },
+      { name: "proxy_pass_evil", content: "server {\n    location / { proxy_pass http://evil.com; }\n}\n" },
+      { name: "ssl_cert_escape", content: "server {\n    ssl_certificate /etc/letsencrypt/live/../../etc/shadow;\n}\n" },
+    ];
+
+    for (const payload of maliciousPayloads) {
+      const badFile = path.join(allowedReleaseDir, `${payload.name}.conf`);
+      fs.writeFileSync(badFile, payload.content, "utf8");
+      const res = await runBashScript(bashBin, wrapperScript, ["--install", toPosix(badFile)], wrapperEnv);
+      assert.notEqual(
+        res.code,
+        0,
+        `Expected malicious payload '${payload.name}' to be REJECTED, but exited 0!\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`
+      );
+      assert.equal(
+        fs.readFileSync(targetConf, "utf8"),
+        originalContent,
+        `Target config was mutated on rejected payload '${payload.name}'!`
+      );
+    }
+
+    // 2. Valid production deploy/nginx/creatorfeecalc.conf MUST succeed, keep sites-enabled/ clean (0 .bak files),
+    //    and store the backup exclusively inside CFC_NGINX_BACKUP_DIR.
+    const validSrc = path.join(allowedReleaseDir, "creatorfeecalc.conf");
+    const prodConfContent = fs.readFileSync(path.join(root, "deploy/nginx/creatorfeecalc.conf"), "utf8");
+    fs.writeFileSync(validSrc, prodConfContent, "utf8");
+
+    const okRes = await runBashScript(bashBin, wrapperScript, ["--install", toPosix(validSrc)], wrapperEnv);
+    assert.equal(
+      okRes.code,
+      0,
+      `Expected valid creatorfeecalc.conf install to succeed.\nSTDOUT:\n${okRes.stdout}\nSTDERR:\n${okRes.stderr}`
+    );
+
+    const enabledEntries = fs.readdirSync(sitesEnabled);
+    assert.deepEqual(
+      enabledEntries,
+      ["creatorfeecalc.conf"],
+      `sites-enabled/ must contain ONLY creatorfeecalc.conf (0 .bak files), found: ${enabledEntries.join(", ")}`
+    );
+
+    assert.equal(fs.readFileSync(targetConf, "utf8"), prodConfContent);
+
+    const backupEntries = fs
+      .readdirSync(backupDir)
+      .filter((name) => name.startsWith("creatorfeecalc.conf.bak."));
+    assert.equal(backupEntries.length, 1, `Expected 1 backup in ${backupDir}, found: ${backupEntries.join(", ")}`);
+    assert.equal(fs.readFileSync(path.join(backupDir, backupEntries[0]), "utf8"), originalContent);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 });
