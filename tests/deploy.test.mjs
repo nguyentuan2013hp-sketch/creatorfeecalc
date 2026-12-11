@@ -573,6 +573,39 @@ test("deploy/nginx/creatorfeecalc.conf verifies Cloudflare IP ranges, avoids dup
   }
 
   assert.ok(checkedLocationCount >= 9, `Expected >= 9 locations with add_header, checked ${checkedLocationCount}`);
+
+  // 5. Nginx 1.24 compatibility (`listen 443 ssl http2;` without `http2 on;`) & Certbot webroot (/var/www/certbot)
+  assert.equal(/^\s*http2\s+on;/m.test(conf), false, "Must not use Nginx 1.25.1+ `http2 on;` directive");
+  assert.equal(
+    (conf.match(/^\s*listen\s+443\s+ssl\s+http2;/gm) || []).length,
+    2,
+    "Expected 2 `listen 443 ssl http2;` directives across apex and www HTTPS server blocks"
+  );
+  assert.equal(
+    (conf.match(/^\s*listen\s+\[::\]:443\s+ssl\s+http2;/gm) || []).length,
+    2,
+    "Expected 2 `listen [::]:443 ssl http2;` directives across apex and www HTTPS server blocks"
+  );
+
+  const acmeMatches = conf.match(
+    /location\s+\^~\s+\/\.well-known\/acme-challenge\/\s*\{[^}]*root\s+\/var\/www\/certbot;[^}]*default_type\s+text\/plain;[^}]*try_files\s+\$uri\s+=404;[^}]*\}/g
+  );
+  assert.equal(
+    acmeMatches ? acmeMatches.length : 0,
+    3,
+    "Expected 3 `location ^~ /.well-known/acme-challenge/` blocks with `root /var/www/certbot;` across 80 and both 443 server blocks"
+  );
+
+  const serverBlocks = extractBlocks(conf, /server\s*\{/g);
+  const apex443Block = serverBlocks.find(
+    (blk) => blk.body.includes("listen 443 ssl http2;") && blk.body.includes("server_name creatorfeecalc.com;")
+  );
+  assert.ok(apex443Block, "Expected apex 443 server block");
+  assert.match(
+    apex443Block.body,
+    /location\s+\/\s*\{\s*return\s+301\s+https:\/\/www\.creatorfeecalc\.com\$request_uri;\s*\}/,
+    "Apex 443 server block must wrap redirect in `location /` so top-level return 301 does not hijack ACME challenges"
+  );
 });
 
 test("cfc-sync-nginx --install enforces ngx_conf_read_token lexical parity, context-aware allowlist, dir_fd symlink defense, fail-closed python3 check, and clean 0644/symlink rollback", async () => {
@@ -868,6 +901,29 @@ test("cfc-sync-nginx --install enforces ngx_conf_read_token lexical parity, cont
         name: "quoted_access_log_pwn",
         content: 'server {\n    "access_log" "/etc/cron.d/pwn";\n}\n',
       },
+
+      // [Certbot webroot scope] /var/www/certbot is ONLY allowed directly inside `location ^~ /.well-known/acme-challenge/`
+      {
+        name: "root_certbot_server_toplevel",
+        content: "server {\n    root /var/www/certbot;\n}\n",
+      },
+      {
+        name: "root_certbot_location_slash",
+        content: "server {\n    location / {\n        root /var/www/certbot;\n    }\n}\n",
+      },
+      {
+        name: "root_certbot_location_no_modifier",
+        content: "server {\n    location /.well-known/acme-challenge/ {\n        root /var/www/certbot;\n    }\n}\n",
+      },
+      {
+        name: "root_certbot_location_exact_modifier",
+        content: "server {\n    location = /.well-known/acme-challenge/ {\n        root /var/www/certbot;\n    }\n}\n",
+      },
+      {
+        name: "root_certbot_nested_if",
+        content:
+          "server {\n    location ^~ /.well-known/acme-challenge/ {\n        if ($request_method = GET) {\n            root /var/www/certbot;\n        }\n    }\n}\n",
+      },
     ];
 
     for (const payload of maliciousPayloads) {
@@ -954,6 +1010,12 @@ test("cfc-sync-nginx --install enforces ngx_conf_read_token lexical parity, cont
 
     // 4. Valid production deploy/nginx/creatorfeecalc.conf MUST succeed, keep sites-enabled/ clean (0 .bak files),
     //    and store the backup exclusively inside BACKUP_DIR.
+    assert.ok(prodConfContent.includes("listen 443 ssl http2;"));
+    assert.equal(
+      (prodConfContent.match(/location \^~ \/\.well-known\/acme-challenge\/ \{\s*root \/var\/www\/certbot;/g) || [])
+        .length,
+      3
+    );
     const okRes = await runBashScript(bashBin, wrapperScript, ["--install", posixValidSrc], wrapperEnv);
     assert.equal(
       okRes.code,

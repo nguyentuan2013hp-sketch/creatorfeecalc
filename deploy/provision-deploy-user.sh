@@ -650,6 +650,8 @@ LISTEN_ADDR_RE = re.compile(r"^(?:127\.0\.0\.1:[0-9]{1,5}|[0-9]{1,5}|\[::\]:[0-9
 SIZE_RE = re.compile(r"^[0-9]+[kKmM]?$")
 
 ALLOWED_ROOTS = {site_root, f"{site_root}/current"}
+CERTBOT_WEBROOT = "/var/www/certbot"
+ACME_LOCATION_ARGS = ["^~", "/.well-known/acme-challenge/"]
 ALLOWED_PROXY_PASS = "http://127.0.0.1:18089/_waitlist_sink"
 ERROR_LOG_LEVELS = {"debug", "info", "notice", "warn", "error", "crit", "alert", "emerg"}
 HTTP_METHODS = {
@@ -717,10 +719,10 @@ LIMIT_EXCEPT_ALLOWED_DIRECTIVES = {
     "access_log",
 }
 
-block_stack = ["TOP"]
+block_stack = [("TOP", [])]
 
 for ev_type, raw_tokens in events:
-    ctx = block_stack[-1]
+    ctx, ctx_args = block_stack[-1]
 
     if ev_type == "BLOCK_END":
         if len(block_stack) <= 1:
@@ -756,15 +758,15 @@ for ev_type, raw_tokens in events:
             if directive == "geo":
                 if len(args) not in (1, 2) or not all(VAR_RE.fullmatch(a) for a in args):
                     reject(f"Invalid geo block header arguments: {args}")
-                block_stack.append("geo")
+                block_stack.append(("geo", args))
             elif directive == "map":
                 if len(args) != 2 or args[0] == "" or not VAR_RE.fullmatch(args[1]):
                     reject(f"Invalid map block header arguments: {args}")
-                block_stack.append("map")
+                block_stack.append(("map", args))
             elif directive == "server":
                 if len(args) != 0:
                     reject(f"server block takes 0 arguments, got: {args}")
-                block_stack.append("server")
+                block_stack.append(("server", args))
             else:
                 reject(f"Block directive '{directive}' is not allowed at TOP context.")
         else:
@@ -828,19 +830,19 @@ for ev_type, raw_tokens in events:
                     reject(f"Invalid location modifier: {args}")
             else:
                 reject(f"Invalid location argument count: {args}")
-            block_stack.append("location")
+            block_stack.append(("location", args))
         elif directive == "if":
             if ctx not in ("server", "location"):
                 reject(f"'if' block is not allowed inside '{ctx}'.")
             if len(args) < 1 or not args[0].startswith("(") or not args[-1].endswith(")"):
                 reject(f"Invalid 'if' condition syntax: {args}")
-            block_stack.append("if")
+            block_stack.append(("if", args))
         elif directive == "limit_except":
             if ctx != "location":
                 reject(f"'limit_except' block is only allowed inside 'location', not '{ctx}'.")
             if len(args) < 1 or not all(m in HTTP_METHODS for m in args):
                 reject(f"Invalid HTTP methods in limit_except: {args}")
-            block_stack.append("limit_except")
+            block_stack.append(("limit_except", args))
         else:
             reject(f"Block directive '{directive}' is not allowed inside '{ctx}'.")
         continue
@@ -865,8 +867,11 @@ for ev_type, raw_tokens in events:
 
     # Sensitive directive argument allowlists
     if directive == "root":
-        if len(args) != 1 or ".." in args[0] or args[0] not in ALLOWED_ROOTS:
-            reject(f"root target not in allowlist ({sorted(ALLOWED_ROOTS)}): {args}")
+        allowed_roots = set(ALLOWED_ROOTS)
+        if ctx == "location" and ctx_args == ACME_LOCATION_ARGS:
+            allowed_roots.add(CERTBOT_WEBROOT)
+        if len(args) != 1 or ".." in args[0] or args[0] not in allowed_roots:
+            reject(f"root target not in allowlist ({sorted(allowed_roots)}): {args}")
 
     elif directive == "access_log":
         if args == ["off"]:
@@ -932,7 +937,7 @@ for ev_type, raw_tokens in events:
         reject(f"Directive '{directive}' missing required arguments.")
 
 if len(block_stack) != 1:
-    reject(f"Unclosed block(s) at EOF: {block_stack[1:]}")
+    reject(f"Unclosed block(s) at EOF: {[b[0] for b in block_stack[1:]]}")
 PYVALIDATE
 }
 
