@@ -33,20 +33,23 @@ detect_nginx_owner() {
 
 log "Ensuring atomic directory layout under ${SITE_ROOT}..."
 mkdir -p "${SITE_ROOT}/releases" "${SITE_ROOT}/shared" "${SITE_ROOT}/.well-known/acme-challenge"
-chmod 755 "${SITE_ROOT}" "${SITE_ROOT}/releases" "${SITE_ROOT}/shared"
+chmod 755 "${SITE_ROOT}" "${SITE_ROOT}/releases" "${SITE_ROOT}/shared" 2>/dev/null || true
 
 detect_nginx_owner
 
-if [ -d "${LOG_DIR}" ] || [ "$(id -u)" -eq 0 ]; then
+NGINX_LOG_FILES=(
+  creatorfeecalc-access.log
+  creatorfeecalc-error.log
+  creatorfeecalc-events.log
+  creatorfeecalc-waitlist.log
+)
+
+if [ "$(id -u)" -eq 0 ]; then
   mkdir -p "${LOG_DIR}"
-  for logfile in \
-    creatorfeecalc-access.log \
-    creatorfeecalc-error.log \
-    creatorfeecalc-events.log \
-    creatorfeecalc-waitlist.log; do
+  for logfile in "${NGINX_LOG_FILES[@]}"; do
     touch "${LOG_DIR}/${logfile}"
     chmod 640 "${LOG_DIR}/${logfile}" 2>/dev/null || chmod 644 "${LOG_DIR}/${logfile}" || true
-    if [ "$(id -u)" -eq 0 ] && [ -n "${NGINX_USER}" ]; then
+    if [ -n "${NGINX_USER}" ]; then
       if [ -n "${NGINX_GROUP}" ] && getent group "${NGINX_GROUP}" >/dev/null 2>&1; then
         chown "${NGINX_USER}:${NGINX_GROUP}" "${LOG_DIR}/${logfile}" || true
       else
@@ -56,7 +59,29 @@ if [ -d "${LOG_DIR}" ] || [ "$(id -u)" -eq 0 ]; then
   done
   log "Verified Nginx log files in ${LOG_DIR}"
 else
-  log "Skipping ${LOG_DIR} creation (non-root user and directory does not exist)."
+  missing_logs=()
+  created_logs=0
+  for logfile in "${NGINX_LOG_FILES[@]}"; do
+    log_path="${LOG_DIR}/${logfile}"
+    if [ -e "${log_path}" ]; then
+      continue
+    fi
+    if [ -d "${LOG_DIR}" ] && [ -w "${LOG_DIR}" ]; then
+      touch "${log_path}"
+      chmod 640 "${log_path}" 2>/dev/null || chmod 644 "${log_path}" || true
+      created_logs=$((created_logs + 1))
+    else
+      missing_logs+=("${logfile}")
+    fi
+  done
+
+  if [ "${#missing_logs[@]}" -gt 0 ]; then
+    log "WARN: Non-root user lacks write permission to ${LOG_DIR} for missing log(s): ${missing_logs[*]}. Run 'sudo bash deploy/provision-deploy-user.sh' once as root to initialize Nginx logs; skipping safely."
+  elif [ "${created_logs}" -gt 0 ]; then
+    log "Created ${created_logs} Nginx log file(s) in writable ${LOG_DIR}."
+  else
+    log "Verified existing Nginx log files in ${LOG_DIR} (non-root mode)."
+  fi
 fi
 
 for cmd in curl tar; do

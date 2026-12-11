@@ -10,8 +10,10 @@
 #   SMOKE_HOST        127.0.0.1
 #   SMOKE_PORT        443
 #   KEEP_RELEASES     5
-#   NGINX_CONF_PATH   ""             (auto-detects /etc/nginx/{sites-available,sites-enabled,conf.d}/creatorfeecalc.conf)
-#   NGINX_CONF_SOURCE ""             (auto-detects bundled deploy/nginx/creatorfeecalc.conf)
+#   NGINX_CONF_PATH      ""                            (auto-detects /etc/nginx/{sites-available,sites-enabled,conf.d}/creatorfeecalc.conf)
+#   NGINX_CONF_SOURCE    ""                            (auto-detects bundled deploy/nginx/creatorfeecalc.conf)
+#   NGINX_SYNC_WRAPPER   /usr/local/sbin/cfc-sync-nginx (root-owned least-privilege Nginx sync wrapper)
+#   CFC_NGINX_BACKUP_DIR /var/backups/cfc-nginx        (dedicated off-tree Nginx backup dir; never pollutes sites-enabled/)
 #   NEEDSRADAR_API    /opt/needsradar/current/engine/personal_api.py
 #   NEEDSRADAR_DB     /root/projects/demand-radar-research/radar_database.db
 set -euo pipefail
@@ -22,6 +24,8 @@ RELEASE_SHA="${2:-${RELEASE_SHA:-$(date -u +%Y%m%dT%H%M%SZ)}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 SITE_ROOT="${SITE_ROOT:-/var/www/creatorfeecalc}"
+SITE_ROOT="${SITE_ROOT%/}"
+[ -n "${SITE_ROOT}" ] || SITE_ROOT="/var/www/creatorfeecalc"
 RELEASES_DIR="${SITE_ROOT}/releases"
 SHARED_DIR="${SITE_ROOT}/shared"
 CURRENT_LINK="${SITE_ROOT}/current"
@@ -34,6 +38,8 @@ KEEP_RELEASES="${KEEP_RELEASES:-5}"
 
 NGINX_CONF_PATH="${NGINX_CONF_PATH:-}"
 NGINX_CONF_SOURCE="${NGINX_CONF_SOURCE:-}"
+NGINX_SYNC_WRAPPER="${NGINX_SYNC_WRAPPER:-/usr/local/sbin/cfc-sync-nginx}"
+CFC_NGINX_BACKUP_DIR="${CFC_NGINX_BACKUP_DIR:-/var/backups/cfc-nginx}"
 
 NEEDSRADAR_API="${NEEDSRADAR_API:-/opt/needsradar/current/engine/personal_api.py}"
 NEEDSRADAR_DB="${NEEDSRADAR_DB:-/root/projects/demand-radar-research/radar_database.db}"
@@ -46,8 +52,12 @@ SHARED_PERSIST_FILES=("tracking.json" "ads.txt")
 
 HAD_LEGACY_FLAT_FILES=0
 NGINX_UPGRADED=0
+NGINX_UPGRADED_VIA_WRAPPER=0
 NGINX_TARGET_CONF=""
+NGINX_ORIG_MODE="0644"
 NGINX_BACKUP_FILE=""
+NGINX_WRAPPER_BACKUP_FILE=""
+NGINX_WRAPPER_STAGE_FILE=""
 
 log() {
   printf '[atomic-release] %s\n' "$*"
@@ -347,11 +357,28 @@ PYOVERRIDE
 
 # ---------------------------------------------------------------------------
 # Nginx auto-detection and smooth root upgrade (legacy SITE_ROOT -> SITE_ROOT/current)
+# Prefers root-owned controlled wrapper (/usr/local/sbin/cfc-sync-nginx) under
+# least-privilege sudoers; falls back to direct sudo -n on target commands
+# (never probes `sudo -n true`, which fails under command-whitelisted sudoers).
 # ---------------------------------------------------------------------------
+has_nginx_sync_wrapper() {
+  [ -n "${NGINX_SYNC_WRAPPER}" ] && [ -f "${NGINX_SYNC_WRAPPER}" ] && [ -x "${NGINX_SYNC_WRAPPER}" ]
+}
+
+run_nginx_sync_wrapper() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "${NGINX_SYNC_WRAPPER}" "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo -n "${NGINX_SYNC_WRAPPER}" "$@"
+  else
+    return 1
+  fi
+}
+
 run_nginx_priv() {
   if [ "$(id -u)" -eq 0 ]; then
     "$@"
-  elif command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
+  elif command -v sudo >/dev/null 2>&1; then
     sudo -n "$@"
   else
     "$@"
@@ -359,6 +386,9 @@ run_nginx_priv() {
 }
 
 reload_nginx() {
+  if has_nginx_sync_wrapper && run_nginx_sync_wrapper --reload >/dev/null 2>&1; then
+    return 0
+  fi
   if command -v systemctl >/dev/null 2>&1 && run_nginx_priv systemctl reload nginx >/dev/null 2>&1; then
     return 0
   fi
@@ -412,39 +442,100 @@ maybe_upgrade_legacy_nginx_conf() {
     return 0
   fi
 
-  if ! command -v nginx >/dev/null 2>&1; then
-    log "WARN: Detected legacy Nginx root in ${conf_file}, but nginx binary is not in PATH."
+  # Preferred path: controlled root-owned wrapper (works for non-root deploy user
+  # even when /usr/sbin/nginx is not in PATH and sudoers only whitelists the wrapper).
+  if has_nginx_sync_wrapper; then
+    if [ -r "${conf_file}" ]; then
+      NGINX_WRAPPER_BACKUP_FILE="${SITE_ROOT}/.deploy-staging-nginx-backup-$$.conf"
+      cp "${conf_file}" "${NGINX_WRAPPER_BACKUP_FILE}"
+    fi
+
+    local install_src="${NGINX_CONF_SOURCE}"
+    case "${install_src}" in
+      /tmp/creatorfeecalc-release-*/*|"${SITE_ROOT}"/*)
+        if [ -L "${install_src}" ]; then
+          NGINX_WRAPPER_STAGE_FILE="${SITE_ROOT}/.deploy-staging-nginx-src-$$.conf"
+          cp -L "${install_src}" "${NGINX_WRAPPER_STAGE_FILE}"
+          install_src="${NGINX_WRAPPER_STAGE_FILE}"
+        fi
+        ;;
+      *)
+        NGINX_WRAPPER_STAGE_FILE="${SITE_ROOT}/.deploy-staging-nginx-src-$$.conf"
+        cp -L "${install_src}" "${NGINX_WRAPPER_STAGE_FILE}"
+        install_src="${NGINX_WRAPPER_STAGE_FILE}"
+        ;;
+    esac
+
+    NGINX_TARGET_CONF="${conf_file}"
+    log "Detected legacy Nginx root (${SITE_ROOT}) in ${conf_file}; upgrading via controlled wrapper ${NGINX_SYNC_WRAPPER}..."
+    if ! run_nginx_sync_wrapper --install "${install_src}"; then
+      rollback_and_fail "Controlled Nginx wrapper ${NGINX_SYNC_WRAPPER} --install failed for ${conf_file}"
+    fi
+
+    NGINX_UPGRADED=1
+    NGINX_UPGRADED_VIA_WRAPPER=1
+    log "Upgraded and reloaded Nginx config via ${NGINX_SYNC_WRAPPER} (${conf_file})."
     return 0
   fi
 
-  # Verify we have permission to write & test nginx (root, writable file, or passwordless sudo)
+  if ! command -v nginx >/dev/null 2>&1; then
+    log "WARN: Detected legacy Nginx root in ${conf_file}, but nginx binary is not in PATH and ${NGINX_SYNC_WRAPPER} is not installed."
+    return 0
+  fi
+
+  # Fallback path without wrapper: test target command directly (never `sudo -n true`)
   if [ "$(id -u)" -ne 0 ] && [ ! -w "${conf_file}" ]; then
-    if ! (command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1); then
-      log "WARN: Detected legacy Nginx root in ${conf_file}, but current user lacks write/sudo -n permission to auto-upgrade."
+    if ! (command -v sudo >/dev/null 2>&1 && sudo -n nginx -t >/dev/null 2>&1); then
+      log "WARN: Detected legacy Nginx root in ${conf_file}, but current user lacks write permission or passwordless sudo for nginx."
       return 0
     fi
   fi
 
+  # Resolve symlink target (e.g. sites-enabled -> sites-available) to preserve symlink structure
+  if [ -L "${conf_file}" ]; then
+    conf_file="$(readlink -f "${conf_file}")"
+  fi
+
+  # Store backups in dedicated off-tree directory (NEVER inside sites-enabled/ or conf.d/)
   NGINX_TARGET_CONF="${conf_file}"
-  NGINX_BACKUP_FILE="${conf_file}.bak.atomic-$(date -u +%Y%m%dT%H%M%SZ)"
+  local detected_mode
+  detected_mode="$(stat -c '%a' "${conf_file}" 2>/dev/null || true)"
+  if printf '%s' "${detected_mode}" | grep -Eq '^[0-7]{3,4}$'; then
+    if [ "${#detected_mode}" -eq 3 ]; then
+      NGINX_ORIG_MODE="0${detected_mode}"
+    else
+      NGINX_ORIG_MODE="${detected_mode}"
+    fi
+  fi
+
+  if ! run_nginx_priv mkdir -p "${CFC_NGINX_BACKUP_DIR}"; then
+    rollback_and_fail "Failed to create Nginx backup directory ${CFC_NGINX_BACKUP_DIR}"
+  fi
+  run_nginx_priv chmod 0700 "${CFC_NGINX_BACKUP_DIR}" >/dev/null 2>&1 || true
+  NGINX_BACKUP_FILE="${CFC_NGINX_BACKUP_DIR}/creatorfeecalc.conf.bak.atomic-$(date -u +%Y%m%dT%H%M%SZ)-$$"
   log "Detected legacy Nginx root (${SITE_ROOT}) in ${conf_file}; upgrading smoothly to ${SITE_ROOT}/current..."
 
   if ! run_nginx_priv cp -a "${conf_file}" "${NGINX_BACKUP_FILE}"; then
     rollback_and_fail "Failed to back up existing Nginx config ${conf_file}"
   fi
+  run_nginx_priv chmod 0600 "${NGINX_BACKUP_FILE}" >/dev/null 2>&1 || true
 
   if ! run_nginx_priv cp "${NGINX_CONF_SOURCE}" "${conf_file}"; then
-    run_nginx_priv cp -a "${NGINX_BACKUP_FILE}" "${conf_file}" || true
+    restore_fallback_nginx_backup "${conf_file}"
     rollback_and_fail "Failed to write upgraded Nginx config to ${conf_file}"
+  fi
+  run_nginx_priv chmod 0644 "${conf_file}" >/dev/null 2>&1 || true
+  if [ "$(id -u)" -eq 0 ]; then
+    chown root:root "${conf_file}" >/dev/null 2>&1 || true
   fi
 
   if ! run_nginx_priv nginx -t >/dev/null 2>&1; then
-    run_nginx_priv cp -a "${NGINX_BACKUP_FILE}" "${conf_file}" || true
+    restore_fallback_nginx_backup "${conf_file}"
     rollback_and_fail "nginx -t failed after writing upgraded config ${conf_file}; restored ${NGINX_BACKUP_FILE}"
   fi
 
   if ! reload_nginx; then
-    run_nginx_priv cp -a "${NGINX_BACKUP_FILE}" "${conf_file}" || true
+    restore_fallback_nginx_backup "${conf_file}"
     reload_nginx || true
     rollback_and_fail "nginx reload failed after upgrading ${conf_file}; restored ${NGINX_BACKUP_FILE}"
   fi
@@ -453,9 +544,28 @@ maybe_upgrade_legacy_nginx_conf() {
   log "Upgraded and reloaded Nginx config (${conf_file}; backup at ${NGINX_BACKUP_FILE})."
 }
 
+restore_fallback_nginx_backup() {
+  local dst="$1"
+  if [ -n "${NGINX_BACKUP_FILE}" ] && [ -f "${NGINX_BACKUP_FILE}" ]; then
+    run_nginx_priv cp -a "${NGINX_BACKUP_FILE}" "${dst}" || true
+    run_nginx_priv chmod "${NGINX_ORIG_MODE:-0644}" "${dst}" || true
+    if [ "$(id -u)" -eq 0 ]; then
+      chown root:root "${dst}" >/dev/null 2>&1 || true
+    fi
+  fi
+}
+
 restore_nginx_if_upgraded() {
-  if [ "${NGINX_UPGRADED}" -eq 1 ] && [ -n "${NGINX_TARGET_CONF}" ] && [ -f "${NGINX_BACKUP_FILE}" ]; then
-    run_nginx_priv cp -a "${NGINX_BACKUP_FILE}" "${NGINX_TARGET_CONF}" || true
+  if [ "${NGINX_UPGRADED}" -ne 1 ]; then
+    return 0
+  fi
+  if [ "${NGINX_UPGRADED_VIA_WRAPPER}" -eq 1 ]; then
+    if [ -n "${NGINX_WRAPPER_BACKUP_FILE}" ] && [ -f "${NGINX_WRAPPER_BACKUP_FILE}" ]; then
+      run_nginx_sync_wrapper --install "${NGINX_WRAPPER_BACKUP_FILE}" >/dev/null 2>&1 || true
+      printf '[atomic-release][ROLLBACK] Restored previous Nginx config %s via %s.\n' "${NGINX_TARGET_CONF}" "${NGINX_SYNC_WRAPPER}" >&2
+    fi
+  elif [ -n "${NGINX_TARGET_CONF}" ] && [ -f "${NGINX_BACKUP_FILE}" ]; then
+    restore_fallback_nginx_backup "${NGINX_TARGET_CONF}"
     if run_nginx_priv nginx -t >/dev/null 2>&1; then
       reload_nginx || true
     fi
@@ -482,6 +592,12 @@ cleanup_all() {
   fi
   if [ -n "${SMOKE_TMP_DIR}" ] && [ -d "${SMOKE_TMP_DIR}" ]; then
     rm -rf "${SMOKE_TMP_DIR}"
+  fi
+  if [ -n "${NGINX_WRAPPER_BACKUP_FILE}" ] && [ -f "${NGINX_WRAPPER_BACKUP_FILE}" ]; then
+    rm -f "${NGINX_WRAPPER_BACKUP_FILE}"
+  fi
+  if [ -n "${NGINX_WRAPPER_STAGE_FILE}" ] && [ -f "${NGINX_WRAPPER_STAGE_FILE}" ]; then
+    rm -f "${NGINX_WRAPPER_STAGE_FILE}"
   fi
 }
 trap cleanup_all EXIT
@@ -609,7 +725,9 @@ smoke_curl() {
     args+=(-H "Host: ${SITE_HOST}")
   fi
 
-  curl "${args[@]}" "${url}" || printf '000'
+  local http_code
+  http_code="$(curl "${args[@]}" "${url}" 2>/dev/null || true)"
+  printf '%s' "${http_code:-000}"
 }
 
 SMOKE_TMP_DIR="$(mktemp -d)"

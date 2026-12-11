@@ -43,7 +43,7 @@ jobs:
         run: npm test
 
       - name: Validate shell scripts syntax
-        run: bash -n deploy/bootstrap-site.sh deploy/atomic-release.sh
+        run: bash -n deploy/bootstrap-site.sh deploy/atomic-release.sh deploy/provision-deploy-user.sh
 
       - name: Static production build
         run: npm run build
@@ -135,10 +135,10 @@ jobs:
 
           ssh-keyscan -p "${PORT}" -H "${DEPLOY_HOST}" >> "${SSH_DIR}/known_hosts" 2>/dev/null || true
 
-          REMOTE_TMP="/tmp/creatorfeecalc-release-${RELEASE_SHA}"
           SSH_OPTS=(-i "${KEY_PATH}" -p "${PORT}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
           SCP_OPTS=(-i "${KEY_PATH}" -P "${PORT}" -o BatchMode=yes -o StrictHostKeyChecking=accept-new)
 
+          REMOTE_TMP="$(ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "mktemp -d /tmp/creatorfeecalc-release-XXXXXX")"
           ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "mkdir -p '${REMOTE_TMP}/nginx'"
           scp "${SCP_OPTS[@]}" release-bundle.tar.gz deploy/bootstrap-site.sh deploy/atomic-release.sh "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}/"
           scp "${SCP_OPTS[@]}" deploy/nginx/creatorfeecalc.conf "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}/nginx/"
@@ -147,12 +147,42 @@ jobs:
           set -euo pipefail
           REMOTE_TMP="$1"
           RELEASE_SHA="$2"
+          trap 'rm -rf "${REMOTE_TMP}"' EXIT
           chmod +x "${REMOTE_TMP}/bootstrap-site.sh" "${REMOTE_TMP}/atomic-release.sh"
           "${REMOTE_TMP}/bootstrap-site.sh"
           NGINX_CONF_SOURCE="${REMOTE_TMP}/nginx/creatorfeecalc.conf" \
             "${REMOTE_TMP}/atomic-release.sh" "${REMOTE_TMP}/release-bundle.tar.gz" "${RELEASE_SHA}"
-          rm -rf "${REMOTE_TMP}"
           REMOTE_EOF
+
+      - name: Stage 4 - Optional Cloudflare edge cache purge
+        if: steps.secrets_check.outputs.ready == 'true'
+        env:
+          CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+          CF_CACHE_PURGE_TOKEN: ${{ secrets.CF_CACHE_PURGE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CF_ZONE_ID}" ] || [ -z "${CF_CACHE_PURGE_TOKEN}" ]; then
+            echo "INFO: Skipping Cloudflare edge cache purge (optional secrets CF_ZONE_ID / CF_CACHE_PURGE_TOKEN not configured)."
+            exit 0
+          fi
+
+          echo "Purging Cloudflare edge cache for zone ${CF_ZONE_ID}..."
+          RESP_FILE="$(mktemp)"
+          trap 'rm -f "${RESP_FILE}"' EXIT
+
+          HTTP_CODE="$(curl -sS --max-time 20 -o "${RESP_FILE}" -w '%{http_code}' \
+            -X POST "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" \
+            -H "Authorization: Bearer ${CF_CACHE_PURGE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"purge_everything":true}' || true)"
+          HTTP_CODE="${HTTP_CODE:-000}"
+
+          if [ "${HTTP_CODE}" = "200" ] && grep -Eq '"success"[[:space:]]*:[[:space:]]*true' "${RESP_FILE}"; then
+            echo "Cloudflare edge cache purge succeeded (HTTP 200)."
+          else
+            echo "::warning::Cloudflare edge cache purge failed (HTTP ${HTTP_CODE}); release remains active. Verify CF_ZONE_ID and CF_CACHE_PURGE_TOKEN."
+            cat "${RESP_FILE}" >&2 || true
+          fi
 
       - name: Stage 4 - Submit sitemap URLs to IndexNow
         if: steps.secrets_check.outputs.ready == 'true' && inputs.skip_indexnow != true
