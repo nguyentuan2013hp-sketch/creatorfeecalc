@@ -28,6 +28,67 @@ function resolveBashBin() {
 
 const toPosix = (p) => (process.platform === "win32" ? p.replace(/\\/g, "/") : p);
 
+function toBashPath(bashBin, hostPath) {
+  if (process.platform !== "win32") {
+    return hostPath;
+  }
+  return execFileSync(bashBin, ["-c", 'cygpath -u "$1"', "_", hostPath], {
+    encoding: "utf8",
+  }).trim();
+}
+
+function resolveRealPython3() {
+  const candidates = [];
+  if (process.platform === "win32") {
+    try {
+      const pyLauncherOut = execFileSync(
+        "py",
+        ["-3", "-c", "import sys; print(sys.executable)"],
+        { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
+      ).trim();
+      if (pyLauncherOut) candidates.push(pyLauncherOut);
+    } catch {
+      // py launcher may not be installed
+    }
+    try {
+      const whereOut = execFileSync("where.exe", ["python3", "python"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      for (const line of whereOut.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (trimmed && !trimmed.toLowerCase().includes("\\windowsapps\\")) {
+          candidates.push(trimmed);
+        }
+      }
+    } catch {
+      // Ignore where.exe non-zero if one name is missing
+    }
+    candidates.push("python", "python3");
+  } else {
+    candidates.push("/usr/bin/python3", "/usr/local/bin/python3", "python3");
+  }
+
+  for (const candidate of candidates) {
+    try {
+      const verified = execFileSync(
+        candidate,
+        [
+          "-c",
+          "import ipaddress, sys; assert sys.version_info[0] >= 3; print(sys.executable)",
+        ],
+        { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
+      ).trim();
+      if (verified && !verified.toLowerCase().includes("\\windowsapps\\")) {
+        return verified;
+      }
+    } catch {
+      // Skip uninstalled WindowsApps stub or missing binary
+    }
+  }
+  assert.fail("No working Python 3 runtime found for cfc-sync-nginx tests");
+}
+
 function runBashScript(bashBin, scriptPath, args, env) {
   return new Promise((resolve) => {
     const child = spawn(bashBin, [toPosix(scriptPath), ...args], {
@@ -82,6 +143,21 @@ test("All deploy/*.sh scripts use strict LF line endings, pass bash -n, and upho
   assert.ok(provisionSrc.includes("--show-key"));
   assert.ok(provisionSrc.includes(".creatorfeecalc-deploy.tmp.XXXXXX"));
   assert.ok(provisionSrc.includes("Refusing symlink source config"));
+  assert.equal(
+    provisionSrc.includes("CFC_TEST_PATH"),
+    false,
+    "Production cfc-sync-nginx must never expose CFC_TEST_PATH override backdoor"
+  );
+  assert.equal(
+    provisionSrc.includes("CFC_TEST_PYTHON"),
+    false,
+    "Production cfc-sync-nginx must never expose CFC_TEST_PYTHON override backdoor"
+  );
+  assert.equal(
+    provisionSrc.includes("fallback validator"),
+    false,
+    "Fragile Bash fallback validator must be completely removed (fail-closed without python3)"
+  );
   assert.ok(provisionSrc.includes("DEPLOY_HOST"));
   assert.ok(provisionSrc.includes("DEPLOY_USER"));
   assert.ok(provisionSrc.includes("DEPLOY_SSH_KEY"));
@@ -499,65 +575,167 @@ test("deploy/nginx/creatorfeecalc.conf verifies Cloudflare IP ranges, avoids dup
   assert.ok(checkedLocationCount >= 9, `Expected >= 9 locations with add_header, checked ${checkedLocationCount}`);
 });
 
-test("cfc-sync-nginx --install blocks malicious Nginx directives and never pollutes sites-enabled/ with .bak files", async () => {
+test("cfc-sync-nginx --install enforces ngx_conf_read_token lexical parity, context-aware allowlist, dir_fd symlink defense, fail-closed python3 check, and clean 0644/symlink rollback", async () => {
   const root = process.cwd();
   const bashBin = resolveBashBin();
+  const realPython3 = resolveRealPython3();
   const provisionSrc = fs.readFileSync(path.join(root, "deploy/provision-deploy-user.sh"), "utf8");
 
   // Extract the exact embedded cfc-sync-nginx body from deploy/provision-deploy-user.sh
   const bodyMatch = provisionSrc.match(/cat <<'WRAPPER_EOF'\n([\s\S]*?)\nWRAPPER_EOF/);
   assert.ok(bodyMatch, "Could not extract embedded cfc-sync-nginx script from provision-deploy-user.sh");
 
-  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cfc-sync-security-"));
-  const etcNginx = path.join(tmpRoot, "etc-nginx");
-  const sitesEnabled = path.join(etcNginx, "sites-enabled");
-  const backupDir = path.join(tmpRoot, "backups");
-  const allowedReleaseDir = path.join(tmpRoot, "release-test123");
-  const mockBin = path.join(tmpRoot, "mock-bin");
-  const wrapperScript = path.join(tmpRoot, "cfc-sync-nginx");
+  const pinnedPathLine = 'export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"';
+  assert.ok(
+    bodyMatch[1].includes(pinnedPathLine),
+    "cfc-sync-nginx must hardcode fixed root PATH without env overrides"
+  );
 
-  fs.mkdirSync(sitesEnabled, { recursive: true });
-  fs.mkdirSync(backupDir, { recursive: true });
-  fs.mkdirSync(allowedReleaseDir, { recursive: true });
-  fs.mkdirSync(mockBin, { recursive: true });
-
-  const fullWrapper = [
-    "#!/usr/bin/env bash",
-    "set -euo pipefail",
-    'DEFAULT_SITE_ROOT="/var/www/creatorfeecalc"',
-    `DEFAULT_BACKUP_DIR="${toPosix(backupDir)}"`,
-    bodyMatch[1],
-    "",
-  ].join("\n");
-  fs.writeFileSync(wrapperScript, fullWrapper, "utf8");
-  fs.chmodSync(wrapperScript, 0o755);
-
-  // Verify extracted wrapper passes bash -n
-  execFileSync(bashBin, ["-n", wrapperScript], { stdio: "pipe" });
-
-  // Mock nginx & systemctl in mockBin
-  for (const binName of ["nginx", "systemctl"]) {
-    const p = path.join(mockBin, binName);
-    fs.writeFileSync(p, "#!/usr/bin/env bash\nexit 0\n", "utf8");
-    fs.chmodSync(p, 0o755);
-  }
-
-  const targetConf = path.join(sitesEnabled, "creatorfeecalc.conf");
-  const originalContent = "# original-sentinel-config\nserver { root /var/www/creatorfeecalc; }\n";
-  fs.writeFileSync(targetConf, originalContent, "utf8");
-
-  const wrapperEnv = {
-    ...process.env,
-    CFC_SITE_ROOT: "/var/www/creatorfeecalc",
-    CFC_NGINX_ETC_DIR: toPosix(etcNginx),
-    CFC_NGINX_BACKUP_DIR: toPosix(backupDir),
-    CFC_ALLOWED_TMP_PREFIX: toPosix(path.join(tmpRoot, "release-")),
-    CFC_TEST_PATH: toPosix(mockBin),
-  };
+  // Use /tmp on POSIX so paths reside under /tmp without symlinked TMPDIR surprises;
+  // on Windows os.tmpdir() maps directly to Git Bash's /tmp mount.
+  const baseTmpDir = process.platform === "win32" ? os.tmpdir() : "/tmp";
+  const tmpRoot = fs.mkdtempSync(path.join(baseTmpDir, "cfc-sync-security-"));
 
   try {
-    // 1. Every malicious privilege-escalation config MUST be rejected without modifying targetConf
+    const etcNginx = path.join(tmpRoot, "etc-nginx");
+    const sitesAvailable = path.join(etcNginx, "sites-available");
+    const sitesEnabled = path.join(etcNginx, "sites-enabled");
+    const backupDir = path.join(tmpRoot, "backups");
+    const allowedReleaseDir = path.join(tmpRoot, "release-test123");
+    const outsideDir = path.join(tmpRoot, "outside-dir");
+    const tmpBin = path.join(tmpRoot, "tmp-bin");
+    const noPyBin = path.join(tmpRoot, "no-py-bin");
+
+    fs.mkdirSync(sitesEnabled, { recursive: true });
+    fs.mkdirSync(backupDir, { recursive: true });
+    fs.mkdirSync(allowedReleaseDir, { recursive: true });
+    fs.mkdirSync(outsideDir, { recursive: true });
+    fs.mkdirSync(tmpBin, { recursive: true });
+    fs.mkdirSync(noPyBin, { recursive: true });
+
+    const posixTmpBin = toBashPath(bashBin, tmpBin);
+    const posixNoPyBin = toBashPath(bashBin, noPyBin);
+    const posixEtcNginx = toBashPath(bashBin, etcNginx);
+    const posixBackupDir = toBashPath(bashBin, backupDir);
+    const posixRealPython = toBashPath(bashBin, realPython3);
+
+    // Create real python3 shim in tmpBin (disables MSYS2 arg mangling on Windows so
+    // '/var/www/creatorfeecalc' and '/tmp/...' reach Python intact).
+    const pyShim = path.join(tmpBin, "python3");
+    fs.writeFileSync(
+      pyShim,
+      [
+        "#!/usr/bin/env bash",
+        'export MSYS2_ARG_CONV_EXCL="*"',
+        `exec "${posixRealPython}" "$@"`,
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+    fs.chmodSync(pyShim, 0o755);
+
+    const nginxFailFlag = path.join(tmpRoot, "nginx-fail.flag");
+    const posixNginxFailFlag = toBashPath(bashBin, nginxFailFlag);
+    const modeAuditLog = path.join(tmpRoot, "mode-audit.log");
+    const posixModeAuditLog = toBashPath(bashBin, modeAuditLog);
+
+    for (const dir of [tmpBin, noPyBin]) {
+      const nginxMock = path.join(dir, "nginx");
+      fs.writeFileSync(
+        nginxMock,
+        [
+          "#!/usr/bin/env bash",
+          `if [ "\${1:-}" = "-t" ] && [ -f "${posixNginxFailFlag}" ]; then`,
+          '  echo "nginx: configuration file test failed" >&2',
+          "  exit 1",
+          "fi",
+          "exit 0",
+          "",
+        ].join("\n"),
+        "utf8"
+      );
+      fs.chmodSync(nginxMock, 0o755);
+
+      const systemctlMock = path.join(dir, "systemctl");
+      fs.writeFileSync(systemctlMock, "#!/usr/bin/env bash\nexit 0\n", "utf8");
+      fs.chmodSync(systemctlMock, 0o755);
+    }
+
+    // Wrap chmod in tmpBin to record exact permission modes applied (enables deterministic
+    // 0644 vs 0600 verification on Windows NTFS as well as POSIX inode checks on Linux).
+    const chmodShim = path.join(tmpBin, "chmod");
+    fs.writeFileSync(
+      chmodShim,
+      [
+        "#!/usr/bin/env bash",
+        `printf '%s\\n' "$*" >> "${posixModeAuditLog}"`,
+        'REAL_CHMOD="$(PATH=/usr/bin:/bin command -v chmod)"',
+        'exec "${REAL_CHMOD}" "$@"',
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+    fs.chmodSync(chmodShim, 0o755);
+
+    const buildTestWrapper = (fileName, replacementPathValue) => {
+      const outPath = path.join(tmpRoot, fileName);
+      const patchedBody = bodyMatch[1].replace(
+        pinnedPathLine,
+        `export PATH="${replacementPathValue}"`
+      );
+      const src = [
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        'SITE_ROOT="/var/www/creatorfeecalc"',
+        `BACKUP_DIR="${posixBackupDir}"`,
+        `NGINX_ETC_DIR="${posixEtcNginx}"`,
+        'ALLOWED_TMP_DIR="/tmp"',
+        patchedBody,
+        "",
+      ].join("\n");
+      fs.writeFileSync(outPath, src, "utf8");
+      fs.chmodSync(outPath, 0o755);
+      execFileSync(bashBin, ["-n", outPath], { stdio: "pipe" });
+      return outPath;
+    };
+
+    const wrapperScript = buildTestWrapper(
+      "cfc-sync-nginx",
+      `${posixTmpBin}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`
+    );
+    const wrapperNoPython = buildTestWrapper("cfc-sync-nginx-nopy", posixNoPyBin);
+
+    const targetConf = path.join(sitesEnabled, "creatorfeecalc.conf");
+    const originalContent = "# original-sentinel-config\nserver {\n    root /var/www/creatorfeecalc;\n}\n";
+    fs.writeFileSync(targetConf, originalContent, "utf8");
+    fs.chmodSync(targetConf, 0o644);
+
+    const wrapperEnv = {
+      ...process.env,
+      MSYS: "winsymlinks:native",
+    };
+
+    const prodConfContent = fs.readFileSync(path.join(root, "deploy/nginx/creatorfeecalc.conf"), "utf8");
+    const validSrc = path.join(allowedReleaseDir, "creatorfeecalc.conf");
+    fs.writeFileSync(validSrc, prodConfContent, "utf8");
+    const posixValidSrc = toBashPath(bashBin, validSrc);
+
+    // 1. Fail-Closed when python3 is absent from PATH
+    const noPyRes = await runBashScript(bashBin, wrapperNoPython, ["--install", posixValidSrc], wrapperEnv);
+    assert.notEqual(
+      noPyRes.code,
+      0,
+      `Expected cfc-sync-nginx --install without python3 to fail-closed!\nSTDOUT:\n${noPyRes.stdout}\nSTDERR:\n${noPyRes.stderr}`
+    );
+    assert.ok(
+      noPyRes.stderr.includes("python3 is required"),
+      `Expected fail-closed python3 error message, got:\n${noPyRes.stderr}`
+    );
+    assert.equal(fs.readFileSync(targetConf, "utf8"), originalContent);
+
+    // 2. Red-team PoCs & privilege-escalation payloads MUST ALL be REJECTED (exit != 0)
     const maliciousPayloads = [
+      // Classic forbidden directives & out-of-whitelist paths
       { name: "access_log_cron", content: "server {\n    access_log /etc/cron.d/pwn pwn;\n}\n" },
       { name: "error_log_ssh", content: "server {\n    error_log /root/.ssh/authorized_keys warn;\n}\n" },
       { name: "include_shadow", content: "include /etc/shadow;\n" },
@@ -566,16 +744,149 @@ test("cfc-sync-nginx --install blocks malicious Nginx directives and never pollu
       { name: "root_etc", content: "server {\n    root /etc;\n}\n" },
       { name: "proxy_pass_evil", content: "server {\n    location / { proxy_pass http://evil.com; }\n}\n" },
       { name: "ssl_cert_escape", content: "server {\n    ssl_certificate /etc/letsencrypt/live/../../etc/shadow;\n}\n" },
+      { name: "ssl_cert_other_domain", content: "server {\n    ssl_certificate /etc/letsencrypt/live/evil.com/fullchain.pem;\n}\n" },
+      { name: "listen_unix_socket", content: "server {\n    listen unix:/etc/cron.d/pwn.sock;\n}\n" },
+
+      // [P0-1-A] Lexer differential PoCs: mid-token quotes, escaped unquoted quotes, empty-quote shift, control-char escapes
+      {
+        name: "poc_1a_mid_token_dquote_smuggle",
+        content:
+          'server {\n    add_header X-A a"b;\n    user root;\n    access_log /etc/cron.d/pwn;\n    add_header X-B c"d;\n}\n',
+      },
+      {
+        name: "poc_1a_mid_token_squote_smuggle",
+        content:
+          "server {\n    add_header X-A a'b;\n    user root;\n    load_module /tmp/evil.so;\n    include /etc/shadow;\n    access_log /etc/cron.d/pwn;\n    error_log /root/.ssh/authorized_keys;\n    root /etc;\n    location /x { proxy_pass http://evil; }\n    add_header X-B c'd;\n}\n",
+      },
+      {
+        name: "poc_1c_unquoted_backslash_dquote_smuggle",
+        content:
+          'server {\n    add_header X-A \\"foo;\n    include /etc/shadow;\n    add_header X-B \\"bar;\n}\n',
+      },
+      {
+        name: "poc_1c_unquoted_backslash_squote_smuggle",
+        content:
+          "server {\n    add_header X-A \\'foo;\n    access_log /etc/cron.d/pwn;\n    add_header X-B \\'bar;\n}\n",
+      },
+      {
+        name: "empty_quote_arg_shift",
+        content: 'server {\n    access_log "" off;\n}\n',
+      },
+      {
+        name: "escaped_newline_in_log_path",
+        content: 'server {\n    access_log "/var/log/nginx/creatorfeecalc-\\n.log";\n}\n',
+      },
+      {
+        name: "escaped_cr_in_log_path",
+        content: 'server {\n    access_log "/var/log/nginx/creatorfeecalc-\\r.log";\n}\n',
+      },
+      {
+        name: "escaped_tab_in_log_path",
+        content: 'server {\n    access_log "/var/log/nginx/creatorfeecalc-\\t.log";\n}\n',
+      },
+      {
+        name: "escaped_nul_in_log_path",
+        content: 'server {\n    access_log "/var/log/nginx/creatorfeecalc-\\0.log";\n}\n',
+      },
+      {
+        name: "need_space_violation_after_quote",
+        content: 'server {\n    add_header X-Test "foo"bar always;\n}\n',
+      },
+      {
+        name: "adjacent_quotes_violation",
+        content: 'server {\n    add_header X-Test "foo""bar" always;\n}\n',
+      },
+      {
+        name: "unclosed_quote_eof",
+        content: 'server {\n    add_header X-Test "unclosed;\n}\n',
+      },
+      {
+        name: "unbalanced_open_brace",
+        content: "server {\n    listen 80;\n",
+      },
+      {
+        name: "unbalanced_close_brace",
+        content: "server {\n    listen 80;\n}\n}\n",
+      },
+
+      // [P0-1-B] Default-deny high-risk write/mkdir/secret-read directives & non-Nginx shadow text
+      {
+        name: "proxy_cache_path_mkdir",
+        content: "proxy_cache_path /etc/cron.d keys_zone=pwn:1m;\n",
+      },
+      {
+        name: "fastcgi_cache_path_mkdir",
+        content: "fastcgi_cache_path /etc/cron.d keys_zone=pwn:1m;\n",
+      },
+      {
+        name: "proxy_store_write",
+        content: "server {\n    location / {\n        proxy_store /etc/cron.d;\n    }\n}\n",
+      },
+      {
+        name: "proxy_ssl_password_file_read",
+        content: "server {\n    location / {\n        proxy_ssl_password_file /etc/shadow;\n    }\n}\n",
+      },
+      {
+        name: "google_perftools_profiles",
+        content: "google_perftools_profiles /etc/cron.d/pwn;\n",
+      },
+      {
+        name: "etc_shadow_raw_text",
+        content: "root:$6$xyz:19000:0:99999:7:::\n",
+      },
+      {
+        name: "geo_include_smuggle",
+        content: "geo $flag {\n    default 0;\n    include /etc/shadow;\n}\n",
+      },
+      {
+        name: "geo_invalid_cidr",
+        content: "geo $flag {\n    default 0;\n    999.999.999.999/32 1;\n}\n",
+      },
+      {
+        name: "map_include_smuggle",
+        content: "map $uri $out {\n    include /etc/shadow;\n}\n",
+      },
+      {
+        name: "map_quoted_include_smuggle",
+        content: 'map $uri $out {\n    "include" "/etc/shadow";\n}\n',
+      },
+      {
+        name: "map_volatile_modifier",
+        content: "map $uri $out {\n    volatile;\n    default 1;\n}\n",
+      },
+      {
+        name: "nested_server_in_location",
+        content: "server {\n    location / {\n        server {\n            listen 80;\n        }\n    }\n}\n",
+      },
+
+      // [P0-1-C] Quoted directive names
+      {
+        name: "quoted_user_root",
+        content: '"user" "root";\n',
+      },
+      {
+        name: "quoted_access_log_pwn",
+        content: 'server {\n    "access_log" "/etc/cron.d/pwn";\n}\n',
+      },
     ];
 
     for (const payload of maliciousPayloads) {
       const badFile = path.join(allowedReleaseDir, `${payload.name}.conf`);
       fs.writeFileSync(badFile, payload.content, "utf8");
-      const res = await runBashScript(bashBin, wrapperScript, ["--install", toPosix(badFile)], wrapperEnv);
+      const res = await runBashScript(
+        bashBin,
+        wrapperScript,
+        ["--install", toBashPath(bashBin, badFile)],
+        wrapperEnv
+      );
       assert.notEqual(
         res.code,
         0,
         `Expected malicious payload '${payload.name}' to be REJECTED, but exited 0!\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`
+      );
+      assert.ok(
+        res.stderr.includes("[cfc-sync-nginx][REJECTED]"),
+        `Expected PYVALIDATE [REJECTED] diagnostic for '${payload.name}', got:\n${res.stderr}`
       );
       assert.equal(
         fs.readFileSync(targetConf, "utf8"),
@@ -584,13 +895,66 @@ test("cfc-sync-nginx --install blocks malicious Nginx directives and never pollu
       );
     }
 
-    // 2. Valid production deploy/nginx/creatorfeecalc.conf MUST succeed, keep sites-enabled/ clean (0 .bak files),
-    //    and store the backup exclusively inside CFC_NGINX_BACKUP_DIR.
-    const validSrc = path.join(allowedReleaseDir, "creatorfeecalc.conf");
-    const prodConfContent = fs.readFileSync(path.join(root, "deploy/nginx/creatorfeecalc.conf"), "utf8");
-    fs.writeFileSync(validSrc, prodConfContent, "utf8");
+    // 3. [P0-1-D] Leaf symlink, intermediate directory symlink, and '..' traversal MUST be REJECTED
+    const leafSymlink = path.join(allowedReleaseDir, "leaf-symlink.conf");
+    execFileSync(
+      bashBin,
+      ["-c", 'ln -sfn "$1" "$2"', "_", posixValidSrc, toBashPath(bashBin, leafSymlink)],
+      { env: wrapperEnv }
+    );
+    if (fs.lstatSync(leafSymlink).isSymbolicLink()) {
+      const symLeafRes = await runBashScript(
+        bashBin,
+        wrapperScript,
+        ["--install", toBashPath(bashBin, leafSymlink)],
+        wrapperEnv
+      );
+      assert.notEqual(symLeafRes.code, 0, "Expected leaf symlink source config to be REJECTED");
+      assert.ok(symLeafRes.stderr.includes("Refusing symlink source config"));
+    }
 
-    const okRes = await runBashScript(bashBin, wrapperScript, ["--install", toPosix(validSrc)], wrapperEnv);
+    const realSubDir = path.join(outsideDir, "real-sub");
+    fs.mkdirSync(realSubDir, { recursive: true });
+    fs.writeFileSync(path.join(realSubDir, "creatorfeecalc.conf"), prodConfContent, "utf8");
+    const intermediateSymlinkDir = path.join(allowedReleaseDir, "sym-subdir");
+    execFileSync(
+      bashBin,
+      [
+        "-c",
+        'ln -sfn "$1" "$2"',
+        "_",
+        toBashPath(bashBin, realSubDir),
+        toBashPath(bashBin, intermediateSymlinkDir),
+      ],
+      { env: wrapperEnv }
+    );
+    if (fs.lstatSync(intermediateSymlinkDir).isSymbolicLink()) {
+      const viaSymDirPath = `${toBashPath(bashBin, intermediateSymlinkDir)}/creatorfeecalc.conf`;
+      const symDirRes = await runBashScript(
+        bashBin,
+        wrapperScript,
+        ["--install", viaSymDirPath],
+        wrapperEnv
+      );
+      assert.notEqual(
+        symDirRes.code,
+        0,
+        `Expected intermediate symlink directory source to be REJECTED!\nSTDERR:\n${symDirRes.stderr}`
+      );
+      assert.ok(symDirRes.stderr.includes("Refusing symlink source config"));
+    }
+
+    const dotDotRes = await runBashScript(
+      bashBin,
+      wrapperScript,
+      ["--install", `${toBashPath(bashBin, allowedReleaseDir)}/../release-test123/creatorfeecalc.conf`],
+      wrapperEnv
+    );
+    assert.notEqual(dotDotRes.code, 0, "Expected '..' path segment to be REJECTED");
+
+    // 4. Valid production deploy/nginx/creatorfeecalc.conf MUST succeed, keep sites-enabled/ clean (0 .bak files),
+    //    and store the backup exclusively inside BACKUP_DIR.
+    const okRes = await runBashScript(bashBin, wrapperScript, ["--install", posixValidSrc], wrapperEnv);
     assert.equal(
       okRes.code,
       0,
@@ -603,7 +967,6 @@ test("cfc-sync-nginx --install blocks malicious Nginx directives and never pollu
       ["creatorfeecalc.conf"],
       `sites-enabled/ must contain ONLY creatorfeecalc.conf (0 .bak files), found: ${enabledEntries.join(", ")}`
     );
-
     assert.equal(fs.readFileSync(targetConf, "utf8"), prodConfContent);
 
     const backupEntries = fs
@@ -611,6 +974,86 @@ test("cfc-sync-nginx --install blocks malicious Nginx directives and never pollu
       .filter((name) => name.startsWith("creatorfeecalc.conf.bak."));
     assert.equal(backupEntries.length, 1, `Expected 1 backup in ${backupDir}, found: ${backupEntries.join(", ")}`);
     assert.equal(fs.readFileSync(path.join(backupDir, backupEntries[0]), "utf8"), originalContent);
+
+    // 5. [P0-2 Rollback #2] Upgrade of existing 0644 config encountering `nginx -t` failure MUST restore
+    //    content AND preserve 0644 permissions (NEVER clobbering targetConf to 0600!).
+    const upgradedValidContent = prodConfContent.replace("gzip_comp_level 5;", "gzip_comp_level 6;");
+    const upgradedSrc = path.join(allowedReleaseDir, "upgraded-valid.conf");
+    fs.writeFileSync(upgradedSrc, upgradedValidContent, "utf8");
+    fs.chmodSync(targetConf, 0o644);
+    if (fs.existsSync(modeAuditLog)) fs.unlinkSync(modeAuditLog);
+    fs.writeFileSync(nginxFailFlag, "fail\n", "utf8");
+
+    const failUpgradeRes = await runBashScript(
+      bashBin,
+      wrapperScript,
+      ["--install", toBashPath(bashBin, upgradedSrc)],
+      wrapperEnv
+    );
+    fs.unlinkSync(nginxFailFlag);
+
+    assert.notEqual(failUpgradeRes.code, 0, "Expected --install to fail when nginx -t fails");
+    assert.equal(
+      fs.readFileSync(targetConf, "utf8"),
+      prodConfContent,
+      "Expected previous targetConf content to be restored after nginx -t failure"
+    );
+
+    const bashModeAfterRollback = execFileSync(
+      bashBin,
+      ["-c", 'stat -c "%a" "$1"', "_", toBashPath(bashBin, targetConf)],
+      { encoding: "utf8" }
+    ).trim();
+    assert.equal(
+      bashModeAfterRollback,
+      "644",
+      `Expected rolled-back targetConf mode to be 644, got ${bashModeAfterRollback}`
+    );
+    if (process.platform !== "win32") {
+      assert.equal(
+        fs.statSync(targetConf).mode & 0o777,
+        0o644,
+        `Expected POSIX inode mode 0644 after rollback, got 0${(fs.statSync(targetConf).mode & 0o777).toString(8)}`
+      );
+    }
+    const posixTargetConf = toBashPath(bashBin, targetConf);
+    const targetChmodLines = fs
+      .readFileSync(modeAuditLog, "utf8")
+      .split(/\r?\n/)
+      .filter((line) => line.includes(posixTargetConf));
+    assert.ok(targetChmodLines.length >= 2, "Expected chmod audit entries for install and rollback");
+    assert.ok(
+      targetChmodLines[targetChmodLines.length - 1].startsWith("0644 "),
+      `Expected final rollback chmod on targetConf to be 0644, got: ${targetChmodLines[targetChmodLines.length - 1]}`
+    );
+
+    // 6. [P0-2 Rollback #1] First-time install (both sites-available/ and sites-enabled/ empty) encountering
+    //    `nginx -t` failure MUST leave ZERO leftover files and ZERO dangling symlinks in both directories!
+    fs.rmSync(targetConf, { force: true });
+    fs.mkdirSync(sitesAvailable, { recursive: true });
+    assert.deepEqual(fs.readdirSync(sitesAvailable), []);
+    assert.deepEqual(fs.readdirSync(sitesEnabled), []);
+
+    fs.writeFileSync(nginxFailFlag, "fail\n", "utf8");
+    const firstInstallFailRes = await runBashScript(
+      bashBin,
+      wrapperScript,
+      ["--install", posixValidSrc],
+      wrapperEnv
+    );
+    fs.unlinkSync(nginxFailFlag);
+
+    assert.notEqual(firstInstallFailRes.code, 0, "Expected first-time --install to fail when nginx -t fails");
+    assert.deepEqual(
+      fs.readdirSync(sitesAvailable),
+      [],
+      `sites-available/ must have 0 leftover files after first-install rollback, found: ${fs.readdirSync(sitesAvailable).join(", ")}`
+    );
+    assert.deepEqual(
+      fs.readdirSync(sitesEnabled),
+      [],
+      `sites-enabled/ must have 0 dangling symlinks/files after first-install rollback, found: ${fs.readdirSync(sitesEnabled).join(", ")}`
+    );
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

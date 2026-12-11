@@ -24,6 +24,8 @@ RELEASE_SHA="${2:-${RELEASE_SHA:-$(date -u +%Y%m%dT%H%M%SZ)}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 SITE_ROOT="${SITE_ROOT:-/var/www/creatorfeecalc}"
+SITE_ROOT="${SITE_ROOT%/}"
+[ -n "${SITE_ROOT}" ] || SITE_ROOT="/var/www/creatorfeecalc"
 RELEASES_DIR="${SITE_ROOT}/releases"
 SHARED_DIR="${SITE_ROOT}/shared"
 CURRENT_LINK="${SITE_ROOT}/current"
@@ -52,6 +54,7 @@ HAD_LEGACY_FLAT_FILES=0
 NGINX_UPGRADED=0
 NGINX_UPGRADED_VIA_WRAPPER=0
 NGINX_TARGET_CONF=""
+NGINX_ORIG_MODE="0644"
 NGINX_BACKUP_FILE=""
 NGINX_WRAPPER_BACKUP_FILE=""
 NGINX_WRAPPER_STAGE_FILE=""
@@ -495,6 +498,16 @@ maybe_upgrade_legacy_nginx_conf() {
 
   # Store backups in dedicated off-tree directory (NEVER inside sites-enabled/ or conf.d/)
   NGINX_TARGET_CONF="${conf_file}"
+  local detected_mode
+  detected_mode="$(stat -c '%a' "${conf_file}" 2>/dev/null || true)"
+  if printf '%s' "${detected_mode}" | grep -Eq '^[0-7]{3,4}$'; then
+    if [ "${#detected_mode}" -eq 3 ]; then
+      NGINX_ORIG_MODE="0${detected_mode}"
+    else
+      NGINX_ORIG_MODE="${detected_mode}"
+    fi
+  fi
+
   if ! run_nginx_priv mkdir -p "${CFC_NGINX_BACKUP_DIR}"; then
     rollback_and_fail "Failed to create Nginx backup directory ${CFC_NGINX_BACKUP_DIR}"
   fi
@@ -505,25 +518,41 @@ maybe_upgrade_legacy_nginx_conf() {
   if ! run_nginx_priv cp -a "${conf_file}" "${NGINX_BACKUP_FILE}"; then
     rollback_and_fail "Failed to back up existing Nginx config ${conf_file}"
   fi
+  run_nginx_priv chmod 0600 "${NGINX_BACKUP_FILE}" >/dev/null 2>&1 || true
 
   if ! run_nginx_priv cp "${NGINX_CONF_SOURCE}" "${conf_file}"; then
-    run_nginx_priv cp -a "${NGINX_BACKUP_FILE}" "${conf_file}" || true
+    restore_fallback_nginx_backup "${conf_file}"
     rollback_and_fail "Failed to write upgraded Nginx config to ${conf_file}"
+  fi
+  run_nginx_priv chmod 0644 "${conf_file}" >/dev/null 2>&1 || true
+  if [ "$(id -u)" -eq 0 ]; then
+    chown root:root "${conf_file}" >/dev/null 2>&1 || true
   fi
 
   if ! run_nginx_priv nginx -t >/dev/null 2>&1; then
-    run_nginx_priv cp -a "${NGINX_BACKUP_FILE}" "${conf_file}" || true
+    restore_fallback_nginx_backup "${conf_file}"
     rollback_and_fail "nginx -t failed after writing upgraded config ${conf_file}; restored ${NGINX_BACKUP_FILE}"
   fi
 
   if ! reload_nginx; then
-    run_nginx_priv cp -a "${NGINX_BACKUP_FILE}" "${conf_file}" || true
+    restore_fallback_nginx_backup "${conf_file}"
     reload_nginx || true
     rollback_and_fail "nginx reload failed after upgrading ${conf_file}; restored ${NGINX_BACKUP_FILE}"
   fi
 
   NGINX_UPGRADED=1
   log "Upgraded and reloaded Nginx config (${conf_file}; backup at ${NGINX_BACKUP_FILE})."
+}
+
+restore_fallback_nginx_backup() {
+  local dst="$1"
+  if [ -n "${NGINX_BACKUP_FILE}" ] && [ -f "${NGINX_BACKUP_FILE}" ]; then
+    run_nginx_priv cp -a "${NGINX_BACKUP_FILE}" "${dst}" || true
+    run_nginx_priv chmod "${NGINX_ORIG_MODE:-0644}" "${dst}" || true
+    if [ "$(id -u)" -eq 0 ]; then
+      chown root:root "${dst}" >/dev/null 2>&1 || true
+    fi
+  fi
 }
 
 restore_nginx_if_upgraded() {
@@ -536,7 +565,7 @@ restore_nginx_if_upgraded() {
       printf '[atomic-release][ROLLBACK] Restored previous Nginx config %s via %s.\n' "${NGINX_TARGET_CONF}" "${NGINX_SYNC_WRAPPER}" >&2
     fi
   elif [ -n "${NGINX_TARGET_CONF}" ] && [ -f "${NGINX_BACKUP_FILE}" ]; then
-    run_nginx_priv cp -a "${NGINX_BACKUP_FILE}" "${NGINX_TARGET_CONF}" || true
+    restore_fallback_nginx_backup "${NGINX_TARGET_CONF}"
     if run_nginx_priv nginx -t >/dev/null 2>&1; then
       reload_nginx || true
     fi

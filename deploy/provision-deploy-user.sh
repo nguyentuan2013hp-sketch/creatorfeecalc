@@ -21,6 +21,8 @@
 #      generation or when `--show-key` is explicitly passed).
 set -euo pipefail
 
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
 SHOW_KEY=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -42,8 +44,12 @@ done
 
 DEPLOY_USER="${DEPLOY_USER:-deploy}"
 SITE_ROOT="${SITE_ROOT:-/var/www/creatorfeecalc}"
+SITE_ROOT="${SITE_ROOT%/}"
+[ -n "${SITE_ROOT}" ] || SITE_ROOT="/var/www/creatorfeecalc"
 LOG_DIR="${LOG_DIR:-/var/log/nginx}"
 BACKUP_DIR="${CFC_NGINX_BACKUP_DIR:-/var/backups/cfc-nginx}"
+BACKUP_DIR="${BACKUP_DIR%/}"
+[ -n "${BACKUP_DIR}" ] || BACKUP_DIR="/var/backups/cfc-nginx"
 WRAPPER_PATH="${WRAPPER_PATH:-/usr/local/sbin/cfc-sync-nginx}"
 SUDOERS_FILE="${SUDOERS_FILE:-/etc/sudoers.d/creatorfeecalc-deploy}"
 SSH_KEY_NAME="${SSH_KEY_NAME:-github_actions_creatorfeecalc}"
@@ -59,6 +65,10 @@ die() {
 
 if [ "$(id -u)" -ne 0 ]; then
   die "This script must be run as root (e.g. sudo bash deploy/provision-deploy-user.sh)."
+fi
+
+if ! command -v python3 >/dev/null 2>&1 || ! python3 -c "import ipaddress, sys" >/dev/null 2>&1; then
+  die "python3 is required in PATH (${PATH}) for TOCTOU-free Nginx staging and lexical allowlist validation (fail-closed)."
 fi
 
 # ---------------------------------------------------------------------------
@@ -150,31 +160,13 @@ mkdir -p "$(dirname "${WRAPPER_PATH}")"
   printf '#   cfc-sync-nginx --reload\n'
   printf '#   cfc-sync-nginx --install <source_conf>\n'
   printf 'set -euo pipefail\n\n'
-  printf 'DEFAULT_SITE_ROOT=%q\n' "${SITE_ROOT}"
-  printf 'DEFAULT_BACKUP_DIR=%q\n' "${BACKUP_DIR}"
+  printf 'SITE_ROOT=%q\n' "${SITE_ROOT}"
+  printf 'BACKUP_DIR=%q\n' "${BACKUP_DIR}"
+  printf 'NGINX_ETC_DIR="/etc/nginx"\n'
+  printf 'ALLOWED_TMP_DIR="/tmp"\n'
   cat <<'WRAPPER_EOF'
 
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-
-# Sandbox overrides are honored ONLY when invoked unprivileged (tests) or for backup dir.
-# Under root (production sudo with env_reset), paths remain pinned to hardened defaults.
-if [ "$(id -u)" -ne 0 ]; then
-  SITE_ROOT="${CFC_SITE_ROOT:-${DEFAULT_SITE_ROOT}}"
-  NGINX_ETC_DIR="${CFC_NGINX_ETC_DIR:-/etc/nginx}"
-  ALLOWED_TMP_PREFIX="${CFC_ALLOWED_TMP_PREFIX:-/tmp/creatorfeecalc-release-}"
-  if [ -n "${CFC_TEST_PATH:-}" ]; then
-    if command -v cygpath >/dev/null 2>&1; then
-      export PATH="$(cygpath -u "${CFC_TEST_PATH}"):${PATH}"
-    else
-      export PATH="${CFC_TEST_PATH}:${PATH}"
-    fi
-  fi
-else
-  SITE_ROOT="${DEFAULT_SITE_ROOT}"
-  NGINX_ETC_DIR="/etc/nginx"
-  ALLOWED_TMP_PREFIX="/tmp/creatorfeecalc-release-"
-fi
-BACKUP_DIR="${CFC_NGINX_BACKUP_DIR:-${DEFAULT_BACKUP_DIR}}"
 
 STAGED_CONF=""
 cleanup_staged() {
@@ -187,6 +179,13 @@ trap cleanup_staged EXIT
 usage() {
   echo "Usage: $0 [--reload | --install <source_conf>]" >&2
   exit 2
+}
+
+require_python3() {
+  if ! command -v python3 >/dev/null 2>&1 || ! python3 -c "import ipaddress, sys" >/dev/null 2>&1; then
+    echo "[cfc-sync-nginx][ERROR] python3 is required in PATH (${PATH}); refusing to proceed (fail-closed)." >&2
+    exit 1
+  fi
 }
 
 reload_nginx_service() {
@@ -203,7 +202,7 @@ detect_target_conf() {
     "${NGINX_ETC_DIR}/sites-available/creatorfeecalc.conf" \
     "${NGINX_ETC_DIR}/sites-enabled/creatorfeecalc.conf" \
     "${NGINX_ETC_DIR}/conf.d/creatorfeecalc.conf"; do
-    if [ -e "${candidate}" ]; then
+    if [ -e "${candidate}" ] || [ -L "${candidate}" ]; then
       printf '%s' "${candidate}"
       return 0
     fi
@@ -216,292 +215,725 @@ detect_target_conf() {
   fi
 }
 
-resolve_python_bin() {
-  if command -v python3 >/dev/null 2>&1; then
-    printf '%s' "python3"
-  elif command -v python >/dev/null 2>&1; then
-    printf '%s' "python"
-  else
-    printf '%s' ""
-  fi
-}
-
-to_py_path() {
-  if command -v cygpath >/dev/null 2>&1; then
-    cygpath -w "$1"
-  else
-    printf '%s' "$1"
-  fi
-}
-
 stage_source_no_toctou() {
-  local src_path="$1"
+  local raw_src="$1"
   local dst_path="$2"
-  local py_bin
-  py_bin="$(resolve_python_bin)"
 
-  if [ -n "${py_bin}" ]; then
-    "${py_bin}" - "$(to_py_path "${src_path}")" "$(to_py_path "${dst_path}")" <<'PYSTAGE'
+  python3 - "${raw_src}" "${dst_path}" "${SITE_ROOT}" "${ALLOWED_TMP_DIR}" <<'PYSTAGE'
+import errno
 import os
 import stat
 import sys
+import tempfile
 
-src_path, dst_path = sys.argv[1], sys.argv[2]
+raw_src, dst_path, site_root, tmp_root = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 
-if os.path.islink(src_path):
-    sys.stderr.write(f"[cfc-sync-nginx][ERROR] Refusing symlink source config: {src_path}\n")
+def fail(msg):
+    sys.stderr.write(f"[cfc-sync-nginx][ERROR] {msg}\n")
     sys.exit(1)
 
-flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-if hasattr(os, "O_BINARY"):
-    flags |= os.O_BINARY
+if not raw_src or "\x00" in raw_src:
+    fail("Invalid empty or null-byte source config path.")
 
-try:
-    fd = os.open(src_path, flags)
-except OSError as exc:
-    sys.stderr.write(f"[cfc-sync-nginx][ERROR] Failed to open source safely (O_NOFOLLOW): {exc}\n")
-    sys.exit(1)
+if not raw_src.startswith("/") or raw_src.endswith("/"):
+    fail(f"Source config must be a '/'-rooted absolute file path: {raw_src}")
 
-try:
-    st = os.fstat(fd)
-    if not stat.S_ISREG(st.st_mode):
-        sys.stderr.write(f"[cfc-sync-nginx][ERROR] Source is not a regular file: {src_path}\n")
-        sys.exit(1)
-    if st.st_size > 262144:
-        sys.stderr.write("[cfc-sync-nginx][ERROR] Source config exceeds 256KB limit.\n")
-        sys.exit(1)
-    chunks = []
-    while True:
-        chunk = os.read(fd, 65536)
-        if not chunk:
-            break
-        chunks.append(chunk)
-    data = b"".join(chunks)
-finally:
-    os.close(fd)
+raw_segments = raw_src.split("/")[1:]
+if not raw_segments:
+    fail(f"Source config path cannot be root directory: {raw_src}")
 
-with open(dst_path, "wb") as out:
-    out.write(data)
+for seg in raw_segments:
+    if seg == "":
+        fail(f"Refusing source config path with empty '//' segment: {raw_src}")
+    if seg in (".", ".."):
+        fail(f"Refusing source config path with '.' or '..' segment: {raw_src}")
+
+def split_allowed_root(root_path):
+    if not root_path or not root_path.startswith("/"):
+        fail(f"Configured allowed root must start with '/': {root_path}")
+    segs = [s for s in root_path.split("/")[1:] if s]
+    if not segs or any(s in (".", "..") for s in segs):
+        fail(f"Invalid configured allowed root: {root_path}")
+    return segs
+
+allowed_prefixes = [split_allowed_root(site_root), split_allowed_root(tmp_root)]
+if not any(
+    len(raw_segments) > len(pref) and raw_segments[: len(pref)] == pref
+    for pref in allowed_prefixes
+):
+    fail(f"Refusing source outside allowed directories ({site_root}, {tmp_root}): {raw_src}")
+
+MAX_BYTES = 262144
+
+if os.name == "posix":
+    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
+        fail("POSIX runtime lacks O_NOFOLLOW or O_DIRECTORY; refusing to stage (fail-closed).")
+
+    dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    if hasattr(os, "O_CLOEXEC"):
+        dir_flags |= os.O_CLOEXEC
+    file_flags = os.O_RDONLY | os.O_NOFOLLOW
+    if hasattr(os, "O_CLOEXEC"):
+        file_flags |= os.O_CLOEXEC
+
+    symlink_errnos = {
+        errno.ELOOP,
+        errno.ENOTDIR,
+        getattr(errno, "EMLINK", -1),
+        getattr(errno, "EFTYPE", -1),
+    }
+
+    cur_fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+    file_fd = None
+    try:
+        for seg in raw_segments[:-1]:
+            try:
+                next_fd = os.open(seg, dir_flags, dir_fd=cur_fd)
+            except OSError as exc:
+                if exc.errno in symlink_errnos:
+                    fail(f"Refusing symlink source config (intermediate symlink/non-dir '{seg}'): {raw_src}")
+                fail(f"Failed to traverse directory '{seg}' safely: {exc}")
+            os.close(cur_fd)
+            cur_fd = next_fd
+
+        leaf = raw_segments[-1]
+        try:
+            file_fd = os.open(leaf, file_flags, dir_fd=cur_fd)
+        except OSError as exc:
+            if exc.errno in symlink_errnos:
+                fail(f"Refusing symlink source config: {raw_src}")
+            fail(f"Failed to open source safely (O_NOFOLLOW): {exc}")
+    finally:
+        os.close(cur_fd)
+
+    try:
+        st = os.fstat(file_fd)
+        if not stat.S_ISREG(st.st_mode):
+            fail(f"Source is not a regular file: {raw_src}")
+        if st.st_size <= 0:
+            fail(f"Source config is empty: {raw_src}")
+        if st.st_size > MAX_BYTES:
+            fail("Source config exceeds 256KB limit.")
+
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(file_fd, 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_BYTES:
+                fail("Source config exceeded 256KB limit while reading.")
+            chunks.append(chunk)
+        data = b"".join(chunks)
+        if not data:
+            fail(f"Source config read 0 bytes: {raw_src}")
+    finally:
+        os.close(file_fd)
+
+    out_flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
+    out_fd = os.open(dst_path, out_flags, 0o600)
+    try:
+        os.fchmod(out_fd, 0o600)
+        view = memoryview(data)
+        written = 0
+        while written < len(data):
+            written += os.write(out_fd, view[written:])
+    finally:
+        os.close(out_fd)
+
+elif os.name == "nt":
+    def posix_to_win_parts(posix_path):
+        segs = [s for s in posix_path.split("/")[1:] if s]
+        if not segs:
+            fail(f"Invalid path in Windows test sandbox: {posix_path}")
+        if segs[0] == "tmp":
+            base = os.path.abspath(tempfile.gettempdir())
+            drv, tail = os.path.splitdrive(base)
+            base_segs = [s for s in tail.replace("/", "\\").split("\\") if s]
+            return drv + "\\", base_segs + segs[1:]
+        if len(segs[0]) == 1 and segs[0].isalpha():
+            return segs[0].upper() + ":\\", segs[1:]
+        fail(f"Unmapped POSIX path in Windows test sandbox: {posix_path}")
+
+    def is_win_link(st):
+        if stat.S_ISLNK(st.st_mode):
+            return True
+        tag = getattr(st, "st_reparse_tag", 0)
+        mount_tag = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+        symlink_tag = getattr(stat, "IO_REPARSE_TAG_SYMLINK", -1)
+        return tag != 0 and tag in (mount_tag, symlink_tag)
+
+    drv_root, win_segs = posix_to_win_parts(raw_src)
+    cur = drv_root
+    for idx, seg in enumerate(win_segs):
+        cur = os.path.join(cur, seg)
+        try:
+            st = os.lstat(cur)
+        except OSError as exc:
+            fail(f"Failed to lstat '{cur}': {exc}")
+        if is_win_link(st):
+            fail(f"Refusing symlink source config: {raw_src}")
+        is_last = idx == len(win_segs) - 1
+        if not is_last and not stat.S_ISDIR(st.st_mode):
+            fail(f"Intermediate path component is not a directory: {cur}")
+        if is_last:
+            if not stat.S_ISREG(st.st_mode):
+                fail(f"Source is not a regular file: {raw_src}")
+            if st.st_size <= 0:
+                fail(f"Source config is empty: {raw_src}")
+            if st.st_size > MAX_BYTES:
+                fail("Source config exceeds 256KB limit.")
+
+    with open(cur, "rb") as f:
+        data = f.read(MAX_BYTES + 1)
+    if not data or len(data) > MAX_BYTES:
+        fail("Source config empty or exceeds 256KB limit.")
+
+    if dst_path.startswith("/"):
+        dst_drv, dst_segs = posix_to_win_parts(dst_path)
+        win_dst = os.path.join(dst_drv, *dst_segs)
+    else:
+        win_dst = dst_path
+    with open(win_dst, "wb") as out:
+        out.write(data)
+else:
+    fail(f"Unsupported OS runtime: {os.name}")
 PYSTAGE
-  else
-    cp -P "${src_path}" "${dst_path}"
-    if [ ! -f "${dst_path}" ] || [ -L "${dst_path}" ]; then
-      echo "[cfc-sync-nginx][ERROR] Staged source is not a regular file: ${dst_path}" >&2
-      exit 1
-    fi
-  fi
   chmod 0600 "${dst_path}"
 }
 
 validate_staged_nginx_conf() {
   local staged_path="$1"
-  local py_bin
-  py_bin="$(resolve_python_bin)"
 
-  if [ -n "${py_bin}" ]; then
-    "${py_bin}" - "$(to_py_path "${staged_path}")" "${SITE_ROOT}" <<'PYVALIDATE'
+  python3 - "${staged_path}" "${SITE_ROOT}" <<'PYVALIDATE'
+import ipaddress
+import os
 import re
 import sys
+import tempfile
 
 conf_path, site_root = sys.argv[1], sys.argv[2]
 site_root = site_root.rstrip("/")
 
-with open(conf_path, "r", encoding="utf-8", errors="strict") as f:
-    text = f.read()
-
-if "\x00" in text:
-    sys.stderr.write("[cfc-sync-nginx][ERROR] Null byte detected in Nginx config.\n")
+def reject(msg):
+    sys.stderr.write(f"[cfc-sync-nginx][REJECTED] {msg}\n")
     sys.exit(1)
 
-# Tokenize Nginx statements while respecting single/double quotes and Nginx # comments
-statements = []
+if os.name == "nt" and conf_path.startswith("/"):
+    segs = [s for s in conf_path.split("/")[1:] if s]
+    if segs and segs[0] == "tmp":
+        conf_path = os.path.join(os.path.abspath(tempfile.gettempdir()), *segs[1:])
+    elif segs and len(segs[0]) == 1 and segs[0].isalpha():
+        conf_path = os.path.join(segs[0].upper() + ":\\", *segs[1:])
+
+try:
+    with open(conf_path, "r", encoding="utf-8", errors="strict") as f:
+        text = f.read()
+except UnicodeDecodeError:
+    reject("Invalid UTF-8 byte sequence in Nginx config.")
+except OSError as exc:
+    reject(f"Unable to read staged Nginx config: {exc}")
+
+for ch in text:
+    code = ord(ch)
+    if (code < 0x20 and ch not in ("\t", "\n", "\r")) or code == 0x7f:
+        reject(f"Forbidden control character 0x{code:02x} in Nginx config.")
+
+# Strict Nginx ngx_conf_read_token state machine (zero parser differential)
+events = []
 cur_tokens = []
 buf = []
-in_quote = None
+last_space = True
+need_space = False
+sharp_comment = False
+s_quoted = False
+d_quoted = False
 i = 0
 n = len(text)
 
 while i < n:
     ch = text[i]
-    if in_quote:
-        if ch == "\\" and i + 1 < n:
-            buf.append(text[i + 1])
+
+    if sharp_comment:
+        if ch == "\n":
+            sharp_comment = False
+            last_space = True
+        i += 1
+        continue
+
+    if s_quoted or d_quoted:
+        if ch in ("\n", "\r", "\t"):
+            reject("Raw newline/carriage-return/tab character inside quoted string.")
+        if ch == "\\":
+            if i + 1 >= n:
+                reject("Unclosed quote with trailing backslash at EOF.")
+            nxt = text[i + 1]
+            if nxt == "0":
+                reject("Forbidden \\0 escape sequence inside quoted string.")
+            if nxt in ('"', "'", "\\"):
+                buf.append(nxt)
+            elif nxt == "t":
+                buf.append("\t")
+            elif nxt == "r":
+                buf.append("\r")
+            elif nxt == "n":
+                buf.append("\n")
+            else:
+                buf.append("\\")
+                buf.append(nxt)
             i += 2
             continue
-        if ch == in_quote:
-            in_quote = None
+        if (d_quoted and ch == '"') or (s_quoted and ch == "'"):
+            cur_tokens.append(("".join(buf), True))
+            buf = []
+            s_quoted = False
+            d_quoted = False
+            need_space = True
             i += 1
             continue
         buf.append(ch)
         i += 1
         continue
 
-    if ch in ("'", '"'):
-        in_quote = ch
-        i += 1
-        continue
-
-    if ch == "#" and not buf:
-        while i < n and text[i] != "\n":
+    if need_space:
+        if ch in (" ", "\t", "\r", "\n"):
+            need_space = False
+            last_space = True
             i += 1
-        continue
-
-    if ch in (" ", "\t", "\r", "\n"):
-        if buf:
-            cur_tokens.append("".join(buf))
-            buf = []
-        i += 1
-        continue
-
-    if ch in (";", "{", "}"):
-        if buf:
-            cur_tokens.append("".join(buf))
-            buf = []
-        if cur_tokens:
-            statements.append(cur_tokens)
+            continue
+        if ch == ";":
+            need_space = False
+            last_space = True
+            if not cur_tokens:
+                reject("Unexpected empty statement ';'.")
+            events.append(("STMT", cur_tokens))
             cur_tokens = []
+            i += 1
+            continue
+        if ch == "{":
+            need_space = False
+            last_space = True
+            if not cur_tokens:
+                reject("Unexpected '{' without directive.")
+            events.append(("BLOCK_START", cur_tokens))
+            cur_tokens = []
+            i += 1
+            continue
+        if ch == "}":
+            reject("Unexpected '}' immediately after quoted token (missing ';').")
+        reject(f"Unexpected character {ch!r} immediately after closing quote (need_space).")
+
+    if last_space:
+        if ch in (" ", "\t", "\r", "\n"):
+            i += 1
+            continue
+        if ch == "#":
+            sharp_comment = True
+            i += 1
+            continue
+        if ch == ";":
+            if not cur_tokens:
+                reject("Unexpected empty statement ';'.")
+            events.append(("STMT", cur_tokens))
+            cur_tokens = []
+            i += 1
+            continue
+        if ch == "{":
+            if not cur_tokens:
+                reject("Unexpected '{' without directive.")
+            events.append(("BLOCK_START", cur_tokens))
+            cur_tokens = []
+            i += 1
+            continue
+        if ch == "}":
+            if cur_tokens:
+                reject("Unexpected '}' before ';' in incomplete statement.")
+            events.append(("BLOCK_END", None))
+            i += 1
+            continue
+        if ch == '"':
+            d_quoted = True
+            last_space = False
+            buf = []
+            i += 1
+            continue
+        if ch == "'":
+            s_quoted = True
+            last_space = False
+            buf = []
+            i += 1
+            continue
+        last_space = False
+        buf = []
+
+    # Unquoted token body (last_space == False)
+    if ch in (" ", "\t", "\r", "\n"):
+        cur_tokens.append(("".join(buf), False))
+        buf = []
+        last_space = True
         i += 1
+        continue
+    if ch == ";":
+        cur_tokens.append(("".join(buf), False))
+        buf = []
+        last_space = True
+        events.append(("STMT", cur_tokens))
+        cur_tokens = []
+        i += 1
+        continue
+    if ch == "{":
+        if buf and buf[-1] == "$":
+            reject("Unquoted '${' variable expansion is forbidden; quote the argument.")
+        cur_tokens.append(("".join(buf), False))
+        buf = []
+        last_space = True
+        events.append(("BLOCK_START", cur_tokens))
+        cur_tokens = []
+        i += 1
+        continue
+    if ch == "}":
+        reject("Unexpected unquoted '}' inside token.")
+    if ch in ('"', "'"):
+        reject(f"Mid-token quote character {ch!r} is forbidden.")
+    if ch == "\\":
+        if i + 1 >= n:
+            reject("Trailing backslash at EOF.")
+        nxt = text[i + 1]
+        if nxt in ('"', "'"):
+            reject("Escaped quote in unquoted token is forbidden.")
+        if nxt in (" ", "\t", "\r", "\n", ";", "{", "}"):
+            reject("Escaped delimiter or whitespace in unquoted token is forbidden.")
+        if nxt == "0":
+            reject("Forbidden \\0 escape sequence in token.")
+        if nxt == "\\":
+            buf.append("\\")
+        elif nxt == "t":
+            buf.append("\t")
+        elif nxt == "r":
+            buf.append("\r")
+        elif nxt == "n":
+            buf.append("\n")
+        else:
+            buf.append("\\")
+            buf.append(nxt)
+        i += 2
         continue
 
     buf.append(ch)
     i += 1
 
-if buf:
-    cur_tokens.append("".join(buf))
-if cur_tokens:
-    statements.append(cur_tokens)
+if s_quoted or d_quoted:
+    reject("Unclosed quoted string at EOF.")
+if buf or cur_tokens:
+    reject("Incomplete statement at EOF (missing ';' or '}').")
+if not events:
+    reject("Nginx config contains no valid statements.")
 
-forbidden_exact = {
-    "include",
-    "load_module",
-    "user",
-    "pid",
-    "alias",
-    "autoindex",
-    "client_body_temp_path",
-    "proxy_temp_path",
-    "fastcgi_temp_path",
-    "uwsgi_temp_path",
-    "scgi_temp_path",
-    "ssl_password_file",
-    "auth_basic_user_file",
-    "dav_methods",
-    "fastcgi_pass",
-    "uwsgi_pass",
-    "scgi_pass",
-    "grpc_pass",
+def has_ctrl(s, allow_tab=False):
+    for c in s:
+        code = ord(c)
+        if code == 0x7f:
+            return True
+        if code < 0x20 and not (allow_tab and c == "\t"):
+            return True
+    return False
+
+VAR_RE = re.compile(r"^\$[A-Za-z0-9_]+$")
+IDENT_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9-]+$")
+LOG_PATH_RE = re.compile(r"^/var/log/nginx/creatorfeecalc-[A-Za-z0-9._-]+\.log$")
+SSL_PATH_RE = re.compile(
+    r"^(?:/etc/letsencrypt/live/(?:www\.)?creatorfeecalc\.com|/etc/ssl/creatorfeecalc)/([A-Za-z0-9._-]+)$"
+)
+LISTEN_ADDR_RE = re.compile(r"^(?:127\.0\.0\.1:[0-9]{1,5}|[0-9]{1,5}|\[::\]:[0-9]{1,5})$")
+SIZE_RE = re.compile(r"^[0-9]+[kKmM]?$")
+
+ALLOWED_ROOTS = {site_root, f"{site_root}/current"}
+ALLOWED_PROXY_PASS = "http://127.0.0.1:18089/_waitlist_sink"
+ERROR_LOG_LEVELS = {"debug", "info", "notice", "warn", "error", "crit", "alert", "emerg"}
+HTTP_METHODS = {
+    "GET", "HEAD", "POST", "PUT", "DELETE", "MKCOL", "COPY", "MOVE",
+    "OPTIONS", "PROPFIND", "PROPPATCH", "LOCK", "UNLOCK", "PATCH",
 }
-forbidden_prefixes = ("perl_", "lua_", "js_")
-log_path_re = re.compile(r"^/var/log/nginx/creatorfeecalc-[A-Za-z0-9_-]+\.log$")
-allowed_roots = {site_root, f"{site_root}/current"}
-allowed_proxy = "http://127.0.0.1:18089/_waitlist_sink"
+LISTEN_FLAGS = {"ssl", "http2", "default_server", "reuseport"}
 
-def reject(msg):
-    sys.stderr.write(f"[cfc-sync-nginx][REJECTED] {msg}\n")
-    sys.exit(1)
+SERVER_ONLY_DIRECTIVES = {
+    "listen",
+    "http2",
+    "server_name",
+    "ssl_certificate",
+    "ssl_certificate_key",
+    "ssl_protocols",
+    "ssl_ciphers",
+    "ssl_prefer_server_ciphers",
+    "ssl_session_cache",
+    "ssl_session_timeout",
+    "ssl_session_tickets",
+}
+SHARED_HTTP_DIRECTIVES = {
+    "root",
+    "index",
+    "access_log",
+    "error_log",
+    "gzip",
+    "gzip_vary",
+    "gzip_min_length",
+    "gzip_comp_level",
+    "gzip_types",
+    "add_header",
+    "return",
+    "deny",
+    "allow",
+    "limit_req",
+    "limit_req_status",
+    "client_max_body_size",
+    "client_body_buffer_size",
+    "proxy_pass_request_body",
+    "proxy_set_header",
+    "proxy_http_version",
+    "try_files",
+    "rewrite",
+    "error_page",
+    "expires",
+    "default_type",
+    "charset",
+}
+LOCATION_ONLY_DIRECTIVES = {
+    "proxy_pass",
+    "internal",
+}
+IF_ALLOWED_DIRECTIVES = {
+    "return",
+    "rewrite",
+    "add_header",
+    "access_log",
+    "expires",
+    "root",
+}
+LIMIT_EXCEPT_ALLOWED_DIRECTIVES = {
+    "deny",
+    "allow",
+    "access_log",
+}
 
-for stmt in statements:
-    directive = stmt[0]
-    args = stmt[1:]
+block_stack = ["TOP"]
 
-    if directive in forbidden_exact or directive.startswith(forbidden_prefixes) or "_by_lua" in directive:
-        reject(f"Forbidden Nginx directive: {directive}")
+for ev_type, raw_tokens in events:
+    ctx = block_stack[-1]
 
-    if directive == "access_log":
-        if not args:
-            reject("access_log missing destination argument")
-        target = args[0]
-        if target != "off":
-            if ".." in target or not log_path_re.match(target):
-                reject(f"access_log target not in whitelist: {target}")
+    if ev_type == "BLOCK_END":
+        if len(block_stack) <= 1:
+            reject("Unmatched closing brace '}'.")
+        block_stack.pop()
+        continue
+
+    directive, dir_quoted = raw_tokens[0]
+    args = [tok for tok, _ in raw_tokens[1:]]
+
+    if directive == "":
+        reject("Empty directive or key token.")
+    if has_ctrl(directive):
+        reject("Control character detected in directive or key.")
+    if ctx != "map" and dir_quoted:
+        reject(f"Quoted directive name is forbidden: {directive!r}")
+
+    if ctx == "TOP" and ev_type == "STMT" and directive == "log_format":
+        if not args or has_ctrl(args[0], allow_tab=False):
+            reject("Invalid or control-char log_format name.")
+        for idx_arg, a in enumerate(args[1:], start=1):
+            allow_tab = not (idx_arg == 1 and a.startswith("escape="))
+            if has_ctrl(a, allow_tab=allow_tab):
+                reject("Forbidden control character in log_format argument.")
+    else:
+        for a in args:
+            if has_ctrl(a, allow_tab=False):
+                reject(f"Forbidden control character in argument of '{directive}'.")
+
+    # 1. TOP context (http sub-config root)
+    if ctx == "TOP":
+        if ev_type == "BLOCK_START":
+            if directive == "geo":
+                if len(args) not in (1, 2) or not all(VAR_RE.fullmatch(a) for a in args):
+                    reject(f"Invalid geo block header arguments: {args}")
+                block_stack.append("geo")
+            elif directive == "map":
+                if len(args) != 2 or args[0] == "" or not VAR_RE.fullmatch(args[1]):
+                    reject(f"Invalid map block header arguments: {args}")
+                block_stack.append("map")
+            elif directive == "server":
+                if len(args) != 0:
+                    reject(f"server block takes 0 arguments, got: {args}")
+                block_stack.append("server")
+            else:
+                reject(f"Block directive '{directive}' is not allowed at TOP context.")
+        else:
+            if any(a == "" for a in args):
+                reject(f"Empty argument in TOP directive '{directive}'.")
+            if directive == "limit_req_zone":
+                if (
+                    len(args) < 3
+                    or not VAR_RE.fullmatch(args[0])
+                    or not any(re.fullmatch(r"zone=[A-Za-z0-9_]+:[0-9]+[kKmM]", a) for a in args[1:])
+                    or not any(re.fullmatch(r"rate=[0-9]+r/[sm]", a) for a in args[1:])
+                ):
+                    reject(f"Invalid limit_req_zone arguments: {args}")
+            elif directive == "log_format":
+                if len(args) < 2 or not IDENT_RE.fullmatch(args[0]):
+                    reject(f"Invalid log_format arguments: {args}")
+                if args[1].startswith("escape="):
+                    if args[1] not in ("escape=default", "escape=json", "escape=none") or len(args) < 3:
+                        reject(f"Invalid log_format escape specification: {args}")
+            else:
+                reject(f"Directive '{directive}' is not in TOP allowlist.")
+        continue
+
+    # 2. geo block context
+    if ctx == "geo":
+        if ev_type != "STMT":
+            reject(f"Nested blocks are forbidden inside geo: '{directive}'.")
+        if directive.lower() in ("include", "ranges", "proxies", "proxy_recursive", "delete"):
+            reject(f"Forbidden geo keyword: '{directive}'.")
+        if len(args) != 1 or args[0] not in ("0", "1"):
+            reject(f"geo entry '{directive}' must map strictly to '0' or '1', got: {args}")
+        if directive != "default":
+            try:
+                ipaddress.ip_network(directive, strict=False)
+            except ValueError:
+                reject(f"Invalid IPv4/IPv6 address or CIDR in geo block: '{directive}'.")
+        continue
+
+    # 3. map block context
+    if ctx == "map":
+        if ev_type != "STMT":
+            reject(f"Nested blocks are forbidden inside map: '{directive}'.")
+        if directive.lower() in ("include", "volatile", "hostnames"):
+            reject(f"Forbidden map directive/modifier: '{directive}'.")
+        if len(args) != 1 or args[0] == "":
+            reject(f"map entry '{directive}' must have exactly 1 non-empty target value, got: {args}")
+        continue
+
+    # 4. server / location / limit_except / if contexts
+    if ev_type == "BLOCK_START":
+        if any(a == "" for a in args):
+            reject(f"Empty argument in block header '{directive}'.")
+        if directive == "location":
+            if ctx not in ("server", "location"):
+                reject(f"'location' block is not allowed inside '{ctx}'.")
+            if len(args) == 1:
+                if not (args[0].startswith("/") or args[0].startswith("@")):
+                    reject(f"Invalid location prefix: {args}")
+            elif len(args) == 2:
+                if args[0] not in ("=", "~", "~*", "^~"):
+                    reject(f"Invalid location modifier: {args}")
+            else:
+                reject(f"Invalid location argument count: {args}")
+            block_stack.append("location")
+        elif directive == "if":
+            if ctx not in ("server", "location"):
+                reject(f"'if' block is not allowed inside '{ctx}'.")
+            if len(args) < 1 or not args[0].startswith("(") or not args[-1].endswith(")"):
+                reject(f"Invalid 'if' condition syntax: {args}")
+            block_stack.append("if")
+        elif directive == "limit_except":
+            if ctx != "location":
+                reject(f"'limit_except' block is only allowed inside 'location', not '{ctx}'.")
+            if len(args) < 1 or not all(m in HTTP_METHODS for m in args):
+                reject(f"Invalid HTTP methods in limit_except: {args}")
+            block_stack.append("limit_except")
+        else:
+            reject(f"Block directive '{directive}' is not allowed inside '{ctx}'.")
+        continue
+
+    # Statement inside server / location / limit_except / if
+    if any(a == "" for a in args):
+        reject(f"Empty string argument is forbidden in '{directive}'.")
+
+    if ctx == "server":
+        allowed = SERVER_ONLY_DIRECTIVES | SHARED_HTTP_DIRECTIVES
+    elif ctx == "location":
+        allowed = SHARED_HTTP_DIRECTIVES | LOCATION_ONLY_DIRECTIVES
+    elif ctx == "if":
+        allowed = IF_ALLOWED_DIRECTIVES
+    elif ctx == "limit_except":
+        allowed = LIMIT_EXCEPT_ALLOWED_DIRECTIVES
+    else:
+        allowed = set()
+
+    if directive not in allowed:
+        reject(f"Directive '{directive}' is not allowed in '{ctx}' context.")
+
+    # Sensitive directive argument allowlists
+    if directive == "root":
+        if len(args) != 1 or ".." in args[0] or args[0] not in ALLOWED_ROOTS:
+            reject(f"root target not in allowlist ({sorted(ALLOWED_ROOTS)}): {args}")
+
+    elif directive == "access_log":
+        if args == ["off"]:
+            pass
+        elif 1 <= len(args) <= 2:
+            if ".." in args[0] or not LOG_PATH_RE.fullmatch(args[0]):
+                reject(f"access_log path not in allowlist: {args[0]}")
+            if len(args) == 2 and not IDENT_RE.fullmatch(args[1]):
+                reject(f"Invalid access_log format identifier: {args[1]}")
+        else:
+            reject(f"Invalid access_log arguments: {args}")
 
     elif directive == "error_log":
-        if not args:
-            reject("error_log missing destination argument")
-        target = args[0]
-        if ".." in target or not log_path_re.match(target):
-            reject(f"error_log target not in whitelist: {target}")
-
-    elif directive == "root":
-        if len(args) != 1:
-            reject(f"root directive must have exactly 1 argument, got: {args}")
-        target = args[0]
-        if ".." in target or target not in allowed_roots:
-            reject(f"root target not in whitelist ({sorted(allowed_roots)}): {target}")
-
-    elif directive == "proxy_pass":
-        if len(args) != 1 or args[0] != allowed_proxy:
-            reject(f"proxy_pass target not in whitelist ({allowed_proxy}): {args}")
+        if not (1 <= len(args) <= 2):
+            reject(f"Invalid error_log arguments: {args}")
+        if ".." in args[0] or not LOG_PATH_RE.fullmatch(args[0]):
+            reject(f"error_log path not in allowlist: {args[0]}")
+        if len(args) == 2 and args[1] not in ERROR_LOG_LEVELS:
+            reject(f"Invalid error_log level: {args[1]}")
 
     elif directive in ("ssl_certificate", "ssl_certificate_key"):
-        if len(args) != 1:
-            reject(f"{directive} must have exactly 1 argument")
-        target = args[0]
-        if ".." in target or not (
-            target.startswith("/etc/letsencrypt/live/") or target.startswith("/etc/nginx/ssl/")
-        ):
-            reject(f"{directive} path not in whitelist: {target}")
+        if len(args) != 1 or ".." in args[0]:
+            reject(f"Invalid {directive} arguments: {args}")
+        m = SSL_PATH_RE.fullmatch(args[0])
+        if not m or m.group(1) in (".", ".."):
+            reject(f"{directive} path not in allowlist: {args[0]}")
+
+    elif directive == "proxy_pass":
+        if len(args) != 1 or args[0] != ALLOWED_PROXY_PASS:
+            reject(f"proxy_pass target not in allowlist ({ALLOWED_PROXY_PASS}): {args}")
+
+    elif directive == "listen":
+        if not (1 <= len(args) <= 4) or not LISTEN_ADDR_RE.fullmatch(args[0]):
+            reject(f"listen address not in allowlist: {args}")
+        if not all(flag in LISTEN_FLAGS for flag in args[1:]):
+            reject(f"listen flags not in allowlist: {args[1:]}")
+
+    elif directive == "internal":
+        if len(args) != 0:
+            reject(f"internal takes 0 arguments, got: {args}")
+
+    elif directive == "add_header":
+        if len(args) not in (2, 3) or not HEADER_NAME_RE.fullmatch(args[0]):
+            reject(f"Invalid add_header arguments: {args}")
+        if len(args) == 3 and args[2] != "always":
+            reject(f"Invalid add_header third argument: {args[2]}")
+
+    elif directive in ("http2", "ssl_prefer_server_ciphers", "ssl_session_tickets", "gzip", "gzip_vary", "proxy_pass_request_body"):
+        if len(args) != 1 or args[0] not in ("on", "off"):
+            reject(f"Directive '{directive}' requires 'on' or 'off', got: {args}")
+
+    elif directive in ("client_max_body_size", "client_body_buffer_size"):
+        if len(args) != 1 or not SIZE_RE.fullmatch(args[0]):
+            reject(f"Invalid size argument for '{directive}': {args}")
+
+    elif directive in ("try_files", "error_page", "index"):
+        if len(args) < 1 or any(".." in a for a in args):
+            reject(f"Path traversal '..' or empty args in '{directive}': {args}")
+        if directive in ("try_files", "error_page") and len(args) < 2:
+            reject(f"Directive '{directive}' requires at least 2 arguments: {args}")
+
+    elif len(args) < 1:
+        reject(f"Directive '{directive}' missing required arguments.")
+
+if len(block_stack) != 1:
+    reject(f"Unclosed block(s) at EOF: {block_stack[1:]}")
 PYVALIDATE
-  else
-    # Strict awk/grep fallback when python3 is unavailable
-    local cleaned
-    cleaned="$(sed -E 's/^[[:space:]]*#.*$//' "${staged_path}")"
-    if printf '%s\n' "${cleaned}" | grep -Eq '(^|[[:space:];{}])(include|load_module|user|pid|alias|autoindex|perl_[A-Za-z0-9_]*|lua_[A-Za-z0-9_]*|js_[A-Za-z0-9_]*|[A-Za-z0-9_]*_by_lua[A-Za-z0-9_]*|client_body_temp_path|proxy_temp_path|fastcgi_temp_path|uwsgi_temp_path|scgi_temp_path|ssl_password_file|auth_basic_user_file|dav_methods|fastcgi_pass|uwsgi_pass|scgi_pass|grpc_pass)([[:space:];{]|$)'; then
-      echo "[cfc-sync-nginx][REJECTED] Forbidden Nginx directive detected (fallback validator)." >&2
-      exit 1
-    fi
-    if printf '%s\n' "${cleaned}" | grep -Eq '\.\.'; then
-      echo "[cfc-sync-nginx][REJECTED] Path traversal '..' detected in Nginx config." >&2
-      exit 1
-    fi
-    local stmts
-    stmts="$(printf '%s\n' "${cleaned}" | tr '{};' '\n\n\n')"
-    while IFS= read -r line; do
-      [ -z "${line}" ] && continue
-      set -- ${line}
-      [ "$#" -eq 0 ] && continue
-      case "$1" in
-        access_log)
-          dest="${2:-}"
-          if [ "${dest}" != "off" ] && ! printf '%s' "${dest}" | grep -Eq '^/var/log/nginx/creatorfeecalc-[A-Za-z0-9_-]+\.log$'; then
-            echo "[cfc-sync-nginx][REJECTED] access_log target not in whitelist: ${dest}" >&2
-            exit 1
-          fi
-          ;;
-        error_log)
-          dest="${2:-}"
-          if ! printf '%s' "${dest}" | grep -Eq '^/var/log/nginx/creatorfeecalc-[A-Za-z0-9_-]+\.log$'; then
-            echo "[cfc-sync-nginx][REJECTED] error_log target not in whitelist: ${dest}" >&2
-            exit 1
-          fi
-          ;;
-        root)
-          dest="${2:-}"
-          if [ "${dest}" != "${SITE_ROOT}" ] && [ "${dest}" != "${SITE_ROOT}/current" ]; then
-            echo "[cfc-sync-nginx][REJECTED] root target not in whitelist: ${dest}" >&2
-            exit 1
-          fi
-          ;;
-        proxy_pass)
-          dest="${2:-}"
-          if [ "${dest}" != "http://127.0.0.1:18089/_waitlist_sink" ]; then
-            echo "[cfc-sync-nginx][REJECTED] proxy_pass target not in whitelist: ${dest}" >&2
-            exit 1
-          fi
-          ;;
-        ssl_certificate|ssl_certificate_key)
-          dest="${2:-}"
-          case "${dest}" in
-            /etc/letsencrypt/live/*|/etc/nginx/ssl/*) ;;
-            *)
-              echo "[cfc-sync-nginx][REJECTED] $1 path not in whitelist: ${dest}" >&2
-              exit 1
-              ;;
-          esac
-          ;;
-      esac
-    done <<< "${stmts}"
-  fi
 }
 
 if [ "$#" -lt 1 ]; then
@@ -520,42 +952,25 @@ case "$1" in
     if [ "$#" -ne 2 ]; then
       usage
     fi
+    require_python3
     src_conf="$2"
-    if [ -z "${src_conf}" ] || [ ! -f "${src_conf}" ]; then
-      echo "[cfc-sync-nginx][ERROR] Source config does not exist or is not a regular file: ${src_conf}" >&2
+    if [ -z "${src_conf}" ]; then
+      echo "[cfc-sync-nginx][ERROR] Source config path cannot be empty." >&2
       exit 1
     fi
-    if [ -L "${src_conf}" ]; then
-      echo "[cfc-sync-nginx][ERROR] Refusing symlink source config: ${src_conf}" >&2
-      exit 1
-    fi
-
-    real_src="$(readlink -f "${src_conf}")"
-    if [ ! -f "${real_src}" ] || [ -L "${real_src}" ]; then
-      echo "[cfc-sync-nginx][ERROR] Resolved source is not a regular file: ${real_src}" >&2
-      exit 1
-    fi
-
-    case "${real_src}" in
-      "${ALLOWED_TMP_PREFIX}"*/*|"${SITE_ROOT}"/*)
-        ;;
-      *)
-        echo "[cfc-sync-nginx][ERROR] Refusing source outside allowed release/site directories: ${real_src}" >&2
-        exit 1
-        ;;
-    esac
 
     # Ensure root-only backup/staging dir exists (mode 0700)
     mkdir -p "${BACKUP_DIR}"
     chmod 0700 "${BACKUP_DIR}"
 
-    # Eliminate TOCTOU: copy once via O_NOFOLLOW into root-owned 0600 temp file;
-    # all subsequent validation and install read ONLY STAGED_CONF.
+    # Eliminate TOCTOU (including intermediate directory symlink swaps):
+    # PYSTAGE walks from '/' via dir_fd + O_DIRECTORY | O_NOFOLLOW into a root-owned 0600 temp file;
+    # all subsequent validation and installation read ONLY STAGED_CONF.
     STAGED_CONF="$(mktemp "${BACKUP_DIR}/.staged-conf.XXXXXX")"
     chmod 0600 "${STAGED_CONF}"
-    stage_source_no_toctou "${real_src}" "${STAGED_CONF}"
+    stage_source_no_toctou "${src_conf}" "${STAGED_CONF}"
 
-    # Strict directive allow/deny validation on the isolated root-owned staged copy
+    # Strict ngx_conf_read_token state-machine + context-aware default-deny allowlist validation
     validate_staged_nginx_conf "${STAGED_CONF}"
 
     target_conf="$(detect_target_conf)"
@@ -574,8 +989,17 @@ case "$1" in
 
     # Backups ALWAYS go to dedicated BACKUP_DIR — NEVER inside sites-enabled/ or conf.d/!
     backup_conf=""
+    orig_mode="0644"
     created_new=0
     if [ -f "${target_conf}" ]; then
+      detected_mode="$(stat -c '%a' "${target_conf}" 2>/dev/null || true)"
+      if printf '%s' "${detected_mode}" | grep -Eq '^[0-7]{3,4}$'; then
+        if [ "${#detected_mode}" -eq 3 ]; then
+          orig_mode="0${detected_mode}"
+        else
+          orig_mode="${detected_mode}"
+        fi
+      fi
       backup_conf="${BACKUP_DIR}/creatorfeecalc.conf.bak.$(date -u +%Y%m%dT%H%M%SZ)-$$"
       cp -a "${target_conf}" "${backup_conf}"
       chmod 0600 "${backup_conf}"
@@ -588,29 +1012,46 @@ case "$1" in
     else
       install -m 0644 "${STAGED_CONF}" "${target_conf}"
     fi
+    chmod 0644 "${target_conf}"
 
+    enabled_link="${NGINX_ETC_DIR}/sites-enabled/creatorfeecalc.conf"
+    created_enabled_link=0
     if [ "${target_conf}" = "${NGINX_ETC_DIR}/sites-available/creatorfeecalc.conf" ] \
       && [ -d "${NGINX_ETC_DIR}/sites-enabled" ] \
-      && [ ! -e "${NGINX_ETC_DIR}/sites-enabled/creatorfeecalc.conf" ]; then
-      ln -sfn "${NGINX_ETC_DIR}/sites-available/creatorfeecalc.conf" "${NGINX_ETC_DIR}/sites-enabled/creatorfeecalc.conf"
+      && [ ! -e "${enabled_link}" ] \
+      && [ ! -L "${enabled_link}" ]; then
+      ln -sfn "${NGINX_ETC_DIR}/sites-available/creatorfeecalc.conf" "${enabled_link}"
+      created_enabled_link=1
     fi
 
-    if ! nginx -t; then
+    rollback_install() {
       if [ -n "${backup_conf}" ] && [ -f "${backup_conf}" ]; then
-        cp -a "${backup_conf}" "${target_conf}"
+        if [ "$(id -u)" -eq 0 ]; then
+          install -m "${orig_mode}" -o root -g root "${backup_conf}" "${target_conf}"
+        else
+          install -m "${orig_mode}" "${backup_conf}" "${target_conf}"
+        fi
+        chmod "${orig_mode}" "${target_conf}"
       elif [ "${created_new}" -eq 1 ]; then
         rm -f "${target_conf}"
       fi
-      echo "[cfc-sync-nginx][ERROR] nginx -t failed; restored previous config from ${backup_conf:-none}." >&2
+      if [ "${created_enabled_link}" -eq 1 ]; then
+        rm -f "${enabled_link}"
+      fi
+    }
+
+    if ! nginx -t; then
+      rollback_install
+      echo "[cfc-sync-nginx][ERROR] nginx -t failed; rolled back ${target_conf} (backup=${backup_conf:-none})." >&2
       exit 1
     fi
 
     if ! reload_nginx_service; then
+      rollback_install
       if [ -n "${backup_conf}" ] && [ -f "${backup_conf}" ]; then
-        cp -a "${backup_conf}" "${target_conf}"
         nginx -t >/dev/null 2>&1 && reload_nginx_service >/dev/null 2>&1 || true
       fi
-      echo "[cfc-sync-nginx][ERROR] nginx reload failed; restored previous config from ${backup_conf:-none}." >&2
+      echo "[cfc-sync-nginx][ERROR] nginx reload failed; rolled back ${target_conf} (backup=${backup_conf:-none})." >&2
       exit 1
     fi
     ;;
