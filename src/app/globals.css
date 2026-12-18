@@ -2,25 +2,58 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg-canvas: #F5F7FA;
+  --bg-surface: #FFFFFF;
+  --bg-well: #EEF2F6;
+  --bg-row-hover: #F8FAFC;
+  --ink-primary: #0B1320;
+  --ink-secondary: #475569;
+  --ink-muted: #64748B;
+  --border-hairline: rgba(11, 19, 32, 0.08);
+  --accent-brand: #0F3D5E;
+  --accent-brand-hover: #0A2B43;
+  --accent-interactive: #1D4ED8;
+  --accent-interactive-soft: #EFF6FF;
+  --semantic-profit: #047857;
+  --semantic-profit-soft: #ECFDF5;
+  --semantic-fee: #BE123C;
+  --semantic-fee-soft: #FFF1F2;
+  --semantic-warn: #B45309;
+  --semantic-warn-soft: #FFFBEB;
+  --font-sans: var(--font-inter), "Noto Sans SC", "Noto Sans JP", system-ui, -apple-system, sans-serif;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
-    background-image: radial-gradient(
-      ellipse 80% 40% at 50% -10%,
-      rgba(16, 185, 129, 0.08),
-      transparent 70%
-    );
-    background-repeat: no-repeat;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    overflow-x: clip;
   }
 }
 
+.fin-num {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.02em;
+}
+
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.ledger-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(11, 19, 32, 0.04), 0 8px 24px -12px rgba(11, 19, 32, 0.06);
 }
 
 .no-scrollbar::-webkit-scrollbar {

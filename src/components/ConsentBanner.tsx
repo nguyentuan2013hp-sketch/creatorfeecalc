@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Cookie, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useLanguage } from "@/lib/i18n";
 import type { Locale } from "@/lib/locales";
 import {
@@ -25,60 +25,60 @@ interface ConsentCopy {
 
 const CONSENT_COPY: Record<Locale, ConsentCopy> = {
   en: {
-    title: "Privacy & Analytics Preferences",
-    body: "All fee calculations run locally in your browser. Optional analytics cookies (GA4 & Clarity) help us fix pricing bugs and improve calculators—only enabled with your consent.",
+    title: "Privacy Preferences",
+    body: "All calculations run 100% locally. Optional analytics cookies (GA4/Clarity) help improve fee accuracy.",
     privacyLink: "Privacy Policy",
     accept: "Accept Analytics",
     decline: "Essential Only",
-    closeAria: "Dismiss privacy banner",
+    closeAria: "Dismiss privacy bar",
   },
   zh: {
     title: "隐私与统计偏好",
-    body: "所有费率计算均在浏览器本地完成。可选的匿名统计 Cookie（GA4 与 Clarity）仅在您同意后启用，用于改进计算器体验。",
+    body: "所有计算均 100% 本地运行。可选统计 Cookie（GA4/Clarity）仅在您同意后启用。",
     privacyLink: "隐私政策",
     accept: "允许统计",
     decline: "仅保留必要",
     closeAria: "关闭隐私提示",
   },
   es: {
-    title: "Preferencias de Privacidad y Analítica",
-    body: "Todos los cálculos se ejecutan en tu navegador. Las cookies analíticas opcionales (GA4 y Clarity) solo se activan si das tu consentimiento.",
-    privacyLink: "Política de Privacidad",
+    title: "Preferencias de Privacidad",
+    body: "Todos los cálculos corren 100% en tu navegador. Cookies analíticas opcionales (GA4/Clarity) solo con tu permiso.",
+    privacyLink: "Privacidad",
     accept: "Aceptar analítica",
     decline: "Solo esenciales",
-    closeAria: "Cerrar aviso de privacidad",
+    closeAria: "Cerrar aviso",
   },
   ja: {
-    title: "プライバシーと計測設定",
-    body: "手数料計算はすべてブラウザ内で完結します。任意のアクセス解析（GA4・Clarity）は同意いただいた場合のみ有効になります。",
-    privacyLink: "プライバシーポリシー",
+    title: "プライバシー設定",
+    body: "計算はすべてブラウザ内で完結します。任意のアクセス解析（GA4/Clarity）は同意時のみ有効化されます。",
+    privacyLink: "プライバシー",
     accept: "解析を許可",
     decline: "必須のみ",
-    closeAria: "プライバシー通知を閉じる",
+    closeAria: "通知を閉じる",
   },
   de: {
-    title: "Datenschutz- & Analyse-Einstellungen",
-    body: "Alle Gebührenberechnungen laufen lokal im Browser. Optionale Analyse-Cookies (GA4 & Clarity) werden erst nach Ihrer Einwilligung aktiviert.",
+    title: "Datenschutz-Einstellungen",
+    body: "Alle Berechnungen laufen lokal im Browser. Optionale Analyse-Cookies (GA4/Clarity) nur mit Einwilligung.",
     privacyLink: "Datenschutz",
-    accept: "Analyse akzeptieren",
+    accept: "Akzeptieren",
     decline: "Nur essenziell",
-    closeAria: "Datenschutzhinweis schließen",
+    closeAria: "Hinweis schließen",
   },
   fr: {
-    title: "Préférences de Confidentialité et Mesure",
-    body: "Tous les calculs s'exécutent localement dans votre navigateur. Les cookies analytiques optionnels (GA4 et Clarity) ne sont activés qu'avec votre accord.",
+    title: "Préférences de Confidentialité",
+    body: "Tous les calculs restent 100 % locaux. Les cookies analytiques optionnels (GA4/Clarity) nécessitent votre accord.",
     privacyLink: "Confidentialité",
-    accept: "Accepter la mesure",
-    decline: "Essentiels uniquement",
+    accept: "Accepter",
+    decline: "Essentiels seuls",
     closeAria: "Fermer le bandeau",
   },
   pt: {
-    title: "Preferências de Privacidade e Analytics",
-    body: "Todos os cálculos rodam localmente no seu navegador. Cookies opcionais de analytics (GA4 e Clarity) só são ativados com o seu consentimento.",
-    privacyLink: "Política de Privacidade",
+    title: "Preferências de Privacidade",
+    body: "Todos os cálculos rodam 100% no navegador. Cookies opcionais de analytics (GA4/Clarity) só com seu aceite.",
+    privacyLink: "Privacidade",
     accept: "Aceitar analytics",
     decline: "Apenas essenciais",
-    closeAria: "Fechar aviso de privacidade",
+    closeAria: "Fechar aviso",
   },
 };
 
@@ -158,6 +158,18 @@ export function ConsentBanner() {
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (visible && !externalCmp) {
+      document.body.dataset.consentBar = "visible";
+    } else {
+      delete document.body.dataset.consentBar;
+    }
+    return () => {
+      delete document.body.dataset.consentBar;
+    };
+  }, [visible, externalCmp]);
+
   if (!visible || externalCmp) return null;
 
   const copy = CONSENT_COPY[locale] ?? CONSENT_COPY.en;
@@ -170,60 +182,54 @@ export function ConsentBanner() {
 
   return (
     <aside
-      role="dialog"
+      role="region"
       aria-label={copy.title}
-      className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-5 sm:bottom-5 z-40 sm:w-full sm:max-w-[400px] rounded-2xl border border-slate-200/95 bg-white/95 p-3 sm:p-4 shadow-xl backdrop-blur-md"
+      data-consent-whisper="1"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#0B1320]/10 bg-white/95 backdrop-blur-md shadow-whisper"
     >
-      <div className="flex flex-col gap-2.5">
-        <div className="flex items-start gap-2.5 min-w-0">
-          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-            <Cookie className="h-4 w-4" />
-          </span>
-          <div className="text-[11px] sm:text-xs leading-snug sm:leading-relaxed text-slate-600 min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-2">
-              <p className="font-bold text-slate-900">{copy.title}</p>
-              {choice !== null && (
-                <button
-                  type="button"
-                  onClick={() => setVisible(false)}
-                  aria-label={copy.closeAria}
-                  className="-mr-1 -mt-1 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors shrink-0"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-            <p className="mt-0.5">
-              {copy.body}{" "}
-              <Link
-                href={lp("/privacy-policy")}
-                className="font-semibold text-emerald-700 underline hover:text-emerald-800"
-              >
-                {copy.privacyLink}
-              </Link>
-            </p>
-          </div>
-        </div>
+      <div className="mx-auto flex max-w-7xl flex-col gap-1.5 px-3 py-2 md:h-12 md:flex-row md:items-center md:justify-between md:gap-4 md:py-0 sm:px-6">
+        <p className="text-[11px] leading-snug text-[#475569] line-clamp-2 md:line-clamp-1 md:text-xs min-w-0">
+          <span>{copy.body}</span>{" "}
+          <Link
+            href={lp("/privacy-policy")}
+            data-track-group="legal_link"
+            className="font-semibold text-[#0F3D5E] underline underline-offset-2 hover:text-[#1D4ED8] whitespace-nowrap"
+          >
+            {copy.privacyLink}
+          </Link>
+        </p>
 
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-2 shrink-0">
           <button
             type="button"
+            data-consent-action="deny"
             onClick={() => handleSelect("denied")}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`h-7 md:h-8 rounded-[8px] border px-2.5 md:px-3 text-[11px] md:text-xs font-semibold transition-colors whitespace-nowrap ${
               choice === "denied"
-                ? "border-slate-900 bg-slate-900 text-white"
-                : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100"
+                ? "border-[#0B1320] bg-[#0B1320] text-white"
+                : "border-[#0B1320]/15 bg-white text-[#475569] hover:bg-[#F5F7FA] hover:text-[#0B1320]"
             }`}
           >
             {copy.decline}
           </button>
           <button
             type="button"
+            data-consent-action="accept"
             onClick={() => handleSelect("granted")}
-            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition-colors"
+            className="h-7 md:h-8 rounded-[8px] bg-[#0F3D5E] px-2.5 md:px-3 text-[11px] md:text-xs font-semibold text-white hover:bg-[#0A2B43] transition-colors whitespace-nowrap"
           >
             {copy.accept}
           </button>
+          {choice !== null && (
+            <button
+              type="button"
+              onClick={() => setVisible(false)}
+              aria-label={copy.closeAria}
+              className="rounded-md p-1 text-[#64748B] hover:bg-[#EEF2F6] hover:text-[#0B1320]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
     </aside>

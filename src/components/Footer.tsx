@@ -62,25 +62,30 @@ export function Footer() {
   };
 
   return (
-    <footer className="mt-20 border-t border-slate-200 bg-white">
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-        <div className="grid gap-10 lg:grid-cols-12">
+    <footer className="mt-14 border-t border-[#0B1320]/[0.08] bg-white pb-24 md:pb-16">
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        <div className="grid gap-8 lg:grid-cols-12">
           <div className="lg:col-span-3">
-            <p className="text-base font-extrabold text-slate-950">{SITE_CONFIG.name}</p>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">{t.footerDesc}</p>
-            <p className="mt-3 text-xs font-medium text-emerald-700">
+            <p className="text-base font-bold tracking-tight text-[#0B1320]">
+              {SITE_CONFIG.name}
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-[#475569]">{t.footerDesc}</p>
+            <p className="mt-3 text-xs font-medium text-[#047857]">
               {t.footerVerified} · <span className="font-mono">{SITE_CONFIG.verifiedIsoDate}</span>
             </p>
           </div>
 
           <div className="lg:col-span-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-900">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0B1320]">
               {t.footerCalcHead}
             </h3>
-            <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-slate-600">
+            <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-[#475569]">
               {STANDALONE_PLATFORMS_CORE.map((p) => (
                 <li key={p.id}>
-                  <Link href={lp(`/${p.slug}`)} className="hover:text-emerald-700 transition-colors">
+                  <Link
+                    href={lp(`/${p.slug}`)}
+                    className="hover:text-[#0F3D5E] transition-colors"
+                  >
                     {p.shortName} {t.footerFeeSuffix}
                   </Link>
                 </li>
@@ -89,10 +94,10 @@ export function Footer() {
           </div>
 
           <div className="lg:col-span-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-900">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0B1320]">
               {t.footerCompHead}
             </h3>
-            <ul className="mt-3 space-y-2 text-sm text-slate-600">
+            <ul className="mt-3 space-y-1.5 text-sm text-[#475569]">
               {COMPARISONS_CORE.map((c) => {
                 const left = PLATFORMS_CORE[c.leftId];
                 const right = PLATFORMS_CORE[c.rightId];
@@ -100,7 +105,7 @@ export function Footer() {
                   <li key={c.slug}>
                     <Link
                       href={lp(`/compare/${c.slug}`)}
-                      className="hover:text-emerald-700 transition-colors"
+                      className="hover:text-[#0F3D5E] transition-colors"
                     >
                       {left.shortName} vs {right.shortName}
                       {t.footerCompareSuffix ? ` ${t.footerCompareSuffix}` : ""}
@@ -112,32 +117,52 @@ export function Footer() {
           </div>
 
           <div className="lg:col-span-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-900">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0B1320]">
               {t.footerTrustHead}
             </h3>
-            <ul className="mt-3 space-y-2 text-sm text-slate-600">
+            <ul className="mt-3 space-y-2 text-sm text-[#475569]">
               <li>
-                <Link href={lp("/methodology")} className="hover:text-emerald-700 transition-colors">
+                <Link
+                  href={lp("/methodology")}
+                  data-track-group="legal_link"
+                  className="hover:text-[#0F3D5E] transition-colors"
+                >
                   {t.footerMethodology}
                 </Link>
               </li>
               <li>
-                <Link href={lp("/about")} className="hover:text-emerald-700 transition-colors">
+                <Link
+                  href={lp("/about")}
+                  data-track-group="legal_link"
+                  className="hover:text-[#0F3D5E] transition-colors"
+                >
                   {t.footerAbout}
                 </Link>
               </li>
               <li>
-                <Link href={lp("/contact")} className="hover:text-emerald-700 transition-colors">
+                <Link
+                  href={lp("/contact")}
+                  data-track-group="legal_link"
+                  className="hover:text-[#0F3D5E] transition-colors"
+                >
                   {t.footerContact}
                 </Link>
               </li>
               <li>
-                <Link href={lp("/privacy-policy")} className="hover:text-emerald-700 transition-colors">
+                <Link
+                  href={lp("/privacy-policy")}
+                  data-track-group="legal_link"
+                  className="hover:text-[#0F3D5E] transition-colors"
+                >
                   {t.footerPrivacy}
                 </Link>
               </li>
               <li>
-                <Link href={lp("/terms")} className="hover:text-emerald-700 transition-colors">
+                <Link
+                  href={lp("/terms")}
+                  data-track-group="legal_link"
+                  className="hover:text-[#0F3D5E] transition-colors"
+                >
                   {t.footerTerms}
                 </Link>
               </li>
@@ -146,7 +171,7 @@ export function Footer() {
                   <button
                     type="button"
                     onClick={handleCookieSettingsClick}
-                    className="text-left hover:text-emerald-700 transition-colors"
+                    className="text-left hover:text-[#0F3D5E] transition-colors"
                   >
                     {formatCookieSettingsLabel(locale)}
                   </button>
@@ -156,7 +181,7 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-10 border-t border-slate-100 pt-6 text-xs text-slate-500 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-8 border-t border-[#0B1320]/[0.08] pt-5 text-xs text-[#64748B] flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p>{t.footerDisclaimer}</p>
           <p>
             {t.footerNotAffiliated} {t.footerRankingDisclosure}

@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   Check,
   CheckCircle2,
   Copy,
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 import type { Locale } from "@/lib/locales";
 import { formatProReportCopy } from "@/data/locales/formatters";
-import { trackEvent } from "@/lib/analytics";
+import { trackEvent, trackTelemetry } from "@/lib/analytics";
 import { buildProReportEventPayload, isValidWaitlistEmail } from "@/lib/proReport";
 import { SITE_CONFIG } from "@/lib/site";
 
@@ -22,15 +23,31 @@ interface ProReportButtonProps {
   contextKey: string;
   snapshotSummary?: string;
   compact?: boolean;
+  variant?: "default" | "compact" | "header" | "contextual";
+  triggerPlacement?: "savings_card" | "header" | "breakdown_bar" | "toolbar";
+  contextualLabel?: string;
 }
 
 type SubmitState = "idle" | "submitting" | "succeeded" | "fallback";
+
+const HEADER_PRO_LABEL: Record<Locale, string> = {
+  en: "PRO Report",
+  zh: "PRO 报表",
+  es: "Informe PRO",
+  ja: "PROレポート",
+  de: "PRO-Bericht",
+  fr: "Rapport PRO",
+  pt: "Relatório PRO",
+};
 
 export function ProReportButton({
   locale,
   contextKey,
   snapshotSummary,
   compact = false,
+  variant,
+  triggerPlacement = "toolbar",
+  contextualLabel,
 }: ProReportButtonProps) {
   const copy = formatProReportCopy(locale);
   const [open, setOpen] = useState(false);
@@ -41,23 +58,50 @@ export function ProReportButton({
   const titleId = useId();
   const inputId = useId();
 
+  const resolvedVariant = variant ?? (compact ? "compact" : "default");
+
+  const closeModal = () => {
+    if (submitState !== "succeeded") {
+      trackTelemetry("paywall_dismissed", {
+        trigger_placement: triggerPlacement,
+        plan_id: "tax_fx_report_pro",
+      });
+    }
+    setOpen(false);
+  };
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (submitState !== "succeeded") {
+          trackTelemetry("paywall_dismissed", {
+            trigger_placement: triggerPlacement,
+            plan_id: "tax_fx_report_pro",
+          });
+        }
         setOpen(false);
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [open, submitState, triggerPlacement]);
 
   const handleOpen = () => {
     const payload = buildProReportEventPayload("click", contextKey);
     trackEvent(payload.eventName, payload.params);
+    trackTelemetry("paywall_viewed", {
+      trigger_placement: triggerPlacement,
+      plan_id: "tax_fx_report_pro",
+    });
 
     const checkoutUrl = window.__cfcTracking?.proCheckoutUrl?.trim();
     if (checkoutUrl && /^https?:\/\//i.test(checkoutUrl)) {
+      trackTelemetry("begin_checkout_intent", {
+        trigger_placement: triggerPlacement,
+        plan_id: "tax_fx_report_pro",
+        checkout_mode: "direct",
+      });
       window.open(checkoutUrl, "_blank", "noopener,noreferrer");
       return;
     }
@@ -75,6 +119,12 @@ export function ProReportButton({
     }
     setError(null);
     setSubmitState("submitting");
+
+    trackTelemetry("begin_checkout_intent", {
+      trigger_placement: triggerPlacement,
+      plan_id: "tax_fx_report_pro",
+      checkout_mode: "waitlist",
+    });
 
     const endpoint = window.__cfcTracking?.waitlistEndpoint?.trim() || "/api/waitlist";
     const currentPage =
@@ -98,6 +148,10 @@ export function ProReportButton({
         // Strict zero-PII telemetry: never include email in URL query or analytics params.
         const payload = buildProReportEventPayload("waitlist", contextKey);
         trackEvent(payload.eventName, payload.params);
+        trackTelemetry("early_bird_email_submitted", {
+          trigger_placement: triggerPlacement,
+          plan_id: "tax_fx_report_pro",
+        });
         setSubmitState("succeeded");
         return;
       }
@@ -134,88 +188,127 @@ export function ProReportButton({
     "CreatorFeeCalc Annual Tax & FX Report ($9 Early Access)"
   )}&body=${encodeURIComponent(prefilledBody)}`;
 
-  return (
-    <>
+  const renderTrigger = () => {
+    if (resolvedVariant === "header") {
+      return (
+        <button
+          type="button"
+          onClick={handleOpen}
+          data-pro-report-trigger="1"
+          data-track-paywall="tax_fx_pro"
+          className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#1D4ED8]/25 bg-[#EFF6FF]/75 px-2.5 text-xs font-semibold text-[#1D4ED8] hover:border-[#1D4ED8]/45 hover:bg-[#EFF6FF] transition-colors whitespace-nowrap shrink-0"
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+          <span>{HEADER_PRO_LABEL[locale] ?? HEADER_PRO_LABEL.en}</span>
+        </button>
+      );
+    }
+
+    if (resolvedVariant === "contextual") {
+      return (
+        <button
+          type="button"
+          onClick={handleOpen}
+          data-pro-report-trigger="1"
+          data-track-paywall="tax_fx_pro"
+          className="group inline-flex w-full items-center justify-between gap-2 rounded-[10px] border border-[#1D4ED8]/20 bg-[#EFF6FF]/65 px-3 py-2 text-left text-xs font-semibold text-[#0F3D5E] hover:border-[#1D4ED8]/40 hover:bg-[#EFF6FF] transition-colors"
+        >
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#1D4ED8] shrink-0" />
+            <span className="truncate">{contextualLabel || copy.buttonLabel}</span>
+          </span>
+          <span className="inline-flex items-center gap-1 shrink-0">
+            <span className="rounded bg-[#1D4ED8]/10 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-[#1D4ED8]">
+              {copy.proBadge}
+            </span>
+            <ArrowRight className="h-3 w-3 text-[#1D4ED8] transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </button>
+      );
+    }
+
+    return (
       <button
         type="button"
         onClick={handleOpen}
         data-pro-report-trigger="1"
+        data-track-paywall="tax_fx_pro"
         className={
-          compact
-            ? "inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-800 transition-colors"
-            : "inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-400 hover:text-emerald-800 transition-colors"
+          resolvedVariant === "compact"
+            ? "inline-flex items-center gap-1.5 rounded-[10px] border border-[#1D4ED8]/20 bg-[#EFF6FF]/60 px-2.5 py-1 text-[11px] font-semibold text-[#1D4ED8] hover:border-[#1D4ED8]/40 hover:bg-[#EFF6FF] transition-colors whitespace-nowrap"
+            : "inline-flex items-center gap-1.5 rounded-[10px] border border-[#0B1320]/10 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1320] hover:border-[#1D4ED8]/40 hover:text-[#1D4ED8] transition-colors whitespace-nowrap"
         }
       >
-        <FileSpreadsheet
-          className={
-            compact
-              ? "h-3 w-3 text-emerald-600 shrink-0"
-              : "h-3.5 w-3.5 text-emerald-600 shrink-0"
-          }
-        />
+        <FileSpreadsheet className="h-3.5 w-3.5 text-[#1D4ED8] shrink-0" />
         <span className="truncate">{copy.buttonLabel}</span>
-        <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-emerald-800 shrink-0">
+        <span className="rounded bg-[#EFF6FF] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-[#1D4ED8] shrink-0">
           {copy.proBadge}
         </span>
       </button>
+    );
+  };
+
+  return (
+    <>
+      {renderTrigger()}
 
       {open && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1320]/55 p-3 sm:p-4 backdrop-blur-[2px]"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
-              setOpen(false);
+              closeModal();
             }
           }}
         >
-          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl space-y-4">
+          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-[16px] border border-[#0B1320]/10 bg-white p-5 sm:p-6 shadow-2xl space-y-4">
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={closeModal}
               aria-label={copy.closeLabel}
-              className="absolute right-3.5 top-3.5 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+              className="absolute right-3.5 top-3.5 rounded-lg p-1.5 text-[#64748B] hover:bg-[#EEF2F6] hover:text-[#0B1320] transition-colors"
             >
               <X className="h-4 w-4" />
             </button>
 
-            <div className="space-y-2 pr-7">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+            <div className="space-y-1.5 pr-7">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#1D4ED8]/20 bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                 {copy.earlyAccessBadge}
               </span>
-              <h3 id={titleId} className="text-lg font-extrabold tracking-tight text-slate-950">
+              <h3 id={titleId} className="text-lg font-bold tracking-tight text-[#0B1320]">
                 {copy.title}
               </h3>
-              <p className="text-xs leading-relaxed text-slate-600">{copy.subtitle}</p>
+              <p className="text-xs leading-relaxed text-[#475569]">{copy.subtitle}</p>
             </div>
 
             {snapshotSummary && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs font-semibold text-slate-700">
+              <div className="rounded-[10px] border border-[#0B1320]/[0.08] bg-[#F5F7FA] px-3 py-2 font-mono text-xs font-semibold text-[#0B1320]">
                 {snapshotSummary}
               </div>
             )}
 
-            <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/55 p-3.5 space-y-2.5">
+            <div className="rounded-[12px] border border-[#0B1320]/[0.08] bg-[#F8FAFC] p-3.5 space-y-2.5">
               <div className="flex items-start justify-between gap-3">
-                <span className="text-[11px] font-bold uppercase tracking-wide text-emerald-900 leading-snug">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-[#0F3D5E] leading-snug">
                   {copy.includedHeading}
                 </span>
                 <div className="text-right shrink-0">
-                  <span className="font-mono text-sm font-extrabold text-emerald-800 whitespace-nowrap">
+                  <span className="fin-num text-base font-bold text-[#0F3D5E] whitespace-nowrap">
                     {copy.priceTag}
                   </span>
-                  <span className="block text-[10px] font-medium text-emerald-700 whitespace-nowrap">
+                  <span className="block text-[10px] font-medium text-[#64748B] whitespace-nowrap">
                     {copy.priceScope}
                   </span>
                 </div>
               </div>
-              <ul className="space-y-1.5 text-xs leading-relaxed text-slate-700">
+              <ul className="space-y-1.5 text-xs leading-relaxed text-[#475569]">
                 {copy.bullets.map((bullet) => (
                   <li key={bullet} className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#047857]" />
                     <span>{bullet}</span>
                   </li>
                 ))}
@@ -223,18 +316,18 @@ export function ProReportButton({
             </div>
 
             {submitState === "succeeded" ? (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2.5">
-                <div className="flex items-center gap-2 text-emerald-900">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-                  <p className="text-sm font-bold">{copy.successTitle}</p>
+              <div className="rounded-[12px] border border-[#047857]/25 bg-[#ECFDF5] p-4 space-y-2.5">
+                <div className="flex items-center gap-2 text-[#047857]">
+                  <CheckCircle2 className="h-5 w-5 shrink-0" />
+                  <p className="text-sm font-bold text-[#0B1320]">{copy.successTitle}</p>
                 </div>
-                <p className="text-xs leading-relaxed text-emerald-900/90">{copy.successBody}</p>
-                <div className="pt-1 border-t border-emerald-200/70 text-xs text-slate-700 space-y-1.5">
+                <p className="text-xs leading-relaxed text-[#475569]">{copy.successBody}</p>
+                <div className="pt-1 border-t border-[#047857]/15 text-xs text-[#475569] space-y-1.5">
                   <p>{copy.customContactPrefix}</p>
                   <a
                     href={mailtoHref}
                     data-clarity-mask="true"
-                    className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 hover:underline"
+                    className="inline-flex items-center gap-1.5 font-semibold text-[#0F3D5E] hover:underline"
                   >
                     <Mail className="h-3.5 w-3.5" />
                     {copy.customContactCta} ({SITE_CONFIG.contactEmail})
@@ -242,19 +335,19 @@ export function ProReportButton({
                 </div>
               </div>
             ) : submitState === "fallback" ? (
-              <div className="rounded-xl border border-amber-300 bg-amber-50/90 p-4 space-y-3">
-                <div className="flex items-start gap-2 text-amber-950">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 text-amber-600 shrink-0" />
+              <div className="rounded-[12px] border border-[#B45309]/25 bg-[#FFFBEB] p-4 space-y-3">
+                <div className="flex items-start gap-2 text-[#B45309]">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <div className="space-y-1">
-                    <p className="text-sm font-bold">{copy.fallbackTitle}</p>
-                    <p className="text-xs leading-relaxed text-amber-900">{copy.fallbackBody}</p>
+                    <p className="text-sm font-bold text-[#0B1320]">{copy.fallbackTitle}</p>
+                    <p className="text-xs leading-relaxed text-[#475569]">{copy.fallbackBody}</p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={mailtoHref}
                     data-clarity-mask="true"
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition-colors"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-[#0F3D5E] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0A2B43] transition-colors"
                   >
                     <Mail className="h-3.5 w-3.5 shrink-0" />
                     {copy.fallbackMailtoBtn}
@@ -262,22 +355,22 @@ export function ProReportButton({
                   <button
                     type="button"
                     onClick={handleCopyContactEmail}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#0B1320]/15 bg-white px-3 py-2 text-xs font-semibold text-[#0B1320] hover:bg-[#F8FAFC] transition-colors"
                   >
                     {copiedEmail ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      <Check className="h-3.5 w-3.5 text-[#047857]" />
                     ) : (
-                      <Copy className="h-3.5 w-3.5 text-slate-500" />
+                      <Copy className="h-3.5 w-3.5 text-[#64748B]" />
                     )}
                     {copiedEmail ? copy.fallbackCopiedBtn : copy.fallbackCopyBtn}
                   </button>
                 </div>
-                <div className="flex items-center justify-between pt-1 border-t border-amber-200/80 text-[11px] text-amber-900">
+                <div className="flex items-center justify-between pt-1 border-t border-[#B45309]/15 text-[11px] text-[#475569]">
                   <span className="font-mono font-semibold">{SITE_CONFIG.contactEmail}</span>
                   <button
                     type="button"
                     onClick={() => setSubmitState("idle")}
-                    className="font-semibold underline hover:text-slate-950"
+                    className="font-semibold text-[#0F3D5E] underline"
                   >
                     {copy.fallbackRetryBtn}
                   </button>
@@ -288,7 +381,7 @@ export function ProReportButton({
                 <div>
                   <label
                     htmlFor={inputId}
-                    className="block text-xs font-semibold text-slate-700"
+                    className="block text-xs font-semibold text-[#475569]"
                   >
                     {copy.emailLabel}
                   </label>
@@ -305,24 +398,24 @@ export function ProReportButton({
                       if (error) setError(null);
                     }}
                     placeholder={copy.emailPlaceholder}
-                    className={`mt-1.5 w-full rounded-xl border px-3.5 py-2.5 text-base text-slate-950 placeholder:text-slate-400 focus:outline-none disabled:opacity-60 ${
+                    className={`mt-1.5 w-full rounded-[10px] border px-3.5 py-2.5 text-sm text-[#0B1320] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 disabled:opacity-60 ${
                       error
-                        ? "border-rose-400 focus:border-rose-500"
-                        : "border-slate-300 focus:border-emerald-600"
+                        ? "border-[#BE123C] focus:ring-[#BE123C]/20"
+                        : "border-[#0B1320]/15 focus:border-[#0F3D5E] focus:ring-[#0F3D5E]/15"
                     }`}
                   />
-                  {error && <p className="mt-1 text-xs font-medium text-rose-600">{error}</p>}
+                  {error && <p className="mt-1 text-xs font-medium text-[#BE123C]">{error}</p>}
                 </div>
 
                 <button
                   type="submit"
                   disabled={submitState === "submitting"}
-                  className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60 transition-colors"
+                  className="w-full rounded-[10px] bg-[#0F3D5E] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#0A2B43] disabled:opacity-60 transition-colors"
                 >
                   {submitState === "submitting" ? copy.submittingBtn : copy.submitBtn}
                 </button>
 
-                <p className="text-[11px] leading-relaxed text-slate-500">{copy.privacyNote}</p>
+                <p className="text-[11px] leading-relaxed text-[#64748B]">{copy.privacyNote}</p>
               </form>
             )}
           </div>

@@ -22,7 +22,6 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
-  SlidersHorizontal,
   Sparkles,
   TrendingDown,
   TrendingUp,
@@ -67,8 +66,6 @@ import {
   formatPartnerDisclosure,
   formatStartWithCta,
   formatSunsetShortBadge,
-  formatSwitchAndSaveCta,
-  formatTableTopStartCta,
   formatTurnOffIntlBtn,
 } from "@/data/locales/formatters";
 import { ProReportButton } from "@/components/ProReportButton";
@@ -79,7 +76,14 @@ import { buildLocalQuickPrices, formatRateDisplay, useCurrency } from "@/lib/cur
 import { buildCalcHref } from "@/lib/queryParams";
 import { useRates } from "@/lib/rates";
 import { TaxAndRatesBox } from "@/components/TaxAndRatesBox";
-import { trackEvent } from "@/lib/analytics";
+import {
+  bucketPrice,
+  bucketSavings,
+  bucketVolume,
+  trackDebouncedOption,
+  trackEvent,
+  trackTelemetry,
+} from "@/lib/analytics";
 import { parsePriceInput, parseSalesInput } from "@/lib/inputValidation";
 import { useValidatedNumericField, validationBorderClass } from "@/lib/useValidatedField";
 import { InputValidationNotice } from "@/components/InputValidationNotice";
@@ -94,9 +98,27 @@ type SortKey =
 type SortDir = "asc" | "desc";
 type HubRow = FeeResult & { requiredPrice: number };
 
-const QUICK_PRICES = [9, 19, 29, 49, 99, 199];
+const QUICK_PRICES = [9, 19, 29, 49, 99];
 const QUICK_VOLUMES = [20, 50, 100, 300];
 const HUB_DRAFT_KEY = "cfc_draft:hub";
+
+const PRO_CONTEXTUAL_LABELS: Record<Locale, (amt: string) => string> = {
+  en: (amt) => `Tax & FX Audit (${amt})`,
+  zh: (amt) => `财税与 FX 报表 (${amt})`,
+  es: (amt) => `Auditoría FX (${amt})`,
+  ja: (amt) => `税務・FXレポート (${amt})`,
+  de: (amt) => `Steuer- & FX-Audit (${amt})`,
+  fr: (amt) => `Audit fiscal & FX (${amt})`,
+  pt: (amt) => `Relatório FX (${amt})`,
+};
+
+function splitCurrencyParts(formatted: string): { main: string; cents: string } {
+  const dotIdx = formatted.lastIndexOf(".");
+  if (dotIdx > 0 && dotIdx >= formatted.length - 4) {
+    return { main: formatted.slice(0, dotIdx), cents: formatted.slice(dotIdx) };
+  }
+  return { main: formatted, cents: "" };
+}
 
 export function HubComparator({
   locale: explicitLocale,
@@ -156,7 +178,6 @@ export function HubComparator({
   const [activePreset, setActivePreset] = useState<string>("saas");
   const [copiedMode, setCopiedMode] = useState<"none" | "link" | "summary" | "csv">("none");
 
-  // Collapsible advanced toggles & compact FX editor
   const [advancedOpen, setAdvancedOpen] = useState<boolean>(false);
   const [editingFx, setEditingFx] = useState<boolean>(false);
   const [draftFx, setDraftFx] = useState<string>("");
@@ -168,7 +189,6 @@ export function HubComparator({
   const prevLocalSyncRef = useRef({ currency, activeRate, isLocalInput: false });
   const draftHydratedRef = useRef(false);
 
-  // Hydrate draft (after language switch) or URL query string on mount
   useEffect(() => {
     try {
       const preserveTs = window.sessionStorage.getItem(PRESERVE_DRAFT_KEY);
@@ -186,7 +206,12 @@ export function HubComparator({
               setPriceInputCur(d.priceInputCur);
             }
             if (typeof d.localPriceDraft === "string") setLocalPriceDraft(d.localPriceDraft);
-            if (d.paymentMethod === "card" || d.paymentMethod === "paypal" || d.paymentMethod === "mixed" || d.paymentMethod === "ach") {
+            if (
+              d.paymentMethod === "card" ||
+              d.paymentMethod === "paypal" ||
+              d.paymentMethod === "mixed" ||
+              d.paymentMethod === "ach"
+            ) {
               setPaymentMethod(d.paymentMethod);
             }
             if (typeof d.paypalSharePct === "number") setPaypalSharePct(d.paypalSharePct);
@@ -202,7 +227,9 @@ export function HubComparator({
             if (d.sortDir === "asc" || d.sortDir === "desc") setSortDir(d.sortDir);
             if (typeof d.activePreset === "string") setActivePreset(d.activePreset);
             window.setTimeout(() => {
-              try { window.sessionStorage.removeItem(PRESERVE_DRAFT_KEY); } catch {}
+              try {
+                window.sessionStorage.removeItem(PRESERVE_DRAFT_KEY);
+              } catch {}
             }, 400);
             return;
           }
@@ -269,7 +296,6 @@ export function HubComparator({
     }
   }, [setPrice, setSales]);
 
-  // Keep localPriceDraft in sync when currency or FX rate changes while input is unfocused
   useEffect(() => {
     const prev = prevLocalSyncRef.current;
     if (
@@ -284,7 +310,6 @@ export function HubComparator({
     prevLocalSyncRef.current = { currency, activeRate, isLocalInput };
   }, [isLocalInput, currency, activeRate, priceField.numericValue, priceDecimals]);
 
-  // Persist workbench draft to sessionStorage for smooth language switching
   useEffect(() => {
     if (!draftHydratedRef.current) return;
     try {
@@ -404,6 +429,10 @@ export function HubComparator({
 
   const switchMode = (nextMode: "forward" | "reverse") => {
     setMode(nextMode);
+    trackTelemetry("tool_option_changed", {
+      option_key: "calc_mode",
+      option_value: nextMode === "reverse" ? "reverse_price" : "net_payout",
+    });
     if (nextMode === "reverse") {
       trackEvent("pricing_mode", { plat: "hub", val: "reverse" });
       if (sortKey === "annualNet" || sortKey === "monthlyNet") {
@@ -425,7 +454,12 @@ export function HubComparator({
     method: PaymentMethod = "card"
   ) => {
     setActivePreset(key);
-    trackEvent("preset_select", { val: key });
+    trackTelemetry("sample_preset_clicked", {
+      option_key: "scenario",
+      option_value: key,
+      price_bucket: bucketPrice(nextPrice),
+      volume_bucket: bucketVolume(nextSales),
+    });
     setPrice(String(nextPrice));
     if (isLocalInput) {
       setLocalPriceDraft((nextPrice * activeRate).toFixed(priceDecimals));
@@ -468,6 +502,22 @@ export function HubComparator({
     }
   };
 
+  const emitPriceChanged = (val: number, source: "typed" | "preset") => {
+    trackDebouncedOption("hub_price", {
+      option_key: "price_changed",
+      price_bucket: bucketPrice(val),
+      input_source: source,
+    });
+  };
+
+  const emitVolumeChanged = (val: number, source: "typed" | "preset") => {
+    trackDebouncedOption("hub_volume", {
+      option_key: "volume_changed",
+      volume_bucket: bucketVolume(val),
+      input_source: source,
+    });
+  };
+
   const handleLocalPriceChange = (rawLocal: string) => {
     setActivePreset("");
     setLocalPriceDraft(rawLocal);
@@ -479,6 +529,7 @@ export function HubComparator({
     if (Number.isFinite(parsed)) {
       const usdVal = parsed <= 0 ? 0 : Math.round((parsed / activeRate) * 100) / 100;
       priceField.handleChange(usdVal.toFixed(2));
+      emitPriceChanged(usdVal, "typed");
     }
   };
 
@@ -566,7 +617,6 @@ export function HubComparator({
     return pool.find((r) => PLATFORMS[r.platformId].isMoR);
   }, [allRanked]);
 
-  // Break-even crossover insight (Forward mode only)
   const breakEvenInsight = useMemo(() => {
     if (mode === "reverse" || eligiblePool.length < 2) return null;
     const top1 = eligiblePool[0].platformId;
@@ -592,15 +642,6 @@ export function HubComparator({
           formatCurrency(bestRow.totalFeePerSale + bestRow.taxPerSale)
         )
       : null;
-
-  const activeToggleTags = useMemo(() => {
-    const tags: string[] = [];
-    if (isInternational) tags.push(t.tagIntl);
-    if (isSubscription) tags.push(t.tagSub);
-    if (isNonUsdPayout) tags.push(t.tagFx);
-    if (autoOptimizeTier) tags.push(t.tagAutoTier);
-    return tags;
-  }, [isInternational, isSubscription, isNonUsdPayout, autoOptimizeTier, t]);
 
   const handleSaveFx = () => {
     const parsed = Number(draftFx);
@@ -643,12 +684,16 @@ export function HubComparator({
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(buildHubShareUrl());
-      setCopiedMode("link");
-      trackEvent("share_copy", { val: "link" });
-      window.setTimeout(() => setCopiedMode("none"), 2200);
     } catch {
-      // Fallback ignored
+      // Clipboard may be restricted in headless mode
     }
+    setCopiedMode("link");
+    trackTelemetry("result_copied", {
+      format: "share_url",
+      calc_mode: mode === "reverse" ? "reverse_price" : "net_payout",
+      currency,
+    });
+    window.setTimeout(() => setCopiedMode("none"), 2200);
   };
 
   const handleCopySummary = async () => {
@@ -706,12 +751,16 @@ export function HubComparator({
       const fullUrl = buildHubShareUrl();
       const text = `${header}\n${lines.join("\n")}\n${fullUrl}`;
       await navigator.clipboard.writeText(text);
-      setCopiedMode("summary");
-      trackEvent("share_copy", { val: "summary" });
-      window.setTimeout(() => setCopiedMode("none"), 2200);
     } catch {
-      // Fallback ignored
+      // Clipboard may be restricted in headless mode
     }
+    setCopiedMode("summary");
+    trackTelemetry("result_copied", {
+      format: "text_summary",
+      calc_mode: mode === "reverse" ? "reverse_price" : "net_payout",
+      currency,
+    });
+    window.setTimeout(() => setCopiedMode("none"), 2200);
   };
 
   const handleExportCsv = () => {
@@ -740,7 +789,11 @@ export function HubComparator({
       ];
 
       const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-      trackEvent("csv_export", { val: currency });
+      trackTelemetry("result_exported", {
+        format: "csv",
+        row_count: ranked.length,
+        currency,
+      });
       const rows = ranked.map((r, i) => {
         const meta = PLATFORMS[r.platformId];
         const base: (string | number)[] = [
@@ -793,6 +846,13 @@ export function HubComparator({
     }
   };
 
+  const presets = [
+    { key: "saas", label: t.presetSaas, p: 29, s: 100, intl: true, sub: true },
+    { key: "digital", label: t.presetDigital, p: 19, s: 50, intl: false, sub: false },
+    { key: "course", label: t.presetCourse, p: 199, s: 20, intl: false, sub: false },
+    { key: "tips", label: t.presetTips, p: 5, s: 200, intl: false, sub: false },
+  ];
+
   const categoryTabs: { id: CategoryFilter; label: string; count: number }[] = [
     { id: "all", label: t.catAll, count: ALL_PLATFORM_IDS.length },
     {
@@ -820,173 +880,140 @@ export function HubComparator({
 
   const renderSortIcon = (key: SortKey) => {
     if (sortKey !== key) {
-      return <ArrowUpDown className="h-3 w-3 text-slate-300" />;
+      return <ArrowUpDown className="h-3 w-3 text-[#94A3B8]" />;
     }
     return sortDir === "asc" ? (
-      <ArrowUp className="h-3 w-3 text-emerald-600" />
+      <ArrowUp className="h-3 w-3 text-[#0F3D5E]" />
     ) : (
-      <ArrowDown className="h-3 w-3 text-emerald-600" />
+      <ArrowDown className="h-3 w-3 text-[#0F3D5E]" />
     );
   };
 
-  return (
-    <section id="compare-all" className="scroll-mt-20 space-y-5">
-      {/* Section Header + Share / Export Actions */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div className="hidden sm:block">
-          <h2 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">
-            {t.hubTitle}
-          </h2>
-          <p className="mt-0.5 text-sm text-slate-600">{t.hubSub}</p>
-        </div>
-        <div className="hidden sm:flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleCopyLink}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-400 hover:text-emerald-700 transition-colors"
-          >
-            {copiedMode === "link" ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
-            ) : (
-              <Link2 className="h-3.5 w-3.5 text-slate-400" />
-            )}
-            {copiedMode === "link" ? t.copiedLink : t.copyShareLink}
-          </button>
-          <button
-            type="button"
-            onClick={handleCopySummary}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-400 hover:text-emerald-700 transition-colors"
-          >
-            {copiedMode === "summary" ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
-            ) : (
-              <Copy className="h-3.5 w-3.5 text-slate-400" />
-            )}
-            {copiedMode === "summary" ? t.copiedSummary : t.copySummary}
-          </button>
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-400 hover:text-emerald-700 transition-colors"
-          >
-            {copiedMode === "csv" ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
-            ) : (
-              <Download className="h-3.5 w-3.5 text-slate-400" />
-            )}
-            {copiedMode === "csv" ? t.csvExportedBtn : t.exportCsvBtn}
-          </button>
-          <ProReportButton
-            locale={locale}
-            contextKey="hub"
-            snapshotSummary={`$${numericPrice} × ${numericSales}/mo · ${currency}`}
-          />
-        </div>
-      </div>
+  const savingsDisplayShort =
+    mode === "reverse"
+      ? formatCurrency(maxSpread)
+      : `$${Math.round(maxSpread).toLocaleString("en-US")}${t.yrSuffix}`;
+  const proContextualLabel = (PRO_CONTEXTUAL_LABELS[locale] ?? PRO_CONTEXTUAL_LABELS.en)(
+    savingsDisplayShort
+  );
+  const savingsBucketStr = bucketSavings(maxSpread);
 
-      {/* Mobile Quick-Jump Winner Summary Bar (< xl) */}
+  const bestMainAmount = bestRow
+    ? splitCurrencyParts(
+        mode === "reverse" ? formatCurrency(bestRow.requiredPrice) : formatCurrency(bestRow.annualNet)
+      )
+    : null;
+  const morMainAmount = bestMorRow
+    ? splitCurrencyParts(
+        mode === "reverse"
+          ? formatCurrency(bestMorRow.requiredPrice)
+          : formatCurrency(bestMorRow.annualNet)
+      )
+    : null;
+  const spreadParts = splitCurrencyParts(formatCurrency(maxSpread));
+
+  return (
+    <section id="compare-all" className="scroll-mt-20 space-y-3">
+      {/* Slim Mobile Winner Bar (< xl) */}
       {bestRow && (
         <a
           href="#hub-results"
-          className="xl:hidden flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-2.5 text-xs font-bold text-emerald-950 shadow-xs hover:bg-emerald-100/80 transition-colors"
+          className="xl:hidden sticky top-14 z-20 flex items-center justify-between gap-2 rounded-[12px] border border-[#047857]/25 bg-[#ECFDF5]/95 backdrop-blur-sm px-3 py-2 text-xs font-semibold text-[#0B1320] shadow-xs"
         >
-          <span className="inline-flex items-center gap-2 min-w-0">
-            <Award className="h-4 w-4 text-emerald-600 shrink-0" />
-            <span className="truncate">
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <Award className="h-3.5 w-3.5 text-[#047857] shrink-0" />
+            <span className="truncate fin-num">
               {formatHubMobileResultsJump(
                 locale,
                 PLATFORMS[bestRow.platformId].shortName,
                 mode === "reverse"
                   ? formatCurrency(bestRow.requiredPrice)
-                  : `${formatCurrency(bestRow.annualNet)}${t.yrSuffix}`,
+                  : `${formatCurrency(bestRow.monthlyNet)}${t.moSuffix}`,
                 mode === "reverse"
               )}
             </span>
           </span>
+          <span className="shrink-0 font-mono text-[11px] font-bold text-[#047857]">
+            +{formatCurrency(maxSpread)}
+            {mode === "forward" ? t.yrSuffix : ""}
+          </span>
         </a>
       )}
 
-      {/* Main Split Workbench */}
-      <div className="grid gap-5 xl:grid-cols-12 items-start">
-        {/* LEFT RAIL: Compact One-Screen Sticky Controls */}
+      {/* Main Split Workbench: Fixed 320px Parameter Rail + Fluid Ledger Stage */}
+      <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)] items-start">
+        {/* LEFT RAIL: Compact Swiss Ledger Parameter Panel */}
         <aside
           id="hub-inputs"
-          className="min-w-0 scroll-mt-20 xl:col-span-4 xl:sticky xl:top-20 xl:max-h-[calc(100vh-5.5rem)] xl:overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-sm space-y-3.5"
+          className="min-w-0 scroll-mt-20 xl:sticky xl:top-[72px] ledger-card p-3.5 sm:p-4 space-y-3"
         >
           {/* Mode Switch: Forward Net Payout vs Reverse Target Price */}
-          <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+          <div className="grid grid-cols-2 rounded-[10px] bg-[#EEF2F6] p-1 text-xs font-semibold">
             <button
               type="button"
+              data-track-option="calc_mode"
               onClick={() => switchMode("forward")}
-              className={`min-w-0 rounded-lg py-1.5 px-2 transition-all truncate ${
+              className={`min-w-0 rounded-[8px] py-1.5 px-2 transition-colors truncate ${
                 mode === "forward"
-                  ? "bg-white text-slate-950 shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-white text-[#0B1320] shadow-xs"
+                  : "text-[#475569] hover:text-[#0B1320]"
               }`}
             >
               {t.modeNetPayout}
             </button>
             <button
               type="button"
+              data-track-option="calc_mode"
               onClick={() => switchMode("reverse")}
-              className={`min-w-0 rounded-lg py-1.5 px-2 transition-all truncate ${
+              className={`min-w-0 rounded-[8px] py-1.5 px-2 transition-colors truncate ${
                 mode === "reverse"
-                  ? "bg-white text-slate-950 shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-white text-[#0B1320] shadow-xs"
+                  : "text-[#475569] hover:text-[#0B1320]"
               }`}
             >
               {t.modeReverse}
             </button>
           </div>
 
-          {/* Scenario Presets + Reset */}
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-600" />
-                {t.scenariosLabel}
-              </div>
-              <button
-                type="button"
-                onClick={handleReset}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-slate-700 transition-colors"
-              >
-                <RotateCcw className="h-3 w-3" />
-                {t.resetLabel}
-              </button>
-            </div>
-            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-              {[
-                { key: "saas", label: t.presetSaas, p: 29, s: 100, intl: true, sub: true },
-                { key: "digital", label: t.presetDigital, p: 19, s: 50, intl: false, sub: false },
-                { key: "course", label: t.presetCourse, p: 199, s: 20, intl: false, sub: false },
-                { key: "tips", label: t.presetTips, p: 5, s: 200, intl: false, sub: false },
-              ].map((preset) => (
-                <button
-                  key={preset.key}
-                  type="button"
-                  onClick={() =>
-                    applyPreset(preset.key, preset.p, preset.s, preset.intl, preset.sub)
-                  }
-                  className={`min-w-0 rounded-xl border px-2.5 py-1.5 text-left text-xs font-semibold leading-snug break-words transition-all ${
-                    activePreset === preset.key
-                      ? "border-emerald-600 bg-emerald-50 text-emerald-900 shadow-sm"
-                      : "border-slate-200 bg-slate-50/70 text-slate-700 hover:border-slate-300 hover:bg-slate-100"
-                  }`}
-                >
+          {/* Compact Single-Row Scenario Selector + Reset */}
+          <div className="flex items-center gap-1.5">
+            <select
+              aria-label={t.scenariosLabel}
+              data-track-option="scenario_flag"
+              value={activePreset || "custom"}
+              onChange={(e) => {
+                const chosen = presets.find((p) => p.key === e.target.value);
+                if (chosen) {
+                  applyPreset(chosen.key, chosen.p, chosen.s, chosen.intl, chosen.sub);
+                }
+              }}
+              className="flex-1 min-w-0 h-8 rounded-[10px] border border-[#0B1320]/10 bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#0B1320] focus:border-[#0F3D5E] focus:outline-none cursor-pointer"
+            >
+              {presets.map((preset) => (
+                <option key={preset.key} value={preset.key}>
                   {preset.label}
-                </button>
+                </option>
               ))}
-            </div>
+              {!activePreset && <option value="custom">Custom</option>}
+            </select>
+            <button
+              type="button"
+              onClick={handleReset}
+              title={t.resetLabel}
+              aria-label={t.resetLabel}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[#0B1320]/10 bg-white text-[#64748B] hover:border-[#0F3D5E]/40 hover:text-[#0F3D5E] transition-colors"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
           </div>
 
-          {/* Side-by-Side Price & Monthly Orders + Compact Quick Chips */}
+          {/* Side-by-Side Price & Monthly Orders (kept high above the fold!) */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="min-w-0">
               <div className="flex items-center justify-between gap-1">
                 <label
                   htmlFor="hub-price"
-                  className="block truncate text-[11px] font-semibold uppercase tracking-wide text-slate-600"
+                  className="block truncate text-[11px] font-semibold uppercase tracking-wide text-[#475569]"
                 >
                   {mode === "reverse" ? revLabels.targetNetLabel : t.productPrice}
                 </label>
@@ -1001,7 +1028,7 @@ export function HubComparator({
                         setPriceInputCur("LOCAL");
                       }
                     }}
-                    className="shrink-0 rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-mono text-[9px] font-bold text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50"
+                    className="shrink-0 rounded border border-[#0B1320]/10 bg-[#EEF2F6] px-1 py-0.5 font-mono text-[9px] font-bold text-[#0F3D5E] hover:bg-[#EFF6FF]"
                   >
                     {isLocalInput ? `${currency}→$` : `$⇄${currency}`}
                   </button>
@@ -1009,7 +1036,7 @@ export function HubComparator({
               </div>
               <div className="relative mt-1">
                 <span
-                  className={`pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400 font-semibold ${
+                  className={`pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-[#64748B] font-semibold ${
                     isLocalInput && currencyMeta.symbol.length > 2 ? "text-[11px]" : "text-sm"
                   }`}
                 >
@@ -1017,6 +1044,7 @@ export function HubComparator({
                 </span>
                 <input
                   id="hub-price"
+                  data-track-option="price"
                   type="number"
                   min={isLocalInput ? undefined : 0.5}
                   step={isLocalInput && priceDecimals === 0 ? "1" : "0.01"}
@@ -1028,6 +1056,8 @@ export function HubComparator({
                     } else {
                       setActivePreset("");
                       priceField.handleChange(e.target.value);
+                      const num = Number(e.target.value);
+                      if (Number.isFinite(num) && num > 0) emitPriceChanged(num, "typed");
                     }
                   }}
                   onFocus={() => {
@@ -1044,38 +1074,42 @@ export function HubComparator({
                       else priceField.commit();
                     }
                   }}
-                  className={`w-full rounded-xl border py-2 pr-2.5 font-mono text-sm font-bold text-slate-950 focus:outline-none ${
-                    isLocalInput && currencyMeta.symbol.length > 1 ? "pl-9" : "pl-7"
+                  className={`w-full rounded-[10px] border py-1.5 pr-2 fin-num text-[15px] font-bold text-[#0B1320] focus:outline-none focus:ring-2 focus:ring-[#0F3D5E]/15 ${
+                    isLocalInput && currencyMeta.symbol.length > 1 ? "pl-9" : "pl-6"
                   } ${validationBorderClass(priceField.isInvalid)}`}
                 />
               </div>
               {isLocalInput && (
-                <p className="mt-1 font-mono text-[10px] text-slate-500 truncate">
+                <p className="mt-0.5 font-mono text-[10px] text-[#64748B] truncate">
                   {formatLocalInputUsdEquiv(locale, formatCurrency(numericPrice))}
                 </p>
               )}
               <div className="mt-1.5 flex flex-wrap gap-1">
                 {isLocalInput
-                  ? buildLocalQuickPrices(QUICK_PRICES, currencyMeta.symbol, activeRate, priceDecimals).map(
-                      (lqp) => (
-                        <button
-                          key={lqp.localVal}
-                          type="button"
-                          onClick={() => {
-                            setActivePreset("");
-                            setLocalPriceDraft(lqp.draftStr);
-                            setPrice(lqp.usdStr);
-                          }}
-                          className={`rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium transition-colors ${
-                            Number(localPriceDraft) === lqp.localVal
-                              ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                              : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
-                          }`}
-                        >
-                          {lqp.label}
-                        </button>
-                      )
-                    )
+                  ? buildLocalQuickPrices(
+                      QUICK_PRICES,
+                      currencyMeta.symbol,
+                      activeRate,
+                      priceDecimals
+                    ).map((lqp) => (
+                      <button
+                        key={lqp.localVal}
+                        type="button"
+                        onClick={() => {
+                          setActivePreset("");
+                          setLocalPriceDraft(lqp.draftStr);
+                          setPrice(lqp.usdStr);
+                          emitPriceChanged(Number(lqp.usdStr), "preset");
+                        }}
+                        className={`rounded-[6px] border px-1.5 py-0.5 fin-num text-[10px] font-semibold transition-colors ${
+                          Number(localPriceDraft) === lqp.localVal
+                            ? "border-[#0F3D5E] bg-[#0F3D5E] text-white"
+                            : "border-[#0B1320]/10 bg-[#F8FAFC] text-[#475569] hover:border-[#0F3D5E]/40"
+                        }`}
+                      >
+                        {lqp.label}
+                      </button>
+                    ))
                   : QUICK_PRICES.map((qp) => (
                       <button
                         key={qp}
@@ -1083,11 +1117,12 @@ export function HubComparator({
                         onClick={() => {
                           setActivePreset("");
                           setPrice(String(qp));
+                          emitPriceChanged(qp, "preset");
                         }}
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium transition-colors ${
+                        className={`rounded-[6px] border px-1.5 py-0.5 fin-num text-[10px] font-semibold transition-colors ${
                           Number(price) === qp
-                            ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                            : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
+                            ? "border-[#0F3D5E] bg-[#0F3D5E] text-white"
+                            : "border-[#0B1320]/10 bg-[#F8FAFC] text-[#475569] hover:border-[#0F3D5E]/40"
                         }`}
                       >
                         ${qp}
@@ -1099,12 +1134,13 @@ export function HubComparator({
             <div className="min-w-0">
               <label
                 htmlFor="hub-sales"
-                className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600"
+                className="block truncate text-[11px] font-semibold uppercase tracking-wide text-[#475569]"
               >
                 {t.monthlySales}
               </label>
               <input
                 id="hub-sales"
+                data-track-option="volume"
                 type="number"
                 min={1}
                 step={1}
@@ -1113,12 +1149,14 @@ export function HubComparator({
                 onChange={(e) => {
                   setActivePreset("");
                   salesField.handleChange(e.target.value);
+                  const num = Number(e.target.value);
+                  if (Number.isFinite(num) && num >= 1) emitVolumeChanged(num, "typed");
                 }}
                 onBlur={salesField.commit}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") salesField.commit();
                 }}
-                className={`mt-1 w-full rounded-xl border py-2 px-3 font-mono text-sm font-bold text-slate-950 focus:outline-none ${validationBorderClass(
+                className={`mt-1 w-full rounded-[10px] border py-1.5 px-2.5 fin-num text-[15px] font-bold text-[#0B1320] focus:outline-none focus:ring-2 focus:ring-[#0F3D5E]/15 ${validationBorderClass(
                   salesField.isInvalid
                 )}`}
               />
@@ -1130,11 +1168,12 @@ export function HubComparator({
                     onClick={() => {
                       setActivePreset("");
                       setSales(String(qv));
+                      emitVolumeChanged(qv, "preset");
                     }}
-                    className={`rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium transition-colors ${
+                    className={`rounded-[6px] border px-1.5 py-0.5 fin-num text-[10px] font-semibold transition-colors ${
                       Number(sales) === qv
-                        ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                        : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
+                        ? "border-[#0F3D5E] bg-[#0F3D5E] text-white"
+                        : "border-[#0B1320]/10 bg-[#F8FAFC] text-[#475569] hover:border-[#0F3D5E]/40"
                     }`}
                   >
                     {qv}
@@ -1146,39 +1185,39 @@ export function HubComparator({
 
           <InputValidationNotice fields={[priceField, salesField]} />
 
-          {/* Payment Method 4-Mode Control */}
+          {/* Compact Checkout Selector */}
           <div>
-            <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+            <label
+              htmlFor="hub-payment-method"
+              className="block text-[11px] font-semibold uppercase tracking-wide text-[#475569]"
+            >
               {t.buyerPayment}
-            </span>
-            <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
-              {(
-                [
-                  { id: "card", label: t.card },
-                  { id: "mixed", label: t.mixed },
-                  { id: "paypal", label: t.paypal },
-                  { id: "ach", label: t.ach },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setPaymentMethod(opt.id)}
-                  className={`min-w-0 rounded-lg py-1.5 px-2 transition-all truncate ${
-                    paymentMethod === opt.id
-                      ? "bg-white text-slate-950 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            </label>
+            <select
+              id="hub-payment-method"
+              data-track-option="checkout_method"
+              value={paymentMethod}
+              onChange={(e) => {
+                const next = e.target.value as PaymentMethod;
+                setPaymentMethod(next);
+                trackTelemetry("tool_option_changed", {
+                  option_key: "checkout_method",
+                  option_value: next,
+                });
+              }}
+              className="mt-1 w-full h-8 rounded-[10px] border border-[#0B1320]/10 bg-white px-2.5 text-xs font-semibold text-[#0B1320] focus:border-[#0F3D5E] focus:outline-none cursor-pointer"
+            >
+              <option value="card">{t.card}</option>
+              <option value="mixed">{t.mixed}</option>
+              <option value="paypal">{t.paypal}</option>
+              <option value="ach">{t.ach}</option>
+            </select>
+
             {paymentMethod === "mixed" && (
-              <div className="mt-2 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-2.5 space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-950">
+              <div className="mt-2 rounded-[10px] border border-[#0B1320]/[0.08] bg-[#F8FAFC] p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-[#0B1320]">
                   <span>{formatMixedSplitText(paypalSharePct, locale)}</span>
-                  <span className="font-mono text-emerald-700">PayPal {paypalSharePct}%</span>
+                  <span className="fin-num text-[#0F3D5E]">PayPal {paypalSharePct}%</span>
                 </div>
                 <input
                   aria-label={t.paypalShareAria}
@@ -1188,20 +1227,20 @@ export function HubComparator({
                   step={5}
                   value={paypalSharePct}
                   onChange={(e) => setPaypalSharePct(Number(e.target.value))}
-                  className="w-full accent-emerald-600 cursor-pointer"
+                  className="w-full accent-[#0F3D5E] cursor-pointer"
                 />
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] text-slate-500">{t.quickSplitLabel}</span>
+                  <span className="text-[10px] text-[#64748B]">{t.quickSplitLabel}</span>
                   <div className="flex gap-1">
                     {[20, 30, 50].map((pct) => (
                       <button
                         key={pct}
                         type="button"
                         onClick={() => setPaypalSharePct(pct)}
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
                           paypalSharePct === pct
-                            ? "border-emerald-600 bg-emerald-600 text-white"
-                            : "border-slate-200 bg-white text-slate-600 hover:border-emerald-400"
+                            ? "border-[#0F3D5E] bg-[#0F3D5E] text-white"
+                            : "border-[#0B1320]/10 bg-white text-[#475569]"
                         }`}
                       >
                         {pct}% PP
@@ -1211,34 +1250,34 @@ export function HubComparator({
                 </div>
               </div>
             )}
+
             {paymentMethod === "paypal" && (
-              <div className="mt-2 space-y-1">
-                <label className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs font-medium text-amber-950 cursor-pointer">
-                  <span>{t.onlyPaypalSupported}</span>
-                  <input
-                    type="checkbox"
-                    checked={onlyPaypalSupported}
-                    onChange={(e) => setOnlyPaypalSupported(e.target.checked)}
-                    className="h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-600"
-                  />
-                </label>
-              </div>
+              <label className="mt-2 flex items-center justify-between gap-2 rounded-[10px] border border-[#B45309]/25 bg-[#FFFBEB] px-2.5 py-1.5 text-xs font-medium text-[#B45309] cursor-pointer">
+                <span>{t.onlyPaypalSupported}</span>
+                <input
+                  type="checkbox"
+                  checked={onlyPaypalSupported}
+                  onChange={(e) => setOnlyPaypalSupported(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded accent-[#0F3D5E]"
+                />
+              </label>
             )}
+
             {paymentMethod === "ach" && (
               <div className="mt-2 space-y-1.5">
-                <label className="flex items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-1.5 text-xs font-medium text-sky-950 cursor-pointer">
+                <label className="flex items-center justify-between gap-2 rounded-[10px] border border-[#1D4ED8]/20 bg-[#EFF6FF] px-2.5 py-1.5 text-xs font-medium text-[#1D4ED8] cursor-pointer">
                   <span>{t.onlyAchSupported}</span>
                   <input
                     type="checkbox"
                     checked={onlyAchSupported}
                     onChange={(e) => setOnlyAchSupported(e.target.checked)}
-                    className="h-4 w-4 rounded border-sky-400 text-sky-600 focus:ring-sky-600"
+                    className="h-3.5 w-3.5 rounded accent-[#0F3D5E]"
                   />
                 </label>
                 {isInternational && (
-                  <div className="rounded-xl border border-amber-300 bg-amber-50/85 px-2.5 py-2 text-[11px] text-amber-950 space-y-1.5">
+                  <div className="rounded-[10px] border border-[#B45309]/25 bg-[#FFFBEB] px-2.5 py-2 text-[11px] text-[#B45309] space-y-1">
                     <p className="flex items-start gap-1.5 leading-snug">
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                       <span>{formatAchIntlConflictNotice(locale)}</span>
                     </p>
                     <button
@@ -1247,7 +1286,7 @@ export function HubComparator({
                         setActivePreset("");
                         setIsInternational(false);
                       }}
-                      className="rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors"
+                      className="rounded border border-[#B45309]/30 bg-white px-2 py-0.5 text-[10px] font-bold text-[#B45309]"
                     >
                       {formatTurnOffIntlBtn(locale)}
                     </button>
@@ -1257,126 +1296,108 @@ export function HubComparator({
             )}
           </div>
 
-          {/* Collapsible Surcharge & Fairness Toggles */}
-          <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-2.5">
+          {/* Inline Core Flags + Collapsible Advanced Rules */}
+          <div className="space-y-2 border-t border-[#0B1320]/[0.08] pt-2.5">
+            <div className="grid grid-cols-2 gap-2 text-xs text-[#0B1320]">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer min-w-0">
+                <input
+                  type="checkbox"
+                  data-track-option="intl_card"
+                  checked={isInternational}
+                  onChange={(e) => {
+                    setActivePreset("");
+                    setIsInternational(e.target.checked);
+                    trackTelemetry("tool_option_changed", {
+                      option_key: "intl_card",
+                      option_value: String(e.target.checked),
+                    });
+                  }}
+                  className="h-3.5 w-3.5 rounded accent-[#0F3D5E] shrink-0"
+                />
+                <span className="truncate font-medium">{t.pillIntlCards}</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer min-w-0">
+                <input
+                  type="checkbox"
+                  data-track-option="recurring"
+                  checked={isSubscription}
+                  onChange={(e) => {
+                    setActivePreset("");
+                    setIsSubscription(e.target.checked);
+                    trackTelemetry("tool_option_changed", {
+                      option_key: "recurring",
+                      option_value: String(e.target.checked),
+                    });
+                  }}
+                  className="h-3.5 w-3.5 rounded accent-[#0F3D5E] shrink-0"
+                />
+                <span className="truncate font-medium">{t.pillRecurringSub}</span>
+              </label>
+            </div>
+
             <button
               type="button"
               onClick={() => setAdvancedOpen((v) => !v)}
-              className="flex w-full items-center justify-between gap-2 text-left text-xs font-bold text-slate-800 hover:text-emerald-800 transition-colors"
+              className="flex w-full items-center justify-between text-[11px] font-semibold text-[#64748B] hover:text-[#0F3D5E] transition-colors"
             >
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <span>{t.scenarioTierRules}</span>
-                {activeToggleTags.length > 0 && (
-                  <span className="rounded bg-emerald-100/90 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 truncate">
-                    {activeToggleTags.join(" · ")}
-                  </span>
-                )}
-              </div>
+              <span>{t.scenarioTierRules}</span>
               {advancedOpen ? (
-                <ChevronUp className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                <ChevronUp className="h-3.5 w-3.5" />
               ) : (
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                <ChevronDown className="h-3.5 w-3.5" />
               )}
             </button>
 
-            {!advancedOpen && (
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActivePreset("");
-                    setIsInternational((v) => !v);
-                  }}
-                  className={`min-w-0 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-all text-left truncate ${
-                    isInternational
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-900"
-                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                  }`}
-                >
-                  {isInternational ? "✓ " : ""}
-                  {t.pillIntlCards}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActivePreset("");
-                    setIsSubscription((v) => !v);
-                  }}
-                  className={`min-w-0 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-all text-left truncate ${
-                    isSubscription
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-900"
-                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                  }`}
-                >
-                  {isSubscription ? "✓ " : ""}
-                  {t.pillRecurringSub}
-                </button>
-              </div>
-            )}
-
             {advancedOpen && (
-              <div className="mt-2.5 space-y-2 border-t border-slate-200/70 pt-2.5 text-xs text-slate-700">
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>{t.intlBuyers}</span>
-                  <input
-                    type="checkbox"
-                    checked={isInternational}
-                    onChange={(e) => {
-                      setActivePreset("");
-                      setIsInternational(e.target.checked);
-                    }}
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>{t.recurringSub}</span>
-                  <input
-                    type="checkbox"
-                    checked={isSubscription}
-                    onChange={(e) => {
-                      setActivePreset("");
-                      setIsSubscription(e.target.checked);
-                    }}
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
-                  />
-                </label>
+              <div className="space-y-2 rounded-[10px] bg-[#F8FAFC] p-2.5 border border-[#0B1320]/[0.06] text-xs text-[#475569]">
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>{t.nonUsdFx}</span>
                   <input
                     type="checkbox"
+                    data-track-option="fx_spread"
                     checked={isNonUsdPayout}
-                    onChange={(e) => setIsNonUsdPayout(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
+                    onChange={(e) => {
+                      setIsNonUsdPayout(e.target.checked);
+                      trackTelemetry("tool_option_changed", {
+                        option_key: "fx_spread",
+                        option_value: String(e.target.checked),
+                      });
+                    }}
+                    className="h-3.5 w-3.5 rounded accent-[#0F3D5E]"
                   />
                 </label>
                 <label
                   title={t.autoOptimizeHint}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-2.5 py-1.5 text-xs font-semibold text-emerald-950 cursor-pointer"
+                  className="flex items-center justify-between gap-2 cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  <span className="inline-flex items-center gap-1 font-medium text-[#0B1320]">
+                    <Sparkles className="h-3 w-3 text-[#0F3D5E] shrink-0" />
                     {t.autoOptimizeTier}
                   </span>
                   <input
                     type="checkbox"
                     checked={autoOptimizeTier}
                     onChange={(e) => setAutoOptimizeTier(e.target.checked)}
-                    className="h-4 w-4 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-600"
+                    className="h-3.5 w-3.5 rounded accent-[#0F3D5E]"
                   />
                 </label>
               </div>
             )}
           </div>
 
-          {/* Compact Collapsible Live Tax & Fee Rate Sync Module */}
-          <TaxAndRatesBox variant="sidebar" locale={locale} localizedHeadlines={localizedHeadlines} />
+          {/* Default-Collapsed Single-Line Tax & Rates Drawer */}
+          <TaxAndRatesBox
+            variant="sidebar"
+            locale={locale}
+            localizedHeadlines={localizedHeadlines}
+          />
 
-          {/* Compact Inline FX Strip when a non-USD display currency is selected */}
+          {/* Inline FX Strip when Non-USD currency active */}
           {showLocal && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-2 text-[11px] space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
-                  <ArrowRightLeft className="h-3 w-3 text-emerald-600" />
+            <div className="rounded-[10px] border border-[#0B1320]/[0.08] bg-[#F8FAFC] px-2.5 py-2 text-[11px] space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="inline-flex items-center gap-1 font-semibold text-[#0B1320]">
+                  <ArrowRightLeft className="h-3 w-3 text-[#0F3D5E]" />
                   {editingFx ? (
                     <span className="inline-flex items-center gap-1">
                       <span className="font-mono">1$=</span>
@@ -1390,26 +1411,26 @@ export function HubComparator({
                           if (e.key === "Enter") handleSaveFx();
                           if (e.key === "Escape") setEditingFx(false);
                         }}
-                        className="w-16 rounded border border-emerald-400 bg-white px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-900 focus:outline-none"
+                        className="w-16 rounded border border-[#0F3D5E] bg-white px-1 py-0.5 font-mono text-[11px] font-bold text-[#0B1320] focus:outline-none"
                         autoFocus
                       />
                       <button
                         type="button"
                         onClick={handleSaveFx}
-                        className="rounded bg-emerald-600 p-0.5 text-white"
+                        className="rounded bg-[#0F3D5E] p-0.5 text-white"
                       >
                         <Check className="h-2.5 w-2.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingFx(false)}
-                        className="rounded bg-slate-200 p-0.5 text-slate-600"
+                        className="rounded bg-[#EEF2F6] p-0.5 text-[#475569]"
                       >
                         <X className="h-2.5 w-2.5" />
                       </button>
                     </span>
                   ) : (
-                    <span className="font-mono font-bold text-slate-900">
+                    <span className="font-mono font-semibold text-[#0B1320]">
                       1 USD = {formatRateDisplay(activeRate, currency)} {currency}
                     </span>
                   )}
@@ -1423,7 +1444,7 @@ export function HubComparator({
                         setDraftFx(formatRateDisplay(activeRate, currency));
                         setEditingFx(true);
                       }}
-                      className="inline-flex items-center gap-0.5 font-semibold text-slate-600 hover:text-emerald-700"
+                      className="inline-flex items-center gap-0.5 font-semibold text-[#475569] hover:text-[#0F3D5E]"
                     >
                       <Pencil className="h-2.5 w-2.5" />
                       {t.fxEditBtn}
@@ -1437,7 +1458,7 @@ export function HubComparator({
                           formatRateDisplay(marketRate, currency),
                           currency
                         )}
-                        className="font-semibold text-emerald-700 hover:underline"
+                        className="font-semibold text-[#0F3D5E] hover:underline"
                       >
                         {t.fxResetLiveBtn}
                       </button>
@@ -1447,7 +1468,7 @@ export function HubComparator({
                       onClick={() => void refreshFxRates()}
                       disabled={fxStatus === "loading"}
                       title={t.fxRefreshTitle}
-                      className="rounded border border-slate-200 bg-white p-1 text-emerald-700 hover:bg-emerald-50"
+                      className="rounded border border-[#0B1320]/10 bg-white p-1 text-[#0F3D5E]"
                     >
                       <RefreshCw
                         className={`h-2.5 w-2.5 ${fxStatus === "loading" ? "animate-spin" : ""}`}
@@ -1457,26 +1478,27 @@ export function HubComparator({
                 )}
               </div>
               {!isNonUsdPayout && (
-                <div className="flex items-center justify-between gap-2 text-[10px] text-amber-800">
+                <div className="flex items-center justify-between gap-2 text-[10px] text-[#B45309]">
                   <span>{t.fxSpreadOffMsg}</span>
                   <button
                     type="button"
                     onClick={() => setIsNonUsdPayout(true)}
-                    className="font-bold text-emerald-700 hover:underline shrink-0"
+                    className="font-bold text-[#0F3D5E] hover:underline shrink-0"
                   >
                     {t.fxEnableBtn}
                   </button>
                 </div>
               )}
               {isNonUsdPayout && (
-                <div className="flex items-center justify-between gap-2 text-[10px] text-slate-600">
+                <div className="flex items-center justify-between gap-2 text-[10px] text-[#475569]">
                   <span>{t.fxWiseTipMsg}</span>
                   <a
                     href="https://wise.com/us/business/"
                     target="_blank"
                     rel="noopener noreferrer"
                     data-partner="wise"
-                    className="inline-flex items-center gap-0.5 font-bold text-emerald-700 hover:underline shrink-0"
+                    data-track-placement="fx_tip"
+                    className="inline-flex items-center gap-0.5 font-bold text-[#0F3D5E] hover:underline shrink-0"
                   >
                     {t.fxWiseLinkText}
                   </a>
@@ -1485,38 +1507,38 @@ export function HubComparator({
             </div>
           )}
 
-          {/* Gross / Target Summary Strip */}
-          <div className="rounded-xl bg-slate-900 px-3.5 py-2.5 text-white space-y-1.5 text-xs">
+          {/* Subtle Gross Volume Footer */}
+          <div className="rounded-[10px] bg-[#EEF2F6]/80 px-3 py-2 text-xs">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <span className="text-[10px] text-slate-400 block">
+                <span className="text-[10px] font-medium text-[#64748B] block">
                   {mode === "reverse" ? revLabels.monthlyTarget : t.monthlyGross}
                 </span>
-                <span className="font-mono text-sm font-bold tabular-nums">
+                <span className="fin-num text-sm font-bold text-[#0B1320]">
                   {formatCurrency(monthlyGross)}
                 </span>
                 {showLocal && (
-                  <span className="block font-mono text-[10px] text-slate-300 tabular-nums">
+                  <span className="block fin-num text-[10px] text-[#64748B]">
                     ≈ {formatLocal(monthlyGross, true)}
                   </span>
                 )}
               </div>
               <div className="text-right">
-                <span className="text-[10px] text-slate-400 block">
+                <span className="text-[10px] font-medium text-[#64748B] block">
                   {mode === "reverse" ? revLabels.annualTarget : t.annualGross}
                 </span>
-                <span className="font-mono text-sm font-bold text-emerald-400 tabular-nums">
+                <span className="fin-num text-sm font-bold text-[#0F3D5E]">
                   {formatCurrency(monthlyGross * 12)}
                 </span>
                 {showLocal && (
-                  <span className="block font-mono text-[10px] text-emerald-300/80 tabular-nums">
+                  <span className="block fin-num text-[10px] text-[#64748B]">
                     ≈ {formatLocal(monthlyGross * 12, true)}
                   </span>
                 )}
               </div>
             </div>
             {taxRatePct > 0 && bestRow && mode === "forward" && (
-              <div className="border-t border-slate-700/80 pt-1.5 font-mono text-[11px] text-amber-300 tabular-nums">
+              <div className="mt-1.5 border-t border-[#0B1320]/[0.08] pt-1 font-mono text-[10px] text-[#B45309]">
                 {formatHubTaxStripLine({
                   locale,
                   taxRatePct,
@@ -1532,50 +1554,80 @@ export function HubComparator({
           </div>
         </aside>
 
-        {/* RIGHT STAGE: Live KPI Strip + Break-Even Tip + Category Filter + Responsive Cards/Table */}
-        <div id="hub-results" className="min-w-0 scroll-mt-20 xl:col-span-8 space-y-4">
-          {/* Mobile Back-to-Inputs Link */}
-          <div className="xl:hidden flex justify-end">
+        {/* RIGHT STAGE: 3 Crisp KPI Cards + Compact Tip + 15-Platform Ledger Table */}
+        <div id="hub-results" className="min-w-0 scroll-mt-20 space-y-3">
+          {/* Mobile Back-to-Inputs */}
+          <div className="xl:hidden flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-track-action="copy_share"
+                onClick={handleCopyLink}
+                className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-[#0B1320]/10 bg-white px-2 text-[11px] font-semibold text-[#475569]"
+              >
+                {copiedMode === "link" ? (
+                  <Check className="h-3 w-3 text-[#047857]" />
+                ) : (
+                  <Link2 className="h-3 w-3" />
+                )}
+                {copiedMode === "link" ? t.copiedLink : t.copyShareLink}
+              </button>
+              <button
+                type="button"
+                data-track-action="export_csv"
+                onClick={handleExportCsv}
+                className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-[#0B1320]/10 bg-white px-2 text-[11px] font-semibold text-[#475569]"
+              >
+                <Download className="h-3 w-3" />
+                CSV
+              </button>
+            </div>
             <a
               href="#hub-inputs"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-emerald-400 hover:text-emerald-700"
+              className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-[#0B1320]/10 bg-white px-2.5 text-[11px] font-semibold text-[#475569]"
             >
               {formatHubMobileEditInputs(locale)}
             </a>
           </div>
 
-          {/* 3-Card Live KPI Strip */}
+          {/* 3-Card Live Financial KPI Strip */}
           <div className="grid gap-3 sm:grid-cols-3">
-            {bestRow && (
-              <div className="min-w-0 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4 shadow-sm flex flex-col justify-between gap-3">
+            {/* Card 1: #1 Lowest Fee — ONLY Solid Primary CTA on screen */}
+            {bestRow && bestMainAmount && (
+              <div className="min-w-0 ledger-card border-t-[3px] border-t-[#047857] p-3.5 flex flex-col justify-between gap-2.5">
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[#ECFDF5] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#047857]">
+                      <Award className="h-3 w-3 shrink-0" />
                       {mode === "reverse" ? revLabels.kpiBest : t.kpiCheapest}
                     </span>
-                    <Award className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span className="fin-num text-xs font-bold text-[#047857]">
+                      {formatPercent(bestRow.effectiveRatePct)}
+                    </span>
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <Link
-                      href={buildCalcHref(`/${PLATFORMS[bestRow.platformId].slug}`, carryParams)}
-                      className="text-lg font-extrabold text-slate-950 hover:text-emerald-700 truncate transition-colors"
-                    >
-                      {PLATFORMS[bestRow.platformId].name}
-                    </Link>
-                  </div>
+
+                  <Link
+                    href={buildCalcHref(`/${PLATFORMS[bestRow.platformId].slug}`, carryParams)}
+                    className="mt-1.5 block text-sm font-bold text-[#0B1320] hover:text-[#0F3D5E] truncate transition-colors"
+                  >
+                    {PLATFORMS[bestRow.platformId].name}
+                  </Link>
+
                   <p
-                    className={`mt-0.5 font-mono text-xs font-semibold tabular-nums ${
+                    className={`mt-0.5 fin-num text-[22px] sm:text-[24px] leading-tight font-bold ${
                       mode === "forward" && bestRow.annualNet <= 0
-                        ? "text-rose-700"
-                        : "text-emerald-700"
+                        ? "text-[#BE123C]"
+                        : "text-[#0B1320]"
                     }`}
                   >
-                    {mode === "reverse"
-                      ? `${formatCurrency(bestRow.requiredPrice)} · ${formatPercent(bestRow.effectiveRatePct)}`
-                      : `${formatPercent(bestRow.effectiveRatePct)} ${t.kpiRateLabel} · ${formatCurrency(bestRow.annualNet)}${t.yrSuffix}`}
+                    {bestMainAmount.main}
+                    <span className="text-[14px] font-medium text-[#64748B]">
+                      {bestMainAmount.cents}
+                      {mode === "forward" ? t.yrSuffix : ""}
+                    </span>
                   </p>
                   {showLocal && (
-                    <p className="font-mono text-[11px] font-semibold text-emerald-800/80 tabular-nums">
+                    <p className="fin-num text-[11px] font-medium text-[#047857]">
                       ≈{" "}
                       {mode === "reverse"
                         ? formatLocal(bestRow.requiredPrice)
@@ -1583,7 +1635,8 @@ export function HubComparator({
                     </p>
                   )}
                 </div>
-                <div className="pt-2.5 border-t border-emerald-100 space-y-2">
+
+                <div className="space-y-1.5 pt-2 border-t border-[#0B1320]/[0.06]">
                   <a
                     href={
                       platformRates[bestRow.platformId]?.officialUrl ||
@@ -1592,58 +1645,59 @@ export function HubComparator({
                     target="_blank"
                     rel="noopener noreferrer"
                     data-partner={bestRow.platformId}
-                    className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
+                    data-track-outbound="affiliate"
+                    data-track-placement="winner_card"
+                    data-savings-bucket={savingsBucketStr}
+                    className="inline-flex w-full h-8 items-center justify-center gap-1 rounded-[10px] bg-[#0F3D5E] px-3 text-xs font-semibold text-white hover:bg-[#0A2B43] transition-colors"
                   >
                     <span className="truncate">
                       {formatStartWithCta(locale, PLATFORMS[bestRow.platformId].shortName)}
                     </span>
                     <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                   </a>
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <Link
-                      href={buildCalcHref(`/${PLATFORMS[bestRow.platformId].slug}`, carryParams)}
-                      className="font-semibold text-emerald-800 hover:underline shrink-0"
-                    >
-                      {t.kpiCalcLink}
-                    </Link>
-                  </div>
-                  <p className="text-[10px] leading-snug text-slate-500">
+                  <p className="text-[10px] leading-tight text-[#64748B] line-clamp-1">
                     {formatPartnerDisclosure(locale)}
                   </p>
                 </div>
               </div>
             )}
 
-            {bestMorRow && (
-              <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between gap-3">
+            {/* Card 2: Best Tax-Handled MoR — Outlined Secondary Button */}
+            {bestMorRow && morMainAmount && (
+              <div className="min-w-0 ledger-card p-3.5 flex flex-col justify-between gap-2.5">
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#475569]">
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#047857] shrink-0" />
                       {mode === "reverse" ? revLabels.kpiBestMor : t.kpiBestMor}
                     </span>
-                    <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span className="fin-num text-xs font-semibold text-[#475569]">
+                      {formatPercent(bestMorRow.effectiveRatePct)}
+                    </span>
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <Link
-                      href={buildCalcHref(`/${PLATFORMS[bestMorRow.platformId].slug}`, carryParams)}
-                      className="text-lg font-extrabold text-slate-950 hover:text-emerald-700 truncate transition-colors"
-                    >
-                      {PLATFORMS[bestMorRow.platformId].name}
-                    </Link>
-                  </div>
+
+                  <Link
+                    href={buildCalcHref(`/${PLATFORMS[bestMorRow.platformId].slug}`, carryParams)}
+                    className="mt-1.5 block text-sm font-bold text-[#0B1320] hover:text-[#0F3D5E] truncate transition-colors"
+                  >
+                    {PLATFORMS[bestMorRow.platformId].name}
+                  </Link>
+
                   <p
-                    className={`mt-0.5 font-mono text-xs font-semibold tabular-nums ${
+                    className={`mt-0.5 fin-num text-[22px] sm:text-[24px] leading-tight font-bold ${
                       mode === "forward" && bestMorRow.annualNet <= 0
-                        ? "text-rose-700"
-                        : "text-slate-700"
+                        ? "text-[#BE123C]"
+                        : "text-[#0B1320]"
                     }`}
                   >
-                    {mode === "reverse"
-                      ? `${formatCurrency(bestMorRow.requiredPrice)} · ${formatPercent(bestMorRow.effectiveRatePct)}`
-                      : `${formatPercent(bestMorRow.effectiveRatePct)} ${t.kpiRateLabel} · ${formatCurrency(bestMorRow.annualNet)}${t.yrSuffix}`}
+                    {morMainAmount.main}
+                    <span className="text-[14px] font-medium text-[#64748B]">
+                      {morMainAmount.cents}
+                      {mode === "forward" ? t.yrSuffix : ""}
+                    </span>
                   </p>
                   {showLocal && (
-                    <p className="font-mono text-[11px] font-semibold text-slate-500 tabular-nums">
+                    <p className="fin-num text-[11px] font-medium text-[#64748B]">
                       ≈{" "}
                       {mode === "reverse"
                         ? formatLocal(bestMorRow.requiredPrice)
@@ -1651,7 +1705,8 @@ export function HubComparator({
                     </p>
                   )}
                 </div>
-                <div className="pt-2.5 border-t border-slate-100 space-y-2">
+
+                <div className="space-y-1.5 pt-2 border-t border-[#0B1320]/[0.06]">
                   <a
                     href={
                       platformRates[bestMorRow.platformId]?.officialUrl ||
@@ -1660,112 +1715,93 @@ export function HubComparator({
                     target="_blank"
                     rel="noopener noreferrer"
                     data-partner={bestMorRow.platformId}
-                    className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-colors"
+                    data-track-outbound="affiliate"
+                    data-track-placement="mor_card"
+                    data-savings-bucket={savingsBucketStr}
+                    className="inline-flex w-full h-8 items-center justify-center gap-1 rounded-[10px] border border-[#0B1320]/15 bg-white px-3 text-xs font-semibold text-[#0B1320] hover:border-[#0F3D5E] hover:text-[#0F3D5E] transition-colors"
                   >
                     <span className="truncate">
                       {formatStartWithCta(locale, PLATFORMS[bestMorRow.platformId].shortName)}
                     </span>
                     <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                   </a>
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center justify-between text-[10px] text-[#64748B]">
                     <Link
                       href={buildCalcHref(`/${PLATFORMS[bestMorRow.platformId].slug}`, carryParams)}
-                      className="font-semibold text-emerald-700 hover:underline shrink-0"
+                      className="font-semibold text-[#0F3D5E] hover:underline truncate"
                     >
                       {t.kpiCalcLink}
                     </Link>
                   </div>
-                  <p className="text-[10px] leading-snug text-slate-500">
-                    {formatPartnerDisclosure(locale)}
-                  </p>
                 </div>
               </div>
             )}
 
-            <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between gap-3">
+            {/* Card 3: Max Annual Savings + Contextual High-Trust PRO Tax/FX Report Anchor */}
+            <div className="min-w-0 ledger-card p-3.5 flex flex-col justify-between gap-2.5">
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#475569]">
                     {mode === "reverse" ? revLabels.kpiSpread : t.kpiMaxSavings}
                   </span>
-                  <TrendingDown className="h-4 w-4 text-amber-600 shrink-0" />
+                  <TrendingDown className="h-3.5 w-3.5 text-[#047857] shrink-0" />
                 </div>
-                <p className="mt-1.5 font-mono text-lg font-extrabold text-slate-950 tabular-nums">
-                  {mode === "reverse"
-                    ? formatCurrency(maxSpread)
-                    : `+${formatCurrency(maxSpread)}`}
-                  {mode === "forward" && (
-                    <span className="text-xs font-semibold text-slate-500">{t.yrSuffix}</span>
-                  )}
+
+                <p className="mt-1.5 fin-num text-[22px] sm:text-[24px] leading-tight font-bold text-[#047857]">
+                  {mode === "reverse" ? spreadParts.main : `+${spreadParts.main}`}
+                  <span className="text-[14px] font-medium text-[#047857]/75">
+                    {spreadParts.cents}
+                    {mode === "forward" ? t.yrSuffix : ""}
+                  </span>
                 </p>
                 {showLocal && (
-                  <p className="font-mono text-[11px] font-semibold text-amber-700 tabular-nums">
+                  <p className="fin-num text-[11px] font-medium text-[#047857]">
                     ≈{" "}
                     {mode === "reverse"
                       ? formatLocal(maxSpread)
                       : `+${formatLocal(maxSpread, true)}${t.yrSuffix}`}
                   </p>
                 )}
-                <p className="mt-1 text-[11px] text-slate-500 truncate">
+                <p className="mt-1 text-[11px] text-[#64748B] truncate">
                   {mode === "reverse" ? revLabels.kpiSpreadSub : t.kpiVsHighest}
                   {worstRow ? ` (${PLATFORMS[worstRow.platformId].shortName})` : ""}
                 </p>
               </div>
-              {bestRow && (
-                <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
-                  <a
-                    href={
-                      platformRates[bestRow.platformId]?.officialUrl ||
-                      PLATFORMS[bestRow.platformId].officialUrl
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-partner={bestRow.platformId}
-                    className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-slate-900 px-2.5 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
-                  >
-                    <span className="truncate">
-                      {formatSwitchAndSaveCta(
-                        locale,
-                        PLATFORMS[bestRow.platformId].shortName,
-                        mode === "reverse"
-                          ? formatCurrency(maxSpread)
-                          : `$${Math.round(maxSpread).toLocaleString("en-US")}`,
-                        mode === "reverse"
-                      )}
-                    </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                  </a>
-                  <p className="text-[10px] leading-snug text-slate-500">
-                    {formatPartnerDisclosure(locale)}
-                  </p>
-                </div>
-              )}
+
+              <div className="pt-2 border-t border-[#0B1320]/[0.06]">
+                <ProReportButton
+                  locale={locale}
+                  contextKey="hub"
+                  variant="contextual"
+                  triggerPlacement="savings_card"
+                  contextualLabel={proContextualLabel}
+                  snapshotSummary={`$${numericPrice} × ${numericSales}/mo · ${currency}`}
+                />
+              </div>
             </div>
           </div>
 
-          {/* Negative-Net Warning Banner (Forward Mode when best row <= $0) */}
+          {/* Negative-Net Warning */}
           {negativeBestAlert && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50/90 px-3.5 py-2.5 text-xs text-rose-950">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            <div className="flex items-start gap-2 rounded-[12px] border border-[#BE123C]/25 bg-[#FFF1F2] px-3.5 py-2 text-xs text-[#BE123C]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
                 <p className="font-bold">{negativeBestAlert.title}</p>
-                <p className="mt-0.5 leading-relaxed text-rose-900">{negativeBestAlert.body}</p>
+                <p className="mt-0.5 text-[#475569]">{negativeBestAlert.body}</p>
               </div>
             </div>
           )}
 
-          {/* Dynamic Break-Even Crossover Tip Bar */}
+          {/* Compact Single-Line Break-Even & Tax Note Bar */}
           {breakEvenInsight &&
             breakEvenInsight.crossoverSales !== null &&
             breakEvenInsight.lowVolumeWinner !== "tie" &&
             breakEvenInsight.highVolumeWinner !== "tie" && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/55 px-3.5 py-2.5 text-xs text-slate-800">
-                <div className="flex items-start sm:items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
-                  <span>
-                    <strong className="font-bold text-emerald-950">
-                      {t.breakEvenPrefix}
-                    </strong>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#0B1320]/[0.08] bg-white px-3.5 py-2 text-xs text-[#475569]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <TrendingUp className="h-3.5 w-3.5 text-[#B45309] shrink-0" />
+                  <span className="truncate sm:whitespace-normal">
+                    <strong className="font-semibold text-[#0B1320]">{t.breakEvenPrefix}</strong>
                     {formatHubBreakEvenText(
                       locale,
                       numericPrice,
@@ -1787,7 +1823,7 @@ export function HubComparator({
                         val: String(breakEvenInsight.crossoverSales),
                       });
                     }}
-                    className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 transition-colors shrink-0"
+                    className="rounded-[8px] border border-[#0B1320]/15 bg-[#F8FAFC] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#0F3D5E] hover:bg-[#EEF2F6] transition-colors shrink-0"
                   >
                     {formatTestOrdersBtn(locale, breakEvenInsight.crossoverSales)}
                   </button>
@@ -1795,40 +1831,17 @@ export function HubComparator({
               </div>
             )}
 
-          {/* Contextual Notes: Self-managed #1 caveat & Tax calculation basis */}
-          {bestRow && !PLATFORMS[bestRow.platformId].isMoR && bestMorRow && category === "all" && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-950">
-              <div className="flex items-start sm:items-center gap-2">
-                <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
-                <span>
-                  {formatHubNonMorWarning(
-                    locale,
-                    PLATFORMS[bestRow.platformId].name,
-                    PLATFORMS[bestMorRow.platformId].name
-                  )}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCategory("Merchant of Record")}
-                className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors shrink-0"
-              >
-                {formatFilterMorBtn(locale)}
-              </button>
-            </div>
-          )}
-
           {taxRatePct > 0 && (
-            <p className="px-1 text-[11px] leading-relaxed text-slate-500">
+            <p className="px-1 text-[11px] leading-relaxed text-[#64748B]">
               {formatHubTaxFormulaNote(locale)}
             </p>
           )}
 
-          {/* Table / Mobile Cards Container */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white shadow-sm overflow-hidden">
-            {/* Category Pill Bar + Quick Search + Mobile Sort */}
-            <div className="flex flex-col gap-2.5 border-b border-slate-100 bg-slate-50/70 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex flex-wrap items-center gap-1.5">
+          {/* 15-Platform Swiss Ledger Table Container */}
+          <div className="ledger-card overflow-hidden">
+            {/* Single-Row Compact Filter Bar + Search + Slim Export Icons */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#0B1320]/[0.08] bg-[#F8FAFC] px-3 py-2">
+              <div className="flex flex-wrap items-center gap-1">
                 {categoryTabs.map((tab) => {
                   const active = category === tab.id;
                   return (
@@ -1836,16 +1849,16 @@ export function HubComparator({
                       key={tab.id}
                       type="button"
                       onClick={() => setCategory(tab.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
+                      className={`inline-flex items-center gap-1 rounded-[7px] px-2 py-1 text-[11px] font-semibold transition-colors ${
                         active
-                          ? "bg-slate-900 text-white shadow-sm"
-                          : "bg-white text-slate-600 border border-slate-200 hover:border-slate-300 hover:text-slate-950"
+                          ? "bg-[#0F3D5E] text-white"
+                          : "bg-white text-[#475569] border border-[#0B1320]/10 hover:text-[#0B1320]"
                       }`}
                     >
                       <span>{tab.label}</span>
                       <span
-                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                          active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                        className={`font-mono text-[10px] ${
+                          active ? "text-white/75" : "text-[#94A3B8]"
                         }`}
                       >
                         {tab.count}
@@ -1855,16 +1868,62 @@ export function HubComparator({
                 })}
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1 lg:w-48 shrink-0">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <div className="flex items-center gap-1">
+                <div className="relative w-32 xl:w-36 shrink-0">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[#94A3B8]" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t.filterPlaceholder}
-                    className="w-full rounded-full border border-slate-200 bg-white py-1 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
+                    className="h-7 w-full rounded-[7px] border border-[#0B1320]/10 bg-white pl-7 pr-2 text-[11px] text-[#0B1320] placeholder:text-[#94A3B8] focus:border-[#0F3D5E] focus:outline-none"
                   />
+                </div>
+
+                {/* Desktop Slim Utility Actions: Share / Copy / CSV */}
+                <div className="hidden sm:flex items-center gap-1">
+                  <button
+                    type="button"
+                    data-track-action="copy_share"
+                    onClick={handleCopyLink}
+                    title={t.copyShareLink}
+                    aria-label={t.copyShareLink}
+                    className="inline-flex h-7 items-center gap-1 rounded-[7px] border border-[#0B1320]/10 bg-white px-2 text-[11px] font-semibold text-[#475569] hover:border-[#0F3D5E]/40 hover:text-[#0F3D5E] transition-colors"
+                  >
+                    {copiedMode === "link" ? (
+                      <Check className="h-3 w-3 text-[#047857]" />
+                    ) : (
+                      <Link2 className="h-3 w-3 text-[#64748B]" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    data-track-action="copy_summary"
+                    onClick={handleCopySummary}
+                    title={t.copySummary}
+                    aria-label={t.copySummary}
+                    className="inline-flex h-7 items-center gap-1 rounded-[7px] border border-[#0B1320]/10 bg-white px-2 text-[11px] font-semibold text-[#475569] hover:border-[#0F3D5E]/40 hover:text-[#0F3D5E] transition-colors"
+                  >
+                    {copiedMode === "summary" ? (
+                      <Check className="h-3 w-3 text-[#047857]" />
+                    ) : (
+                      <Copy className="h-3 w-3 text-[#64748B]" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    data-track-action="export_csv"
+                    onClick={handleExportCsv}
+                    title={t.exportCsvBtn}
+                    className="inline-flex h-7 items-center gap-1 rounded-[7px] border border-[#0B1320]/10 bg-white px-2 text-[11px] font-semibold text-[#475569] hover:border-[#0F3D5E]/40 hover:text-[#0F3D5E] transition-colors"
+                  >
+                    {copiedMode === "csv" ? (
+                      <Check className="h-3 w-3 text-[#047857]" />
+                    ) : (
+                      <Download className="h-3 w-3 text-[#64748B]" />
+                    )}
+                    <span>{copiedMode === "csv" ? "OK" : "CSV"}</span>
+                  </button>
                 </div>
 
                 {/* Mobile Sort Dropdown */}
@@ -1872,7 +1931,7 @@ export function HubComparator({
                   aria-label={t.sortAria}
                   value={sortKey}
                   onChange={(e) => toggleSort(e.target.value as SortKey)}
-                  className="md:hidden rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none shrink-0"
+                  className="md:hidden h-7 rounded-[7px] border border-[#0B1320]/10 bg-white px-2 text-xs font-semibold text-[#0B1320]"
                 >
                   {mode === "reverse" ? (
                     <option value="requiredPrice">{revLabels.sortOptRequired}</option>
@@ -1885,16 +1944,35 @@ export function HubComparator({
               </div>
             </div>
 
-            {/* MOBILE COMPACT CARDS (< md): Zero Horizontal Scrolling */}
-            <div className="divide-y divide-slate-100 md:hidden">
+            {/* Subtle Non-MoR Filter Strip (only 1 quiet line inside table header if applicable) */}
+            {bestRow && !PLATFORMS[bestRow.platformId].isMoR && bestMorRow && category === "all" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#0B1320]/[0.06] bg-[#FFFBEB]/65 px-3.5 py-1.5 text-[11px] text-[#475569]">
+                <span className="truncate sm:whitespace-normal">
+                  {formatHubNonMorWarning(
+                    locale,
+                    PLATFORMS[bestRow.platformId].name,
+                    PLATFORMS[bestMorRow.platformId].name
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCategory("Merchant of Record")}
+                  className="font-semibold text-[#0F3D5E] hover:underline shrink-0"
+                >
+                  {formatFilterMorBtn(locale)}
+                </button>
+              </div>
+            )}
+
+            {/* MOBILE COMPACT LEDGER CARDS (< md) */}
+            <div className="divide-y divide-[#0B1320]/[0.06] md:hidden">
               {ranked.length === 0 ? (
-                <div className="py-10 text-center text-sm text-slate-500">
+                <div className="py-8 text-center text-sm text-[#64748B]">
                   {t.noMatchingPlatforms}
                 </div>
               ) : (
                 ranked.map((row, idx) => {
                   const meta = PLATFORMS[row.platformId];
-                  const localizedCategory = localizedCategories?.[row.platformId] ?? meta.category;
                   const unsupported = !row.paymentMethodSupported;
                   const gap =
                     mode === "reverse"
@@ -1908,74 +1986,58 @@ export function HubComparator({
                   return (
                     <div
                       key={row.platformId}
-                      className={`p-3.5 space-y-2.5 ${
+                      className={`p-3 space-y-2 ${
                         unsupported
-                          ? "bg-slate-50/70 opacity-65"
+                          ? "bg-[#F8FAFC] opacity-60"
                           : isBest
-                            ? "bg-emerald-50/50"
+                            ? "bg-[#ECFDF5]/40"
                             : "bg-white"
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <span
-                            className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
-                              isBest ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"
+                            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full fin-num text-[11px] font-bold ${
+                              isBest
+                                ? "bg-[#047857] text-white"
+                                : "bg-[#EEF2F6] text-[#475569]"
                             }`}
                           >
                             {idx + 1}
                           </span>
                           <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="flex items-center gap-1.5">
                               <Link
                                 href={detailHref}
-                                className="font-bold text-sm text-slate-950 hover:text-emerald-700 hover:underline truncate"
+                                className="font-bold text-sm text-[#0B1320] hover:text-[#0F3D5E] truncate"
                               >
                                 {meta.name}
                               </Link>
-                              {meta.isMoR ? (
-                                <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                              {meta.isMoR && (
+                                <span className="rounded bg-[#ECFDF5] px-1.5 py-0.5 text-[9px] font-bold text-[#047857] shrink-0">
                                   MoR
-                                </span>
-                              ) : (
-                                <span
-                                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                                    taxRatePct > 0
-                                      ? "bg-amber-100 text-amber-900 font-semibold"
-                                      : "bg-slate-100 text-slate-500"
-                                  }`}
-                                >
-                                  {t.selfTaxShort}
-                                </span>
-                              )}
-                              {row.platformId === "lemon-squeezy" && (
-                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
-                                  {formatSunsetShortBadge(locale)}
                                 </span>
                               )}
                               {tierBadge && (
-                                <span className="rounded bg-emerald-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                <span className="rounded bg-[#EEF2F6] px-1.5 py-0.5 text-[9px] font-semibold text-[#475569] shrink-0">
                                   {tierBadge}
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11px] text-slate-500 truncate">
-                              {localizedCategory}
-                            </p>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           {unsupported ? (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            <span className="rounded bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-semibold text-[#B45309]">
                               {t.unsupportedShort}
                             </span>
                           ) : isBest ? (
-                            <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                            <span className="rounded bg-[#ECFDF5] px-1.5 py-0.5 text-[10px] font-bold text-[#047857]">
                               {t.bestBadge}
                             </span>
                           ) : (
-                            <span className="font-mono text-[11px] font-semibold text-rose-600 tabular-nums">
+                            <span className="fin-num text-[11px] font-semibold text-[#BE123C]">
                               {mode === "reverse"
                                 ? `+${formatCurrency(gap)}`
                                 : `−${formatCurrency(gap)}${t.yrSuffix}`}
@@ -1986,72 +2048,48 @@ export function HubComparator({
                             target="_blank"
                             rel="noopener noreferrer"
                             data-partner={row.platformId}
+                            data-track-placement="table_row"
                             title={formatOpenPlatformOfficialTitle(locale, meta.name)}
-                            className={
-                              idx < 3 && !unsupported
-                                ? "inline-flex items-center gap-0.5 rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-bold text-white shadow-xs hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0"
-                                : "inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-emerald-400 hover:text-emerald-800 transition-colors whitespace-nowrap shrink-0"
-                            }
+                            aria-label={formatOpenPlatformOfficialTitle(locale, meta.name)}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-[#64748B] hover:bg-[#EEF2F6] hover:text-[#0F3D5E]"
                           >
-                            {idx < 3 && !unsupported ? formatTableTopStartCta(locale) : t.officialShort}
-                            <ArrowUpRight className="h-2.5 w-2.5 shrink-0" />
+                            <ArrowUpRight className="h-3.5 w-3.5" />
                           </a>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50/90 border border-slate-100 px-2.5 py-2 text-xs">
+                      <div className="grid grid-cols-3 gap-2 rounded-[10px] bg-[#F8FAFC] px-2.5 py-1.5 text-xs">
                         <div>
-                          <span className="block text-[10px] text-slate-500">{t.colEffRate}</span>
-                          <span className="font-mono font-bold text-slate-900 tabular-nums">
+                          <span className="block text-[10px] text-[#64748B]">{t.colEffRate}</span>
+                          <span className="fin-num font-bold text-[#0B1320]">
                             {formatPercent(row.effectiveRatePct)}
-                          </span>
-                          <span className="block font-mono text-[10px] text-rose-600 tabular-nums">
-                            −{formatCurrency(row.totalFeePerSale)}
-                            {t.perOrderUnit}
                           </span>
                         </div>
                         <div>
-                          <span className="block text-[10px] text-slate-500">{t.colMonthlyNet}</span>
+                          <span className="block text-[10px] text-[#64748B]">{t.colMonthlyNet}</span>
                           <span
-                            className={`font-mono font-bold tabular-nums ${
-                              row.monthlyNet <= 0 ? "text-rose-700" : "text-emerald-700"
+                            className={`fin-num font-bold ${
+                              row.monthlyNet <= 0 ? "text-[#BE123C]" : "text-[#047857]"
                             }`}
                           >
                             {formatCurrency(row.monthlyNet)}
                           </span>
-                          {showLocal && (
-                            <span
-                              className={`block font-mono text-[10px] tabular-nums truncate ${
-                                row.monthlyNet <= 0 ? "text-rose-600" : "text-emerald-700/75"
-                              }`}
-                            >
-                              ≈{formatLocal(row.monthlyNet, true)}
-                            </span>
-                          )}
                         </div>
                         <div className="text-right">
-                          <span className="block text-[10px] text-slate-500">
+                          <span className="block text-[10px] text-[#64748B]">
                             {mode === "reverse" ? revLabels.colRequiredPrice : t.colAnnualNet}
                           </span>
                           <span
-                            className={`font-mono font-extrabold tabular-nums ${
+                            className={`fin-num font-bold ${
                               mode === "forward" && row.annualNet <= 0
-                                ? "text-rose-700"
-                                : "text-slate-950"
+                                ? "text-[#BE123C]"
+                                : "text-[#0B1320]"
                             }`}
                           >
                             {mode === "reverse"
                               ? formatCurrency(row.requiredPrice)
                               : formatCurrency(row.annualNet)}
                           </span>
-                          {showLocal && (
-                            <span className="block font-mono text-[10px] text-slate-500 tabular-nums truncate">
-                              ≈
-                              {mode === "reverse"
-                                ? formatLocal(row.requiredPrice)
-                                : formatLocal(row.annualNet, true)}
-                            </span>
-                          )}
                         </div>
                       </div>
                     </div>
@@ -2060,49 +2098,49 @@ export function HubComparator({
               )}
             </div>
 
-            {/* DESKTOP & TABLET TABLE (>= md) */}
+            {/* DESKTOP & TABLET LEDGER TABLE (>= md) */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-left text-sm" data-hub-table="1">
                 <thead>
-                  <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 bg-white">
-                    <th className="py-3 pl-4 pr-2 font-semibold">{t.colPlatform}</th>
-                    <th className="py-3 px-2 font-semibold">{t.colTaxMor}</th>
-                    <th className="py-3 px-2 text-right font-semibold">
+                  <tr className="border-b border-[#0B1320]/[0.08] bg-[#EEF2F6]/55 text-[11px] uppercase tracking-wider text-[#64748B]">
+                    <th className="py-2.5 pl-4 pr-2 font-semibold">{t.colPlatform}</th>
+                    <th className="py-2.5 px-2 font-semibold">{t.colTaxMor}</th>
+                    <th className="py-2.5 px-2 text-right font-semibold">
                       <button
                         type="button"
                         onClick={() => toggleSort("effectiveRatePct")}
-                        className="inline-flex items-center gap-1 hover:text-slate-900 transition-colors"
+                        className="inline-flex items-center gap-1 hover:text-[#0B1320] transition-colors"
                       >
                         {t.colEffRate}
                         {renderSortIcon("effectiveRatePct")}
                       </button>
                     </th>
-                    <th className="py-3 px-2 text-right font-semibold">
+                    <th className="py-2.5 px-2 text-right font-semibold">
                       <button
                         type="button"
                         onClick={() => toggleSort("totalFeePerSale")}
-                        className="inline-flex items-center gap-1 hover:text-slate-900 transition-colors"
+                        className="inline-flex items-center gap-1 hover:text-[#0B1320] transition-colors"
                       >
                         {t.colFeeSale}
                         {renderSortIcon("totalFeePerSale")}
                       </button>
                     </th>
-                    <th className="py-3 px-2 text-right font-semibold">
+                    <th className="py-2.5 px-2 text-right font-semibold">
                       <button
                         type="button"
                         onClick={() => toggleSort("monthlyNet")}
-                        className="inline-flex items-center gap-1 hover:text-slate-900 transition-colors"
+                        className="inline-flex items-center gap-1 hover:text-[#0B1320] transition-colors"
                       >
                         {t.colMonthlyNet}
                         {renderSortIcon("monthlyNet")}
                       </button>
                     </th>
-                    <th className="py-3 px-2 text-right font-semibold">
+                    <th className="py-2.5 px-2 text-right font-semibold">
                       {mode === "reverse" ? (
                         <button
                           type="button"
                           onClick={() => toggleSort("requiredPrice")}
-                          className="inline-flex items-center gap-1 text-emerald-800 hover:text-slate-900 transition-colors"
+                          className="inline-flex items-center gap-1 text-[#0F3D5E] hover:text-[#0B1320] transition-colors"
                         >
                           {revLabels.colRequiredPrice}
                           {renderSortIcon("requiredPrice")}
@@ -2111,42 +2149,37 @@ export function HubComparator({
                         <button
                           type="button"
                           onClick={() => toggleSort("annualNet")}
-                          className="inline-flex items-center gap-1 hover:text-slate-900 transition-colors"
+                          className="inline-flex items-center gap-1 hover:text-[#0B1320] transition-colors"
                         >
                           {t.colAnnualNet}
                           {renderSortIcon("annualNet")}
                         </button>
                       )}
                     </th>
-                    <th className="py-3 pl-2 pr-4 text-right font-semibold">
+                    <th className="py-2.5 pl-2 pr-3 text-right font-semibold">
                       {mode === "reverse" ? revLabels.colPriceGap : t.colVsBest}
                     </th>
+                    <th className="py-2.5 pr-3 w-8" aria-label={t.officialShort} />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#0B1320]/[0.06]">
                   {ranked.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-sm text-slate-500">
+                      <td colSpan={8} className="py-10 text-center text-sm text-[#64748B]">
                         {t.noMatchingPlatforms}
                       </td>
                     </tr>
                   ) : (
                     ranked.map((row, idx) => {
                       const meta = PLATFORMS[row.platformId];
-                      const localizedCategory = localizedCategories?.[row.platformId] ?? meta.category;
+                      const localizedCategory =
+                        localizedCategories?.[row.platformId] ?? meta.category;
                       const unsupported = !row.paymentMethodSupported;
                       const gap =
                         mode === "reverse"
                           ? row.requiredPrice - bestRequiredPrice
                           : bestAnnual - row.annualNet;
                       const isBest = !unsupported && Math.abs(gap) < (mode === "reverse" ? 0.01 : 1);
-                      const barWidth = Math.min(100, Math.max(6, (row.effectiveRatePct / 22) * 100));
-                      const barColor =
-                        row.effectiveRatePct <= 5.5
-                          ? "bg-emerald-500"
-                          : row.effectiveRatePct <= 9.5
-                            ? "bg-amber-500"
-                            : "bg-rose-500";
                       const tierBadge = localizeTierLabel(row.appliedTierLabel, locale);
                       const noPaypalWarning = paymentMethod === "paypal" && !row.supportsPayPal;
                       const mixedCardOnly = paymentMethod === "mixed" && !row.supportsPayPal;
@@ -2157,83 +2190,75 @@ export function HubComparator({
                       return (
                         <tr
                           key={row.platformId}
+                          data-hub-row={row.platformId}
                           className={
                             unsupported
-                              ? "bg-slate-50/60 opacity-60 hover:opacity-85 transition-opacity"
+                              ? "bg-[#F8FAFC] opacity-55 hover:opacity-80 transition-opacity"
                               : isBest
-                                ? "bg-emerald-50/45 hover:bg-emerald-50/75 transition-colors"
-                                : "hover:bg-slate-50/90 transition-colors"
+                                ? "bg-[#ECFDF5]/35 hover:bg-[#ECFDF5]/60 transition-colors"
+                                : "hover:bg-[#F8FAFC] transition-colors"
                           }
                         >
-                          <td className="py-3 pl-4 pr-2">
-                            <div className="flex items-start gap-2.5">
+                          <td className="py-2.5 pl-4 pr-2">
+                            <div className="flex items-center gap-2.5">
                               <span
-                                className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+                                className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full fin-num text-[11px] font-bold ${
                                   isBest
-                                    ? "bg-emerald-600 text-white"
-                                    : "bg-slate-100 text-slate-600"
+                                    ? "bg-[#047857] text-white"
+                                    : "bg-[#EEF2F6] text-[#475569]"
                                 }`}
                               >
                                 {idx + 1}
                               </span>
                               <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
+                                <div className="flex items-center gap-1.5">
                                   <Link
                                     href={detailHref}
-                                    className="font-semibold text-slate-950 hover:text-emerald-700 hover:underline truncate transition-colors"
+                                    onClick={() =>
+                                      trackTelemetry("nav_route_click", {
+                                        option_key: "platform_switch",
+                                        option_value: meta.slug,
+                                        target_path: detailHref,
+                                        placement: "table_row",
+                                      })
+                                    }
+                                    className="font-semibold text-[13.5px] text-[#0B1320] hover:text-[#0F3D5E] hover:underline truncate transition-colors"
                                     title={formatOpenPlatformCalcTitle(locale, meta.name)}
                                   >
                                     {meta.name}
                                   </Link>
-                                  <a
-                                    href={platformRates[row.platformId]?.officialUrl || meta.officialUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    data-partner={row.platformId}
-                                    title={formatOpenPlatformOfficialTitle(locale, meta.name)}
-                                    className={
-                                      idx < 3 && !unsupported
-                                        ? "inline-flex items-center gap-0.5 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0"
-                                        : "inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-emerald-400 hover:text-emerald-800 transition-colors whitespace-nowrap shrink-0"
-                                    }
-                                  >
-                                    {idx < 3 && !unsupported
-                                      ? formatTableTopStartCta(locale)
-                                      : t.officialFeeShort}
-                                    <ArrowUpRight className="h-2.5 w-2.5 shrink-0" />
-                                  </a>
-                                </div>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                                  <span className="text-[11px] text-slate-500 truncate">
-                                    {localizedCategory}
-                                  </span>
                                   {row.platformId === "lemon-squeezy" && (
-                                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 whitespace-nowrap">
+                                    <span className="rounded bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-semibold text-[#B45309] whitespace-nowrap">
                                       {formatSunsetShortBadge(locale)}
                                     </span>
                                   )}
                                   {tierBadge && (
-                                    <span className="rounded bg-emerald-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 whitespace-nowrap">
+                                    <span className="rounded bg-[#EEF2F6] px-1.5 py-0.5 text-[10px] font-semibold text-[#475569] whitespace-nowrap">
                                       {tierBadge}
                                     </span>
                                   )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <span className="text-[11px] text-[#64748B] truncate">
+                                    {localizedCategory}
+                                  </span>
                                   {noPaypalWarning && (
-                                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 whitespace-nowrap">
+                                    <span className="rounded bg-[#FFFBEB] px-1 py-0.5 text-[9px] font-semibold text-[#B45309]">
                                       {t.cardOnlyBadge}
                                     </span>
                                   )}
                                   {mixedCardOnly && (
-                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 whitespace-nowrap">
+                                    <span className="rounded bg-[#EEF2F6] px-1 py-0.5 text-[9px] font-semibold text-[#64748B]">
                                       {t.cardOnlyMixedBadge}
                                     </span>
                                   )}
                                   {noAchWarning && (
-                                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 whitespace-nowrap">
+                                    <span className="rounded bg-[#FFFBEB] px-1 py-0.5 text-[9px] font-semibold text-[#B45309]">
                                       {t.achUnsupportedBadge}
                                     </span>
                                   )}
                                   {achSupported && (
-                                    <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 whitespace-nowrap">
+                                    <span className="rounded bg-[#EFF6FF] px-1 py-0.5 text-[9px] font-semibold text-[#1D4ED8]">
                                       {t.achSupportedBadge}
                                     </span>
                                   )}
@@ -2242,17 +2267,18 @@ export function HubComparator({
                             </div>
                           </td>
 
-                          <td className="py-3 px-2">
+                          <td className="py-2.5 px-2">
                             {meta.isMoR ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 whitespace-nowrap">
-                                <ShieldCheck className="h-3 w-3" /> {t.fullMor}
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#047857] whitespace-nowrap">
+                                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                                {t.fullMor}
                               </span>
                             ) : (
                               <span
-                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap ${
+                                className={`text-[11px] whitespace-nowrap ${
                                   taxRatePct > 0
-                                    ? "bg-amber-100/90 font-semibold text-amber-900"
-                                    : "text-slate-500"
+                                    ? "font-semibold text-[#B45309]"
+                                    : "text-[#64748B]"
                                 }`}
                               >
                                 {t.selfManaged}
@@ -2260,58 +2286,44 @@ export function HubComparator({
                             )}
                           </td>
 
-                          <td className="py-3 px-2 text-right">
-                            <div className="inline-flex flex-col items-end gap-1">
-                              <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
-                                {formatPercent(row.effectiveRatePct)}
-                              </span>
-                              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
-                                <div
-                                  style={{ width: `${barWidth}%` }}
-                                  className={`h-full rounded-full ${barColor}`}
-                                />
-                              </div>
-                            </div>
+                          <td className="py-2.5 px-2 text-right fin-num text-[13px] font-semibold text-[#0B1320] whitespace-nowrap">
+                            {formatPercent(row.effectiveRatePct)}
                           </td>
 
-                          <td className="py-3 px-2 text-right font-mono text-xs tabular-nums">
-                            <span className="text-rose-700">
+                          <td className="py-2.5 px-2 text-right fin-num text-[13px] whitespace-nowrap">
+                            <span className="text-[#BE123C]">
                               −{formatCurrency(row.totalFeePerSale)}
                             </span>
                             {showLocal && (
-                              <span className="block text-[10px] text-slate-400">
+                              <span className="block text-[10px] text-[#64748B]">
                                 ≈ −{formatLocal(row.totalFeePerSale)}
                               </span>
                             )}
                           </td>
 
-                          <td className="py-3 px-2 text-right font-mono text-xs tabular-nums">
+                          <td className="py-2.5 px-2 text-right fin-num text-[13px] whitespace-nowrap">
                             <span
                               className={`font-semibold ${
-                                row.monthlyNet <= 0 ? "text-rose-700" : "text-emerald-700"
+                                row.monthlyNet <= 0 ? "text-[#BE123C]" : "text-[#047857]"
                               }`}
                             >
                               {formatCurrency(row.monthlyNet)}
                             </span>
                             {showLocal && (
-                              <span
-                                className={`block text-[10px] font-medium ${
-                                  row.monthlyNet <= 0 ? "text-rose-600" : "text-emerald-700/75"
-                                }`}
-                              >
+                              <span className="block text-[10px] text-[#64748B]">
                                 ≈ {formatLocal(row.monthlyNet, true)}
                               </span>
                             )}
                           </td>
 
-                          <td className="py-3 px-2 text-right font-mono text-xs tabular-nums">
+                          <td className="py-2.5 px-2 text-right fin-num text-[13px] whitespace-nowrap">
                             {mode === "reverse" ? (
                               <>
-                                <span className="font-bold text-slate-950">
+                                <span className="font-bold text-[#0B1320]">
                                   {formatCurrency(row.requiredPrice)}
                                 </span>
                                 {showLocal && (
-                                  <span className="block text-[10px] font-medium text-slate-500">
+                                  <span className="block text-[10px] text-[#64748B]">
                                     ≈ {formatLocal(row.requiredPrice)}
                                   </span>
                                 )}
@@ -2320,13 +2332,13 @@ export function HubComparator({
                               <>
                                 <span
                                   className={`font-bold ${
-                                    row.annualNet <= 0 ? "text-rose-700" : "text-slate-950"
+                                    row.annualNet <= 0 ? "text-[#BE123C]" : "text-[#0B1320]"
                                   }`}
                                 >
                                   {formatCurrency(row.annualNet)}
                                 </span>
                                 {showLocal && (
-                                  <span className="block text-[10px] font-medium text-slate-500">
+                                  <span className="block text-[10px] text-[#64748B]">
                                     ≈ {formatLocal(row.annualNet, true)}
                                   </span>
                                 )}
@@ -2334,24 +2346,24 @@ export function HubComparator({
                             )}
                           </td>
 
-                          <td className="py-3 pl-2 pr-4 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                          <td className="py-2.5 pl-2 pr-3 text-right fin-num text-xs whitespace-nowrap">
                             {unsupported ? (
-                              <span className="text-[11px] font-medium text-slate-400">
+                              <span className="text-[11px] font-medium text-[#94A3B8]">
                                 {t.naShort}
                               </span>
                             ) : isBest ? (
-                              <span className="inline-flex items-center rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                              <span className="inline-flex items-center rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#047857]">
                                 {t.bestBadge}
                               </span>
                             ) : (
                               <div>
-                                <span className="text-rose-600 font-medium">
+                                <span className="text-[#BE123C] font-medium">
                                   {mode === "reverse"
                                     ? `+${formatCurrency(gap)}`
                                     : `−${formatCurrency(gap)}${t.yrSuffix}`}
                                 </span>
                                 {showLocal && (
-                                  <span className="block text-[10px] text-rose-500/80">
+                                  <span className="block text-[10px] text-[#BE123C]/75">
                                     ≈{" "}
                                     {mode === "reverse"
                                       ? `+${formatLocal(gap)}`
@@ -2361,6 +2373,22 @@ export function HubComparator({
                               </div>
                             )}
                           </td>
+
+                          {/* Subtle quiet external link icon (no noisy green button per row!) */}
+                          <td className="py-2.5 pr-3 text-right">
+                            <a
+                              href={platformRates[row.platformId]?.officialUrl || meta.officialUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              data-partner={row.platformId}
+                              data-track-placement="table_row"
+                              title={formatOpenPlatformOfficialTitle(locale, meta.name)}
+                              aria-label={formatOpenPlatformOfficialTitle(locale, meta.name)}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-[#64748B] hover:bg-[#EEF2F6] hover:text-[#0F3D5E] transition-colors"
+                            >
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            </a>
+                          </td>
                         </tr>
                       );
                     })
@@ -2368,51 +2396,6 @@ export function HubComparator({
                 </tbody>
               </table>
             </div>
-          </div>
-
-          {/* Mobile Share / Export / Pro Report Action Bar (placed below results so inputs stay above the fold) */}
-          <div className="flex sm:hidden flex-wrap items-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-400 hover:text-emerald-700 transition-colors"
-            >
-              {copiedMode === "link" ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-              ) : (
-                <Link2 className="h-3.5 w-3.5 text-slate-400" />
-              )}
-              {copiedMode === "link" ? t.copiedLink : t.copyShareLink}
-            </button>
-            <button
-              type="button"
-              onClick={handleCopySummary}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-400 hover:text-emerald-700 transition-colors"
-            >
-              {copiedMode === "summary" ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-              ) : (
-                <Copy className="h-3.5 w-3.5 text-slate-400" />
-              )}
-              {copiedMode === "summary" ? t.copiedSummary : t.copySummary}
-            </button>
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-400 hover:text-emerald-700 transition-colors"
-            >
-              {copiedMode === "csv" ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-              ) : (
-                <Download className="h-3.5 w-3.5 text-slate-400" />
-              )}
-              {copiedMode === "csv" ? t.csvExportedBtn : t.exportCsvBtn}
-            </button>
-            <ProReportButton
-              locale={locale}
-              contextKey="hub"
-              snapshotSummary={`$${numericPrice} × ${numericSales}/mo · ${currency}`}
-            />
           </div>
         </div>
       </div>

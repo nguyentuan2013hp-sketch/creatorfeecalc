@@ -1,61 +1,446 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Calculator, Globe } from "lucide-react";
+import {
+  ArrowRight,
+  Calculator,
+  ChevronDown,
+  Globe,
+  Menu,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import { SITE_CONFIG } from "@/lib/site";
 import { LOCALE_META, SUPPORTED_LOCALES, type Locale } from "@/lib/locales";
 import { useLanguage } from "@/lib/i18n";
 import { CURRENCIES, useCurrency, type CurrencyCode } from "@/lib/currency";
+import { PLATFORMS_CORE } from "@/data/platformsCore";
+import { COMPARISONS_CORE } from "@/data/comparisonsCore";
+import type { PlatformId } from "@/lib/fees";
+import { ProReportButton } from "@/components/ProReportButton";
+import { trackTelemetry } from "@/lib/analytics";
+
+const HEADER_UI_LABELS: Record<
+  Locale,
+  {
+    platforms: string;
+    morGroup: string;
+    creatorGroup: string;
+    directGroup: string;
+    allDuels: string;
+    menuAria: string;
+  }
+> = {
+  en: {
+    platforms: "Platforms",
+    morGroup: "Merchant of Record (6)",
+    creatorGroup: "Creator & Membership (7)",
+    directGroup: "Direct Processors (2)",
+    allDuels: "View all 13 duels",
+    menuAria: "Toggle navigation menu",
+  },
+  zh: {
+    platforms: "15 平台",
+    morGroup: "Merchant of Record (6)",
+    creatorGroup: "创作者与会员平台 (7)",
+    directGroup: "直连支付通道 (2)",
+    allDuels: "查看全部 13 组对决",
+    menuAria: "切换导航菜单",
+  },
+  es: {
+    platforms: "Plataformas",
+    morGroup: "Merchant of Record (6)",
+    creatorGroup: "Creadores y Membresías (7)",
+    directGroup: "Pasarelas Directas (2)",
+    allDuels: "Ver las 13 comparativas",
+    menuAria: "Abrir menú de navegación",
+  },
+  ja: {
+    platforms: "サービス一覧",
+    morGroup: "Merchant of Record (6)",
+    creatorGroup: "クリエイター・会員制 (7)",
+    directGroup: "直接決済 (2)",
+    allDuels: "全13組の比較を見る",
+    menuAria: "ナビゲーションメニューを開閉",
+  },
+  de: {
+    platforms: "Plattformen",
+    morGroup: "Merchant of Record (6)",
+    creatorGroup: "Creator & Mitgliedschaft (7)",
+    directGroup: "Direkt-Zahlungsanbieter (2)",
+    allDuels: "Alle 13 Vergleiche",
+    menuAria: "Navigationsmenü öffnen",
+  },
+  fr: {
+    platforms: "Plateformes",
+    morGroup: "Merchant of Record (6)",
+    creatorGroup: "Créateurs & Abonnements (7)",
+    directGroup: "Processeurs Directs (2)",
+    allDuels: "Voir les 13 comparatifs",
+    menuAria: "Ouvrir le menu",
+  },
+  pt: {
+    platforms: "Plataformas",
+    morGroup: "Merchant of Record (6)",
+    creatorGroup: "Criadores e Assinaturas (7)",
+    directGroup: "Processadores Diretos (2)",
+    allDuels: "Ver todos os 13 comparativos",
+    menuAria: "Abrir menu de navegação",
+  },
+};
+
+const SHORT_RATE_MAP: Record<PlatformId, string> = {
+  creem: "3.9% + $0.40",
+  paddle: "5% + $0.50",
+  polar: "5%–3.4%",
+  dodo: "4.0% + $0.40",
+  "lemon-squeezy": "5% + $0.50",
+  gumroad: "10% + $0.50",
+  "stan-store": "0% ($29+/mo)",
+  payhip: "5% / 2% / 0%",
+  whop: "2.7% + $0.30",
+  kofi: "0%–5% + card",
+  buymeacoffee: "5% + Stripe",
+  patreon: "10% + card",
+  substack: "10% + Stripe",
+  stripe: "2.9% + $0.30",
+  paypal: "3.49% + $0.49",
+};
+
+const MOR_IDS: PlatformId[] = [
+  "creem",
+  "paddle",
+  "polar",
+  "dodo",
+  "lemon-squeezy",
+  "gumroad",
+];
+const CREATOR_IDS: PlatformId[] = [
+  "stan-store",
+  "payhip",
+  "whop",
+  "kofi",
+  "buymeacoffee",
+  "patreon",
+  "substack",
+];
+const DIRECT_IDS: PlatformId[] = ["stripe", "paypal"];
+
+type OpenMenu = "none" | "platforms" | "comparisons" | "lang";
 
 export function Header() {
   const { locale, setLocale, lp, t } = useLanguage();
   const { currency, setCurrency } = useCurrency();
+  const [openMenu, setOpenMenu] = useState<OpenMenu>("none");
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [mobileGroup, setMobileGroup] = useState<"platforms" | "comparisons" | null>(
+    "platforms"
+  );
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  const labels = HEADER_UI_LABELS[locale] ?? HEADER_UI_LABELS.en;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenMenu("none");
+        setMobileDrawerOpen(false);
+      }
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setOpenMenu("none");
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onMouseDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onMouseDown);
+    };
+  }, []);
+
+  const handleNavClick = (
+    optionKey: "platform_switch" | "duel_switch" | "hub" | "formulas",
+    optionValue: string,
+    targetPath: string
+  ) => {
+    setOpenMenu("none");
+    setMobileDrawerOpen(false);
+    trackTelemetry("nav_route_click", {
+      option_key: optionKey,
+      option_value: optionValue,
+      target_path: targetPath,
+      placement: "header_mega",
+    });
+  };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-2.5">
-        <Link href={lp("/")} className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm group-hover:bg-emerald-700 transition-colors">
+    <header
+      ref={headerRef}
+      className="sticky top-0 z-40 h-14 sm:h-[60px] border-b border-[#0B1320]/[0.08] bg-white/95 backdrop-blur-md"
+    >
+      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
+        {/* Brand (never truncated) */}
+        <Link
+          href={lp("/")}
+          onClick={() => handleNavClick("hub", "home", lp("/"))}
+          className="flex items-center gap-2 shrink-0 whitespace-nowrap group"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#0F3D5E] text-white shadow-xs group-hover:bg-[#0A2B43] transition-colors">
             <Calculator className="h-4 w-4" />
           </span>
-          <div className="min-w-0 leading-tight">
-            <span className="block truncate text-sm font-extrabold tracking-tight text-slate-950 sm:text-base">
-              {SITE_CONFIG.name}
-            </span>
-            <span className="hidden sm:block truncate text-[11px] font-medium text-slate-500">
-              {t.brandSub}
-            </span>
-          </div>
+          <span
+            data-brand-name="1"
+            className="text-[15px] sm:text-base font-bold tracking-[-0.02em] text-[#0B1320] whitespace-nowrap"
+          >
+            {SITE_CONFIG.name}
+          </span>
         </Link>
 
-        <nav className="hidden items-center gap-0.5 xl:gap-1 text-sm font-medium text-slate-600 lg:flex">
-          {[
-            { href: "/#compare-all", label: t.navAll },
-            { href: "/creem-fee-calculator", label: "Creem" },
-            { href: "/paddle-fee-calculator", label: "Paddle" },
-            { href: "/polar-fee-calculator", label: "Polar.sh" },
-            { href: "/dodo-payments-fee-calculator", label: "Dodo" },
-            { href: "/gumroad-fee-calculator", label: "Gumroad" },
-            { href: "/#comparisons", label: t.navComparisons },
-            { href: "/methodology", label: t.navMethodology },
-          ].map((item) => (
-            <Link
-              key={item.href}
-              href={lp(item.href)}
-              className="whitespace-nowrap rounded-lg px-2 py-1.5 xl:px-2.5 hover:bg-slate-100 hover:text-slate-950 transition-colors"
+        {/* Center 4-item Clean Navigation (Desktop >= lg) */}
+        <nav
+          aria-label="Primary"
+          className="hidden lg:flex items-center gap-1 xl:gap-2 text-[13.5px] font-medium text-[#475569]"
+        >
+          <Link
+            href={lp("/")}
+            onClick={() => handleNavClick("hub", "home", lp("/"))}
+            className="whitespace-nowrap rounded-[10px] px-2.5 py-1.5 hover:bg-[#EEF2F6] hover:text-[#0B1320] transition-colors"
+          >
+            {t.navAll}
+          </Link>
+
+          {/* Platforms Mega-Menu */}
+          <div className="relative">
+            <button
+              type="button"
+              data-nav-platforms-trigger="1"
+              aria-expanded={openMenu === "platforms"}
+              onClick={() =>
+                setOpenMenu((prev) => (prev === "platforms" ? "none" : "platforms"))
+              }
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2.5 py-1.5 transition-colors ${
+                openMenu === "platforms"
+                  ? "bg-[#EEF2F6] text-[#0F3D5E] font-semibold"
+                  : "hover:bg-[#EEF2F6] hover:text-[#0B1320]"
+              }`}
             >
-              {item.label}
-            </Link>
-          ))}
+              <span>{labels.platforms}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${
+                  openMenu === "platforms" ? "rotate-180 text-[#0F3D5E]" : "text-[#64748B]"
+                }`}
+              />
+            </button>
+
+            {openMenu === "platforms" && (
+              <div
+                data-nav-platforms-menu="1"
+                className="absolute left-1/2 top-full mt-2 w-[660px] max-w-[92vw] -translate-x-1/2 rounded-[16px] border border-[#0B1320]/10 bg-white p-4 shadow-xl"
+              >
+                <div className="grid grid-cols-3 gap-4">
+                  {/* Column 1: MoR (6) */}
+                  <div>
+                    <p className="mb-2 flex items-center gap-1.5 px-2 text-[11px] font-bold uppercase tracking-wider text-[#047857]">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                      {labels.morGroup}
+                    </p>
+                    <ul className="space-y-0.5">
+                      {MOR_IDS.map((id) => {
+                        const p = PLATFORMS_CORE[id];
+                        const href = lp(`/${p.slug}`);
+                        return (
+                          <li key={id}>
+                            <Link
+                              href={href}
+                              data-track-event="platform_switch"
+                              onClick={() => handleNavClick("platform_switch", p.slug, href)}
+                              className="flex items-center justify-between gap-2 rounded-[10px] px-2 py-1.5 text-xs hover:bg-[#F5F7FA] transition-colors group"
+                            >
+                              <span className="font-semibold text-[#0B1320] group-hover:text-[#0F3D5E] truncate">
+                                {p.shortName}
+                              </span>
+                              <span className="font-mono text-[10px] text-[#64748B] whitespace-nowrap">
+                                {SHORT_RATE_MAP[id]}
+                              </span>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+
+                  {/* Column 2: Creator & Membership (7) */}
+                  <div>
+                    <p className="mb-2 px-2 text-[11px] font-bold uppercase tracking-wider text-[#475569]">
+                      {labels.creatorGroup}
+                    </p>
+                    <ul className="space-y-0.5">
+                      {CREATOR_IDS.map((id) => {
+                        const p = PLATFORMS_CORE[id];
+                        const href = lp(`/${p.slug}`);
+                        return (
+                          <li key={id}>
+                            <Link
+                              href={href}
+                              data-track-event="platform_switch"
+                              onClick={() => handleNavClick("platform_switch", p.slug, href)}
+                              className="flex items-center justify-between gap-2 rounded-[10px] px-2 py-1.5 text-xs hover:bg-[#F5F7FA] transition-colors group"
+                            >
+                              <span className="font-semibold text-[#0B1320] group-hover:text-[#0F3D5E] truncate">
+                                {p.shortName}
+                              </span>
+                              <span className="font-mono text-[10px] text-[#64748B] whitespace-nowrap">
+                                {SHORT_RATE_MAP[id]}
+                              </span>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+
+                  {/* Column 3: Direct Processors (2) + Quick Hub Link */}
+                  <div className="flex flex-col justify-between">
+                    <div>
+                      <p className="mb-2 px-2 text-[11px] font-bold uppercase tracking-wider text-[#475569]">
+                        {labels.directGroup}
+                      </p>
+                      <ul className="space-y-0.5">
+                        {DIRECT_IDS.map((id) => {
+                          const p = PLATFORMS_CORE[id];
+                          const href = lp(`/${p.slug}`);
+                          return (
+                            <li key={id}>
+                              <Link
+                                href={href}
+                                data-track-event="platform_switch"
+                                onClick={() => handleNavClick("platform_switch", p.slug, href)}
+                                className="flex items-center justify-between gap-2 rounded-[10px] px-2 py-1.5 text-xs hover:bg-[#F5F7FA] transition-colors group"
+                              >
+                                <span className="font-semibold text-[#0B1320] group-hover:text-[#0F3D5E] truncate">
+                                  {p.shortName}
+                                </span>
+                                <span className="font-mono text-[10px] text-[#64748B] whitespace-nowrap">
+                                  {SHORT_RATE_MAP[id]}
+                                </span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+
+                    <div className="mt-4 rounded-[12px] bg-[#F5F7FA] p-3 border border-[#0B1320]/[0.06]">
+                      <p className="text-[11px] font-semibold text-[#0B1320]">
+                        15-Platform Hub
+                      </p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-[#64748B]">
+                        {t.navComparisons} · {SITE_CONFIG.verifiedIsoDate}
+                      </p>
+                      <Link
+                        href={lp("/#compare-all")}
+                        onClick={() => handleNavClick("hub", "compare-all", lp("/#compare-all"))}
+                        className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#0F3D5E] hover:underline"
+                      >
+                        {t.navAll}
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Comparisons Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              data-nav-comparisons-trigger="1"
+              aria-expanded={openMenu === "comparisons"}
+              onClick={() =>
+                setOpenMenu((prev) => (prev === "comparisons" ? "none" : "comparisons"))
+              }
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2.5 py-1.5 transition-colors ${
+                openMenu === "comparisons"
+                  ? "bg-[#EEF2F6] text-[#0F3D5E] font-semibold"
+                  : "hover:bg-[#EEF2F6] hover:text-[#0B1320]"
+              }`}
+            >
+              <span>{t.navComparisons}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${
+                  openMenu === "comparisons" ? "rotate-180 text-[#0F3D5E]" : "text-[#64748B]"
+                }`}
+              />
+            </button>
+
+            {openMenu === "comparisons" && (
+              <div className="absolute left-1/2 top-full mt-2 w-[500px] max-w-[92vw] -translate-x-1/2 rounded-[16px] border border-[#0B1320]/10 bg-white p-3.5 shadow-xl">
+                <div className="grid grid-cols-2 gap-1">
+                  {COMPARISONS_CORE.map((c) => {
+                    const left = PLATFORMS_CORE[c.leftId];
+                    const right = PLATFORMS_CORE[c.rightId];
+                    const href = lp(`/compare/${c.slug}`);
+                    return (
+                      <Link
+                        key={c.slug}
+                        href={href}
+                        data-track-event="duel_switch"
+                        onClick={() => handleNavClick("duel_switch", c.slug, href)}
+                        className="flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-semibold text-[#0B1320] hover:bg-[#F5F7FA] hover:text-[#0F3D5E] transition-colors"
+                      >
+                        <span className="truncate">
+                          {left.shortName} vs {right.shortName}
+                        </span>
+                        <ArrowRight className="h-3 w-3 text-[#94A3B8] shrink-0" />
+                      </Link>
+                    );
+                  })}
+                </div>
+                <div className="mt-2.5 border-t border-[#0B1320]/[0.08] pt-2 px-2 flex justify-end">
+                  <Link
+                    href={lp("/#comparisons")}
+                    onClick={() => handleNavClick("duel_switch", "all", lp("/#comparisons"))}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F3D5E] hover:underline"
+                  >
+                    {labels.allDuels}
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <Link
+            href={lp("/methodology")}
+            onClick={() => handleNavClick("formulas", "methodology", lp("/methodology"))}
+            className="whitespace-nowrap rounded-[10px] px-2.5 py-1.5 hover:bg-[#EEF2F6] hover:text-[#0B1320] transition-colors"
+          >
+            {t.navMethodology}
+          </Link>
         </nav>
 
+        {/* Right Utility Strip (Currency + Compact Language + PRO + Mobile Hamburger) */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Global Payout Currency Selector */}
+          {/* Global Currency Selector */}
           <select
             aria-label={t.displayCurrencyAria}
+            data-track-option="currency"
             value={currency}
-            onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-            className="rounded-lg border border-slate-200 bg-slate-100/90 px-1.5 py-1.5 sm:px-2 font-mono text-xs font-bold text-slate-800 hover:border-slate-300 focus:border-emerald-600 focus:outline-none"
+            onChange={(e) => {
+              const next = e.target.value as CurrencyCode;
+              setCurrency(next);
+              trackTelemetry("tool_option_changed", {
+                option_key: "currency_changed",
+                option_value: next,
+                placement: "header",
+              });
+            }}
+            className="h-8 rounded-[10px] border border-[#0B1320]/10 bg-[#EEF2F6] px-2 font-mono text-xs font-bold text-[#0B1320] hover:border-[#0B1320]/20 focus:border-[#0F3D5E] focus:outline-none cursor-pointer"
           >
             {CURRENCIES.map((c) => (
               <option key={c.code} value={c.code}>
@@ -64,31 +449,167 @@ export function Header() {
             ))}
           </select>
 
-          {/* 7-Language Sub-Path Switcher */}
-          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100/90 pl-1.5 pr-1 py-1 sm:pl-2 text-xs font-bold text-slate-800 hover:border-slate-300">
-            <Globe className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-            <select
+          {/* Compact 7-Language Switcher (always short code in trigger to prevent German/French overflow) */}
+          <div className="relative">
+            <button
+              type="button"
               aria-label={t.langSwitcherAria}
-              value={locale}
-              onChange={(e) => setLocale(e.target.value as Locale)}
-              className="max-w-[84px] sm:max-w-none truncate bg-transparent pr-0.5 sm:pr-1 py-0.5 text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
+              aria-expanded={openMenu === "lang"}
+              onClick={() => setOpenMenu((prev) => (prev === "lang" ? "none" : "lang"))}
+              className="inline-flex h-8 items-center gap-1 rounded-[10px] border border-[#0B1320]/10 bg-[#EEF2F6] px-2 text-xs font-bold text-[#0B1320] hover:border-[#0B1320]/20 transition-colors whitespace-nowrap"
             >
-              {SUPPORTED_LOCALES.map((code) => (
-                <option key={code} value={code}>
-                  {LOCALE_META[code].nativeName}
-                </option>
-              ))}
-            </select>
+              <Globe className="h-3.5 w-3.5 text-[#475569] shrink-0" />
+              <span>{LOCALE_META[locale].shortLabel}</span>
+              <ChevronDown className="h-3 w-3 text-[#64748B] shrink-0" />
+            </button>
+
+            {openMenu === "lang" && (
+              <div className="absolute right-0 top-full mt-2 w-40 rounded-[12px] border border-[#0B1320]/10 bg-white p-1.5 shadow-xl z-50">
+                {SUPPORTED_LOCALES.map((code) => {
+                  const active = code === locale;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => {
+                        setOpenMenu("none");
+                        setLocale(code);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-[8px] px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? "bg-[#EFF6FF] text-[#1D4ED8]"
+                          : "text-[#0B1320] hover:bg-[#F5F7FA]"
+                      }`}
+                    >
+                      <span>{LOCALE_META[code].nativeName}</span>
+                      <span className="font-mono text-[10px] text-[#64748B]">
+                        {LOCALE_META[code].shortLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          <Link
-            href={lp("/#compare-all")}
-            className="hidden sm:inline-flex rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition-colors sm:px-3.5 sm:py-2 whitespace-nowrap"
+          {/* Subtle PRO Report Trigger */}
+          <ProReportButton
+            locale={locale}
+            contextKey="header"
+            variant="header"
+            triggerPlacement="header"
+          />
+
+          {/* Mobile Hamburger (< lg) */}
+          <button
+            type="button"
+            aria-label={labels.menuAria}
+            aria-expanded={mobileDrawerOpen}
+            onClick={() => setMobileDrawerOpen((v) => !v)}
+            className="inline-flex lg:hidden h-8 w-8 items-center justify-center rounded-[10px] border border-[#0B1320]/10 bg-[#EEF2F6] text-[#0B1320]"
           >
-            {t.navCta}
-          </Link>
+            {mobileDrawerOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
         </div>
       </div>
+
+      {/* Mobile Navigation Drawer (< lg) */}
+      {mobileDrawerOpen && (
+        <div className="lg:hidden border-b border-[#0B1320]/10 bg-white shadow-xl max-h-[80vh] overflow-y-auto px-4 py-3 space-y-3">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#0B1320]/[0.08]">
+            <Link
+              href={lp("/")}
+              onClick={() => handleNavClick("hub", "home", lp("/"))}
+              className="text-sm font-bold text-[#0F3D5E]"
+            >
+              {t.navAll}
+            </Link>
+            <Link
+              href={lp("/methodology")}
+              onClick={() => handleNavClick("formulas", "methodology", lp("/methodology"))}
+              className="text-xs font-semibold text-[#475569] hover:text-[#0B1320]"
+            >
+              {t.navMethodology}
+            </Link>
+          </div>
+
+          {/* Collapsible 15 Platforms */}
+          <div>
+            <button
+              type="button"
+              onClick={() =>
+                setMobileGroup((g) => (g === "platforms" ? null : "platforms"))
+              }
+              className="flex w-full items-center justify-between py-1.5 text-xs font-bold uppercase tracking-wider text-[#475569]"
+            >
+              <span>{labels.platforms} (15)</span>
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${
+                  mobileGroup === "platforms" ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+            {mobileGroup === "platforms" && (
+              <div className="mt-1 grid grid-cols-2 gap-1.5">
+                {[...MOR_IDS, ...CREATOR_IDS, ...DIRECT_IDS].map((id) => {
+                  const p = PLATFORMS_CORE[id];
+                  const href = lp(`/${p.slug}`);
+                  return (
+                    <Link
+                      key={id}
+                      href={href}
+                      onClick={() => handleNavClick("platform_switch", p.slug, href)}
+                      className="rounded-[10px] border border-[#0B1320]/[0.08] bg-[#F5F7FA] px-2.5 py-1.5 text-xs font-semibold text-[#0B1320] flex items-center justify-between gap-1"
+                    >
+                      <span className="truncate">{p.shortName}</span>
+                      {p.isMoR && (
+                        <span className="text-[9px] font-bold text-[#047857] shrink-0">MoR</span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Collapsible 13 Comparisons */}
+          <div className="border-t border-[#0B1320]/[0.08] pt-2">
+            <button
+              type="button"
+              onClick={() =>
+                setMobileGroup((g) => (g === "comparisons" ? null : "comparisons"))
+              }
+              className="flex w-full items-center justify-between py-1.5 text-xs font-bold uppercase tracking-wider text-[#475569]"
+            >
+              <span>{t.navComparisons} (13)</span>
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${
+                  mobileGroup === "comparisons" ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+            {mobileGroup === "comparisons" && (
+              <div className="mt-1 grid grid-cols-1 gap-1">
+                {COMPARISONS_CORE.map((c) => {
+                  const left = PLATFORMS_CORE[c.leftId];
+                  const right = PLATFORMS_CORE[c.rightId];
+                  const href = lp(`/compare/${c.slug}`);
+                  return (
+                    <Link
+                      key={c.slug}
+                      href={href}
+                      onClick={() => handleNavClick("duel_switch", c.slug, href)}
+                      className="rounded-[10px] bg-[#F5F7FA] px-2.5 py-1.5 text-xs font-semibold text-[#0B1320]"
+                    >
+                      {left.shortName} vs {right.shortName}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 }

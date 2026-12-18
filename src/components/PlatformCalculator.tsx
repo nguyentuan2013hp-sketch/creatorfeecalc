@@ -7,9 +7,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
-  CheckCircle2,
   Copy,
-  ExternalLink,
   Info,
   Link2,
   Sparkles,
@@ -40,7 +38,6 @@ import {
   formatLocalInputUsdEquiv,
   formatNegativeNetNotice,
   formatOpenPlatformCalcAria,
-  formatOpenPlatformOfficialPageBtn,
   formatPlatformShareSummary,
   formatTryAltCta,
 } from "@/data/locales/formatters";
@@ -52,7 +49,13 @@ import { buildCalcHref, parseCalcSearchParams } from "@/lib/queryParams";
 import { useRates } from "@/lib/rates";
 import { TaxAndRatesBox } from "@/components/TaxAndRatesBox";
 import { CurrencyConverterBox } from "@/components/CurrencyConverterBox";
-import { trackEvent } from "@/lib/analytics";
+import {
+  bucketPrice,
+  bucketVolume,
+  trackDebouncedOption,
+  trackEvent,
+  trackTelemetry,
+} from "@/lib/analytics";
 import { parsePriceInput, parseSalesInput } from "@/lib/inputValidation";
 import { useValidatedNumericField, validationBorderClass } from "@/lib/useValidatedField";
 import { InputValidationNotice } from "@/components/InputValidationNotice";
@@ -61,6 +64,14 @@ interface Props {
   platformId: PlatformId;
   locale?: Locale;
   localizedHeadlines?: Partial<Record<PlatformId, string>>;
+}
+
+function splitCurrencyParts(formatted: string): { main: string; cents: string } {
+  const dotIdx = formatted.lastIndexOf(".");
+  if (dotIdx > 0 && dotIdx >= formatted.length - 4) {
+    return { main: formatted.slice(0, dotIdx), cents: formatted.slice(dotIdx) };
+  }
+  return { main: formatted, cents: "" };
 }
 
 export function PlatformCalculator({
@@ -106,7 +117,6 @@ export function PlatformCalculator({
   const [isNonUsdPayout, setIsNonUsdPayout] = useState<boolean>(false);
   const [copiedMode, setCopiedMode] = useState<"none" | "link" | "summary">("none");
 
-  // Platform-specific controls
   const [gumroadChannel, setGumroadChannel] = useState<"direct" | "discover">("direct");
   const [polarTier, setPolarTier] = useState<"starter" | "pro" | "growth" | "scale">("starter");
   const [payhipTier, setPayhipTier] = useState<"free" | "plus" | "pro">("free");
@@ -145,7 +155,6 @@ export function PlatformCalculator({
     platformId === "stripe" || platformId === "whop" || platformId === "paddle";
   const showIos = platformId === "substack" || platformId === "patreon";
 
-  // Hydrate draft (after language switch) or URL query string on mount
   useEffect(() => {
     try {
       const preserveTs = window.sessionStorage.getItem(PRESERVE_DRAFT_KEY);
@@ -197,7 +206,9 @@ export function PlatformCalculator({
               setStripeAddons((prev) => ({ ...prev, ...d.stripeAddons }));
             }
             window.setTimeout(() => {
-              try { window.sessionStorage.removeItem(PRESERVE_DRAFT_KEY); } catch {}
+              try {
+                window.sessionStorage.removeItem(PRESERVE_DRAFT_KEY);
+              } catch {}
             }, 400);
             return;
           }
@@ -238,7 +249,13 @@ export function PlatformCalculator({
       if ((platformId === "substack" || platformId === "patreon") && parsed.ios) {
         setIosRate(parsed.ios);
       }
-      if (platformId === "whop" && (parsed.wf !== undefined || parsed.wb !== undefined || parsed.wt !== undefined || parsed.wg !== undefined)) {
+      if (
+        platformId === "whop" &&
+        (parsed.wf !== undefined ||
+          parsed.wb !== undefined ||
+          parsed.wt !== undefined ||
+          parsed.wg !== undefined)
+      ) {
         setWhopAddons((prev) => ({
           fraudAnd3ds: parsed.wf ?? prev.fraudAnd3ds,
           billing: parsed.wb ?? prev.billing,
@@ -259,7 +276,6 @@ export function PlatformCalculator({
     }
   }, [draftKey, platformId, showPayPal, showAch, showIos, setPriceInput, setSalesInput]);
 
-  // Keep localPriceDraft in sync when currency or FX rate changes while input is unfocused
   useEffect(() => {
     const prev = prevLocalSyncRef.current;
     if (
@@ -274,7 +290,6 @@ export function PlatformCalculator({
     prevLocalSyncRef.current = { currency, activeRate, isLocalInput };
   }, [isLocalInput, currency, activeRate, priceField.numericValue, priceDecimals]);
 
-  // Persist draft to sessionStorage for smooth language switching
   useEffect(() => {
     if (!draftHydratedRef.current) return;
     try {
@@ -534,12 +549,16 @@ export function PlatformCalculator({
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(buildPlatformShareUrl());
-      setCopiedMode("link");
-      trackEvent("share_copy", { plat: platformId, val: "link" });
-      window.setTimeout(() => setCopiedMode("none"), 2200);
     } catch {
       // Ignore clipboard failure
     }
+    setCopiedMode("link");
+    trackTelemetry("result_copied", {
+      format: "share_url",
+      calc_mode: mode === "reverse" ? "reverse_price" : "net_payout",
+      currency,
+    });
+    window.setTimeout(() => setCopiedMode("none"), 2200);
   };
 
   const handleCopySummary = async () => {
@@ -562,11 +581,16 @@ export function PlatformCalculator({
         pageUrl: localizedPageUrl,
       });
       await navigator.clipboard.writeText(text);
-      setCopiedMode("summary");
-      window.setTimeout(() => setCopiedMode("none"), 2200);
     } catch {
       // Ignore clipboard failure
     }
+    setCopiedMode("summary");
+    trackTelemetry("result_copied", {
+      format: "text_summary",
+      calc_mode: mode === "reverse" ? "reverse_price" : "net_payout",
+      currency,
+    });
+    window.setTimeout(() => setCopiedMode("none"), 2200);
   };
 
   const handleLocalPriceChange = (rawLocal: string) => {
@@ -579,6 +603,11 @@ export function PlatformCalculator({
     if (Number.isFinite(parsed)) {
       const usdVal = parsed <= 0 ? 0 : Math.round((parsed / activeRate) * 100) / 100;
       priceField.handleChange(usdVal.toFixed(2));
+      trackDebouncedOption("plat_price", {
+        option_key: "price_changed",
+        price_bucket: bucketPrice(usdVal),
+        input_source: "typed",
+      });
     }
   };
 
@@ -638,47 +667,99 @@ export function PlatformCalculator({
               ? "(+1%~3%)"
               : "(+1%)";
 
+  const netParts = splitCurrencyParts(formatCurrency(result.netPerSale));
+  const feeParts = splitCurrencyParts(formatCurrency(result.totalFeePerSale));
+  const monthlyParts = splitCurrencyParts(formatCurrency(result.monthlyNet));
+
   return (
-    <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-12 items-start">
-        {/* Left: Sticky Controls */}
-        <section className="lg:col-span-5 lg:sticky lg:top-20 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm">
+    <div className="space-y-4">
+      {/* Mobile Compact Live Result Summary Bar (< lg) — ensures both Result + Inputs fit on 390×844 screen 1 */}
+      <div className="lg:hidden grid grid-cols-2 gap-2">
+        <div
+          className={`rounded-[12px] border px-3 py-2 ${
+            isNegativeNet
+              ? "border-[#BE123C]/20 bg-[#FFF1F2]"
+              : "border-[#047857]/20 bg-[#ECFDF5]"
+          }`}
+        >
+          <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#047857]">
+            {mode === "reverse" ? t.colChargeToNet : t.youKeepSale}
+          </span>
+          <span
+            className={`fin-num text-lg font-bold ${
+              isNegativeNet ? "text-[#BE123C]" : "text-[#0B1320]"
+            }`}
+          >
+            {formatCurrency(mode === "reverse" && requiredPrice !== null ? requiredPrice : result.netPerSale)}
+          </span>
+        </div>
+        <div className="rounded-[12px] border border-[#0B1320]/[0.08] border-t-2 border-t-[#0F3D5E] bg-white px-3 py-2">
+          <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#475569]">
+            {t.monthlyNetLabel} ({numericSales})
+          </span>
+          <span
+            className={`fin-num text-lg font-bold ${
+              result.monthlyNet <= 0 ? "text-[#BE123C]" : "text-[#0B1320]"
+            }`}
+          >
+            {formatCurrency(result.monthlyNet)}
+          </span>
+        </div>
+      </div>
+
+      {/* 38% / 62% Golden Split Workbench */}
+      <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] items-start">
+        {/* LEFT COLUMN: Controls + Collapsed Tax Drawer */}
+        <section className="lg:sticky lg:top-[72px] ledger-card p-4 sm:p-5 space-y-3.5">
           {/* Mode Switch */}
-          <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold sm:text-sm">
+          <div className="grid grid-cols-2 rounded-[10px] bg-[#EEF2F6] p-1 text-xs font-semibold">
             <button
               type="button"
-              onClick={() => setMode("forward")}
-              className={`rounded-lg py-2 px-3 transition-all ${
+              data-track-option="calc_mode"
+              onClick={() => {
+                setMode("forward");
+                trackTelemetry("tool_option_changed", {
+                  option_key: "calc_mode",
+                  option_value: "net_payout",
+                });
+              }}
+              className={`rounded-[8px] py-1.5 px-2.5 transition-colors ${
                 mode === "forward"
-                  ? "bg-white text-slate-950 shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-white text-[#0B1320] shadow-xs"
+                  : "text-[#475569] hover:text-[#0B1320]"
               }`}
             >
               {t.modeNetPayout}
             </button>
             <button
               type="button"
+              data-track-option="calc_mode"
               onClick={() => {
                 setMode("reverse");
                 trackEvent("pricing_mode", { plat: platformId, val: "reverse" });
+                trackTelemetry("tool_option_changed", {
+                  option_key: "calc_mode",
+                  option_value: "reverse_price",
+                });
               }}
-              className={`rounded-lg py-2 px-3 transition-all ${
+              className={`rounded-[8px] py-1.5 px-2.5 transition-colors ${
                 mode === "reverse"
-                  ? "bg-white text-slate-950 shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-white text-[#0B1320] shadow-xs"
+                  : "text-[#475569] hover:text-[#0B1320]"
               }`}
             >
               {t.modeReverse}
             </button>
           </div>
 
-          <div className="mt-5 space-y-4">
+          {/* Side-by-side Price & Volume on mobile, clean grid on desktop */}
+          <div className="grid grid-cols-2 lg:grid-cols-1 gap-3">
             {/* Price / Target Net */}
-            <div>
-              <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center justify-between gap-1">
                 <label
                   htmlFor="calc-price"
-                  className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                  className="block truncate text-[11px] font-semibold uppercase tracking-wide text-[#475569]"
                 >
                   {mode === "forward" ? t.labelForwardPrice : t.labelReversePrice}
                 </label>
@@ -693,15 +774,15 @@ export function PlatformCalculator({
                         setPriceInputCur("LOCAL");
                       }
                     }}
-                    className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50 transition-colors"
+                    className="rounded border border-[#0B1320]/10 bg-[#EEF2F6] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0F3D5E]"
                   >
-                    {isLocalInput ? `${currency} → USD` : `USD ⇄ ${currency}`}
+                    {isLocalInput ? `${currency}→$` : `$⇄${currency}`}
                   </button>
                 )}
               </div>
-              <div className="relative mt-1.5">
+              <div className="relative mt-1">
                 <span
-                  className={`pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 font-semibold ${
+                  className={`pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-[#64748B] font-semibold ${
                     isLocalInput && currencyMeta.symbol.length > 2 ? "text-xs" : "text-sm"
                   }`}
                 >
@@ -709,16 +790,27 @@ export function PlatformCalculator({
                 </span>
                 <input
                   id="calc-price"
+                  data-track-option="price"
                   type="number"
                   min={isLocalInput ? undefined : 0.5}
                   step={isLocalInput && priceDecimals === 0 ? "1" : "0.01"}
                   value={isLocalInput ? localPriceDraft : priceInput}
                   aria-invalid={priceField.isInvalid || undefined}
-                  onChange={(e) =>
-                    isLocalInput
-                      ? handleLocalPriceChange(e.target.value)
-                      : priceField.handleChange(e.target.value)
-                  }
+                  onChange={(e) => {
+                    if (isLocalInput) {
+                      handleLocalPriceChange(e.target.value);
+                    } else {
+                      priceField.handleChange(e.target.value);
+                      const num = Number(e.target.value);
+                      if (Number.isFinite(num) && num > 0) {
+                        trackDebouncedOption("plat_price", {
+                          option_key: "price_changed",
+                          price_bucket: bucketPrice(num),
+                          input_source: "typed",
+                        });
+                      }
+                    }
+                  }}
                   onFocus={() => {
                     priceInputFocusedRef.current = true;
                   }}
@@ -733,47 +825,62 @@ export function PlatformCalculator({
                       else priceField.commit();
                     }
                   }}
-                  className={`w-full rounded-xl border py-2.5 pr-4 font-mono text-base font-bold text-slate-950 focus:outline-none ${
-                    isLocalInput && currencyMeta.symbol.length > 1 ? "pl-10" : "pl-8"
+                  className={`w-full rounded-[10px] border py-2 pr-3 fin-num text-[15px] font-bold text-[#0B1320] focus:outline-none focus:ring-2 focus:ring-[#0F3D5E]/15 ${
+                    isLocalInput && currencyMeta.symbol.length > 1 ? "pl-9" : "pl-7"
                   } ${validationBorderClass(priceField.isInvalid)}`}
                 />
               </div>
               {isLocalInput && (
-                <p className="mt-1 font-mono text-[11px] text-slate-500">
+                <p className="mt-1 font-mono text-[10px] text-[#64748B]">
                   {formatLocalInputUsdEquiv(locale, formatCurrency(numericPrice))}
                 </p>
               )}
-              <InputValidationNotice fields={[priceField]} className="mt-1.5" />
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              <InputValidationNotice fields={[priceField]} className="mt-1" />
+              <div className="mt-1.5 flex flex-wrap gap-1">
                 {isLocalInput
-                  ? buildLocalQuickPrices(meta.quickPrices, currencyMeta.symbol, activeRate, priceDecimals).map(
-                      (lqp) => (
-                        <button
-                          key={lqp.localVal}
-                          type="button"
-                          onClick={() => {
-                            setLocalPriceDraft(lqp.draftStr);
-                            setPriceInput(lqp.usdStr);
-                          }}
-                          className={`rounded-md border px-2.5 py-1 text-xs font-mono font-medium transition-colors ${
-                            Number(localPriceDraft) === lqp.localVal
-                              ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                              : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
-                          }`}
-                        >
-                          {lqp.label}
-                        </button>
-                      )
-                    )
-                  : meta.quickPrices.map((qp) => (
+                  ? buildLocalQuickPrices(
+                      meta.quickPrices.slice(0, 5),
+                      currencyMeta.symbol,
+                      activeRate,
+                      priceDecimals
+                    ).map((lqp) => (
+                      <button
+                        key={lqp.localVal}
+                        type="button"
+                        onClick={() => {
+                          setLocalPriceDraft(lqp.draftStr);
+                          setPriceInput(lqp.usdStr);
+                          trackDebouncedOption("plat_price", {
+                            option_key: "price_changed",
+                            price_bucket: bucketPrice(Number(lqp.usdStr)),
+                            input_source: "preset",
+                          });
+                        }}
+                        className={`rounded-[6px] border px-2 py-0.5 fin-num text-[11px] font-semibold transition-colors ${
+                          Number(localPriceDraft) === lqp.localVal
+                            ? "border-[#0F3D5E] bg-[#0F3D5E] text-white"
+                            : "border-[#0B1320]/10 bg-[#F8FAFC] text-[#475569] hover:border-[#0F3D5E]/40"
+                        }`}
+                      >
+                        {lqp.label}
+                      </button>
+                    ))
+                  : meta.quickPrices.slice(0, 5).map((qp) => (
                       <button
                         key={qp}
                         type="button"
-                        onClick={() => setPriceInput(String(qp))}
-                        className={`rounded-md border px-2.5 py-1 text-xs font-mono font-medium transition-colors ${
+                        onClick={() => {
+                          setPriceInput(String(qp));
+                          trackDebouncedOption("plat_price", {
+                            option_key: "price_changed",
+                            price_bucket: bucketPrice(qp),
+                            input_source: "preset",
+                          });
+                        }}
+                        className={`rounded-[6px] border px-2 py-0.5 fin-num text-[11px] font-semibold transition-colors ${
                           Number(priceInput) === qp
-                            ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                            : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
+                            ? "border-[#0F3D5E] bg-[#0F3D5E] text-white"
+                            : "border-[#0B1320]/10 bg-[#F8FAFC] text-[#475569] hover:border-[#0F3D5E]/40"
                         }`}
                       >
                         ${qp}
@@ -783,782 +890,502 @@ export function PlatformCalculator({
             </div>
 
             {/* Monthly Volume */}
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="calc-sales"
-                className="block text-xs font-semibold uppercase tracking-wide text-slate-600"
+                className="block truncate text-[11px] font-semibold uppercase tracking-wide text-[#475569]"
               >
                 {t.labelMonthlyVolume}
               </label>
               <input
                 id="calc-sales"
+                data-track-option="volume"
                 type="number"
                 min={1}
                 step={1}
                 value={salesInput}
                 aria-invalid={salesField.isInvalid || undefined}
-                onChange={(e) => salesField.handleChange(e.target.value)}
+                onChange={(e) => {
+                  salesField.handleChange(e.target.value);
+                  const num = Number(e.target.value);
+                  if (Number.isFinite(num) && num >= 1) {
+                    trackDebouncedOption("plat_volume", {
+                      option_key: "volume_changed",
+                      volume_bucket: bucketVolume(num),
+                      input_source: "typed",
+                    });
+                  }
+                }}
                 onBlur={salesField.commit}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") salesField.commit();
                 }}
-                className={`mt-1.5 w-full rounded-xl border py-2.5 px-3.5 font-mono text-base font-bold text-slate-950 focus:outline-none ${validationBorderClass(
+                className={`mt-1 w-full rounded-[10px] border py-2 px-3 fin-num text-[15px] font-bold text-[#0B1320] focus:outline-none focus:ring-2 focus:ring-[#0F3D5E]/15 ${validationBorderClass(
                   salesField.isInvalid
                 )}`}
               />
-              <InputValidationNotice fields={[salesField]} className="mt-1.5" />
+              <InputValidationNotice fields={[salesField]} className="mt-1" />
             </div>
+          </div>
 
-            {/* Platform-Specific Controls */}
-            {platformId === "creem" && (
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  {t.labelCreemPayout}
-                </label>
-                <select
-                  value={creemPayout}
-                  onChange={(e) =>
-                    setCreemPayout(e.target.value as "none" | "bank" | "usdc")
-                  }
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
-                >
-                  <option value="none">{t.creemOptNone}</option>
-                  <option value="bank">{t.creemOptBank}</option>
-                  <option value="usdc">{t.creemOptUsdc}</option>
-                </select>
+          {/* Platform-Specific Controls */}
+          {platformId === "creem" && (
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                {t.labelCreemPayout}
+              </label>
+              <select
+                value={creemPayout}
+                onChange={(e) => setCreemPayout(e.target.value as "none" | "bank" | "usdc")}
+                className="mt-1 w-full rounded-[10px] border border-[#0B1320]/15 bg-white py-2 px-2.5 text-xs font-semibold text-[#0B1320]"
+              >
+                <option value="none">{t.creemOptNone}</option>
+                <option value="bank">{t.creemOptBank}</option>
+                <option value="usdc">{t.creemOptUsdc}</option>
+              </select>
+            </div>
+          )}
+
+          {platformId === "paypal" && (
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                {t.labelPaypalMode}
+              </label>
+              <select
+                value={paypalMode}
+                onChange={(e) =>
+                  setPaypalMode(e.target.value as "checkout" | "card" | "advanced")
+                }
+                className="mt-1 w-full rounded-[10px] border border-[#0B1320]/15 bg-white py-2 px-2.5 text-xs font-semibold text-[#0B1320]"
+              >
+                <option value="checkout">{t.paypalOptCheckout}</option>
+                <option value="card">{t.paypalOptCard}</option>
+                <option value="advanced">{t.paypalOptAdvanced}</option>
+              </select>
+            </div>
+          )}
+
+          {platformId === "stan-store" && (
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                {t.labelStanTier}
+              </label>
+              <select
+                value={stanTier}
+                onChange={(e) => setStanTier(e.target.value as "creator" | "pro" | "max")}
+                className="mt-1 w-full rounded-[10px] border border-[#0B1320]/15 bg-white py-2 px-2.5 text-xs font-semibold text-[#0B1320]"
+              >
+                <option value="creator">{t.stanOptCreator}</option>
+                <option value="pro">{t.stanOptPro}</option>
+                <option value="max">{t.stanOptMax}</option>
+              </select>
+            </div>
+          )}
+
+          {platformId === "gumroad" && (
+            <div>
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                {t.labelSalesChannel}
+              </span>
+              <div className="mt-1 grid grid-cols-2 gap-1.5">
+                {[
+                  { id: "direct", label: t.gumroadOptDirect },
+                  { id: "discover", label: t.gumroadOptDiscover },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setGumroadChannel(opt.id as "direct" | "discover")}
+                    className={`rounded-[10px] border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                      gumroadChannel === opt.id
+                        ? "border-[#0F3D5E] bg-[#EFF6FF] text-[#0F3D5E]"
+                        : "border-[#0B1320]/10 bg-white text-[#475569]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
-            )}
+            </div>
+          )}
 
-            {platformId === "paypal" && (
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  {t.labelPaypalMode}
-                </label>
-                <select
-                  value={paypalMode}
-                  onChange={(e) =>
-                    setPaypalMode(e.target.value as "checkout" | "card" | "advanced")
-                  }
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
+          {platformId === "polar" && (
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                {t.labelPolarTier}
+              </label>
+              <select
+                value={polarTier}
+                onChange={(e) =>
+                  setPolarTier(e.target.value as "starter" | "pro" | "growth" | "scale")
+                }
+                className="mt-1 w-full rounded-[10px] border border-[#0B1320]/15 bg-white py-2 px-2.5 text-xs font-semibold text-[#0B1320]"
+              >
+                <option value="starter">{t.polarOptStarter}</option>
+                <option value="pro">{t.polarOptPro}</option>
+                <option value="growth">{t.polarOptGrowth}</option>
+                <option value="scale">{t.polarOptScale}</option>
+              </select>
+            </div>
+          )}
+
+          {platformId === "payhip" && (
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                {t.labelPayhipTier}
+              </label>
+              <select
+                value={payhipTier}
+                onChange={(e) => setPayhipTier(e.target.value as "free" | "plus" | "pro")}
+                className="mt-1 w-full rounded-[10px] border border-[#0B1320]/15 bg-white py-2 px-2.5 text-xs font-semibold text-[#0B1320]"
+              >
+                <option value="free">{t.payhipOptFree}</option>
+                <option value="plus">{t.payhipOptPlus}</option>
+                <option value="pro">{t.payhipOptPro}</option>
+              </select>
+            </div>
+          )}
+
+          {platformId === "patreon" && (
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                {t.labelPatreonTier}
+              </label>
+              <select
+                value={patreonTier}
+                onChange={(e) =>
+                  setPatreonTier(
+                    e.target.value as
+                      | "standard"
+                      | "legacy-founders"
+                      | "legacy-pro"
+                      | "legacy-pro-merch"
+                  )
+                }
+                className="mt-1 w-full rounded-[10px] border border-[#0B1320]/15 bg-white py-2 px-2.5 text-xs font-semibold text-[#0B1320]"
+              >
+                <option value="standard">{t.patreonOptStandard}</option>
+                <option value="legacy-pro">{t.patreonOptLegacyPro}</option>
+                <option value="legacy-founders">{t.patreonOptLegacyFounders}</option>
+                <option value="legacy-pro-merch">{t.patreonOptLegacyMerch}</option>
+              </select>
+            </div>
+          )}
+
+          {platformId === "kofi" && (
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                {t.labelKofiMode}
+              </label>
+              <select
+                value={kofiMode}
+                onChange={(e) =>
+                  setKofiMode(
+                    e.target.value as "standard" | "free-tip" | "free-shop" | "gold"
+                  )
+                }
+                className="mt-1 w-full rounded-[10px] border border-[#0B1320]/15 bg-white py-2 px-2.5 text-xs font-semibold text-[#0B1320]"
+              >
+                <option value="standard">{t.kofiOptStandard}</option>
+                <option value="free-tip">{t.kofiOptFreeTip}</option>
+                <option value="free-shop">{t.kofiOptFreeShop}</option>
+                <option value="gold">{t.kofiOptGold}</option>
+              </select>
+            </div>
+          )}
+
+          {/* Buyer Checkout Method (2x2 clean grid) */}
+          {(showPayPal || showAch || showIos) && !isGumroadDiscover && (
+            <div>
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                {t.labelCheckoutMethod}
+              </span>
+              <div className="mt-1 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMethod("card");
+                    trackTelemetry("tool_option_changed", {
+                      option_key: "checkout_method",
+                      option_value: "card",
+                    });
+                  }}
+                  className={`rounded-[10px] border px-2.5 py-1.5 text-xs font-semibold transition-colors truncate ${
+                    paymentMethod === "card"
+                      ? "border-[#1D4ED8]/40 bg-[#EFF6FF] text-[#1D4ED8]"
+                      : "border-[#0B1320]/10 bg-white text-[#475569] hover:border-[#0B1320]/20"
+                  }`}
                 >
-                  <option value="checkout">{t.paypalOptCheckout}</option>
-                  <option value="card">{t.paypalOptCard}</option>
-                  <option value="advanced">{t.paypalOptAdvanced}</option>
-                </select>
-              </div>
-            )}
-
-            {platformId === "stan-store" && (
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  {t.labelStanTier}
-                </label>
-                <select
-                  value={stanTier}
-                  onChange={(e) => setStanTier(e.target.value as "creator" | "pro" | "max")}
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
-                >
-                  <option value="creator">{t.stanOptCreator}</option>
-                  <option value="pro">{t.stanOptPro}</option>
-                  <option value="max">{t.stanOptMax}</option>
-                </select>
-              </div>
-            )}
-
-            {platformId === "gumroad" && (
-              <div>
-                <span className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  {t.labelSalesChannel}
-                </span>
-                <div className="mt-1.5 grid grid-cols-2 gap-2">
-                  {[
-                    { id: "direct", label: t.gumroadOptDirect },
-                    { id: "discover", label: t.gumroadOptDiscover },
-                  ].map((opt) => (
+                  {t.card}
+                </button>
+                {showPayPal && (
+                  <>
                     <button
-                      key={opt.id}
                       type="button"
-                      onClick={() => setGumroadChannel(opt.id as "direct" | "discover")}
-                      className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                        gumroadChannel === opt.id
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      onClick={() => {
+                        setPaymentMethod("mixed");
+                        trackTelemetry("tool_option_changed", {
+                          option_key: "checkout_method",
+                          option_value: "mixed",
+                        });
+                      }}
+                      className={`rounded-[10px] border px-2.5 py-1.5 text-xs font-semibold transition-colors truncate ${
+                        paymentMethod === "mixed"
+                          ? "border-[#1D4ED8]/40 bg-[#EFF6FF] text-[#1D4ED8]"
+                          : "border-[#0B1320]/10 bg-white text-[#475569] hover:border-[#0B1320]/20"
                       }`}
                     >
-                      {opt.label}
+                      {t.mixed}
                     </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {platformId === "polar" && (
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  {t.labelPolarTier}
-                </label>
-                <select
-                  value={polarTier}
-                  onChange={(e) =>
-                    setPolarTier(e.target.value as "starter" | "pro" | "growth" | "scale")
-                  }
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
-                >
-                  <option value="starter">{t.polarOptStarter}</option>
-                  <option value="pro">{t.polarOptPro}</option>
-                  <option value="growth">{t.polarOptGrowth}</option>
-                  <option value="scale">{t.polarOptScale}</option>
-                </select>
-              </div>
-            )}
-
-            {platformId === "payhip" && (
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  {t.labelPayhipTier}
-                </label>
-                <select
-                  value={payhipTier}
-                  onChange={(e) => setPayhipTier(e.target.value as "free" | "plus" | "pro")}
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
-                >
-                  <option value="free">{t.payhipOptFree}</option>
-                  <option value="plus">{t.payhipOptPlus}</option>
-                  <option value="pro">{t.payhipOptPro}</option>
-                </select>
-              </div>
-            )}
-
-            {platformId === "patreon" && (
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  {t.labelPatreonTier}
-                </label>
-                <select
-                  value={patreonTier}
-                  onChange={(e) =>
-                    setPatreonTier(
-                      e.target.value as
-                        | "standard"
-                        | "legacy-founders"
-                        | "legacy-pro"
-                        | "legacy-pro-merch"
-                    )
-                  }
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
-                >
-                  <option value="standard">{t.patreonOptStandard}</option>
-                  <option value="legacy-pro">{t.patreonOptLegacyPro}</option>
-                  <option value="legacy-founders">{t.patreonOptLegacyFounders}</option>
-                  <option value="legacy-pro-merch">{t.patreonOptLegacyMerch}</option>
-                </select>
-              </div>
-            )}
-
-            {platformId === "kofi" && (
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  {t.labelKofiMode}
-                </label>
-                <select
-                  value={kofiMode}
-                  onChange={(e) =>
-                    setKofiMode(
-                      e.target.value as "standard" | "free-tip" | "free-shop" | "gold"
-                    )
-                  }
-                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white py-2.5 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
-                >
-                  <option value="standard">{t.kofiOptStandard}</option>
-                  <option value="free-tip">{t.kofiOptFreeTip}</option>
-                  <option value="free-shop">{t.kofiOptFreeShop}</option>
-                  <option value="gold">{t.kofiOptGold}</option>
-                </select>
-              </div>
-            )}
-
-            {/* Payment Method Selector */}
-            {(showPayPal || showAch || showIos) &&
-              !(platformId === "gumroad" && gumroadChannel === "discover") && (
-                <div>
-                  <span className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    {t.labelCheckoutMethod}
-                  </span>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setPaymentMethod("card")}
-                      className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                        paymentMethod === "card"
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                      onClick={() => {
+                        setPaymentMethod("paypal");
+                        trackTelemetry("tool_option_changed", {
+                          option_key: "checkout_method",
+                          option_value: "paypal",
+                        });
+                      }}
+                      className={`rounded-[10px] border px-2.5 py-1.5 text-xs font-semibold transition-colors truncate ${
+                        paymentMethod === "paypal"
+                          ? "border-[#1D4ED8]/40 bg-[#EFF6FF] text-[#1D4ED8]"
+                          : "border-[#0B1320]/10 bg-white text-[#475569] hover:border-[#0B1320]/20"
                       }`}
                     >
-                      {t.card}
+                      {t.paypal}
                     </button>
-                    {showPayPal && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setPaymentMethod("mixed")}
-                          className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                            paymentMethod === "mixed"
-                              ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
-                          }`}
-                        >
-                          {t.mixed}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPaymentMethod("paypal")}
-                          className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                            paymentMethod === "paypal"
-                              ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
-                          }`}
-                        >
-                          {t.paypal}
-                        </button>
-                      </>
-                    )}
-                    {showAch && (
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod("ach")}
-                        className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                          paymentMethod === "ach"
-                            ? "border-sky-600 bg-sky-50 text-sky-900"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
-                        }`}
-                      >
-                        {t.ach}
-                      </button>
-                    )}
-                    {showIos && (
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod("ios")}
-                        className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                          paymentMethod === "ios"
-                            ? "border-amber-600 bg-amber-50 text-amber-950"
-                            : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
-                        }`}
-                      >
-                        {t.appleIos}
-                      </button>
-                    )}
+                  </>
+                )}
+                {showAch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaymentMethod("ach");
+                      trackTelemetry("tool_option_changed", {
+                        option_key: "checkout_method",
+                        option_value: "ach",
+                      });
+                    }}
+                    className={`rounded-[10px] border px-2.5 py-1.5 text-xs font-semibold transition-colors truncate ${
+                      paymentMethod === "ach"
+                        ? "border-[#1D4ED8]/40 bg-[#EFF6FF] text-[#1D4ED8]"
+                        : "border-[#0B1320]/10 bg-white text-[#475569] hover:border-[#0B1320]/20"
+                    }`}
+                  >
+                    {t.ach}
+                  </button>
+                )}
+                {showIos && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaymentMethod("ios");
+                      trackTelemetry("tool_option_changed", {
+                        option_key: "checkout_method",
+                        option_value: "ios",
+                      });
+                    }}
+                    className={`rounded-[10px] border px-2.5 py-1.5 text-xs font-semibold transition-colors truncate ${
+                      paymentMethod === "ios"
+                        ? "border-[#B45309]/40 bg-[#FFFBEB] text-[#B45309]"
+                        : "border-[#0B1320]/10 bg-white text-[#475569] hover:border-[#0B1320]/20"
+                    }`}
+                  >
+                    {t.appleIos}
+                  </button>
+                )}
+              </div>
+
+              {showPayPal && paymentMethod === "mixed" && (
+                <div className="mt-2 rounded-[10px] border border-[#0B1320]/[0.08] bg-[#F8FAFC] p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#0B1320]">
+                    <span>{formatMixedSplitText(paypalSharePct, locale)}</span>
+                    <span className="fin-num text-[#0F3D5E]">PayPal {paypalSharePct}%</span>
                   </div>
-                  {showPayPal && paymentMethod === "mixed" && (
-                    <div className="mt-2 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3 space-y-2">
-                      <div className="flex items-center justify-between text-xs font-semibold text-emerald-950">
-                        <span>{formatMixedSplitText(paypalSharePct, locale)}</span>
-                        <span className="font-mono text-emerald-700">
-                          PayPal {paypalSharePct}%
-                        </span>
-                      </div>
-                      <input
-                        aria-label={t.paypalShareAria}
-                        type="range"
-                        min={5}
-                        max={95}
-                        step={5}
-                        value={paypalSharePct}
-                        onChange={(e) => setPaypalSharePct(Number(e.target.value))}
-                        className="w-full accent-emerald-600 cursor-pointer"
-                      />
-                      <div className="flex items-center justify-end gap-1.5">
-                        {[20, 30, 50].map((pct) => (
-                          <button
-                            key={pct}
-                            type="button"
-                            onClick={() => setPaypalSharePct(pct)}
-                            className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                              paypalSharePct === pct
-                                ? "border-emerald-600 bg-emerald-600 text-white"
-                                : "border-slate-200 bg-white text-slate-600 hover:border-emerald-400"
-                            }`}
-                          >
-                            {pct}% PayPal
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {showIos && paymentMethod === "ios" && (
-                    <div className="mt-2 flex gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setIosRate(0.15)}
-                        className={`rounded-lg border px-2.5 py-1 font-medium ${
-                          iosRate === 0.15
-                            ? "border-amber-500 bg-amber-50 text-amber-900"
-                            : "border-slate-200 text-slate-600"
-                        }`}
-                      >
-                        {t.iosOpt15}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIosRate(0.3)}
-                        className={`rounded-lg border px-2.5 py-1 font-medium ${
-                          iosRate === 0.3
-                            ? "border-amber-500 bg-amber-50 text-amber-900"
-                            : "border-slate-200 text-slate-600"
-                        }`}
-                      >
-                        {t.iosOpt30}
-                      </button>
-                    </div>
-                  )}
+                  <input
+                    aria-label={t.paypalShareAria}
+                    type="range"
+                    min={5}
+                    max={95}
+                    step={5}
+                    value={paypalSharePct}
+                    onChange={(e) => setPaypalSharePct(Number(e.target.value))}
+                    className="w-full accent-[#0F3D5E] cursor-pointer"
+                  />
                 </div>
               )}
 
-            {/* Common Toggles */}
-            {!(platformId === "gumroad" && gumroadChannel === "discover") && (
-              <div className="space-y-2.5 border-t border-slate-100 pt-4">
-                {platformId === "buymeacoffee" && (
-                  <label className="flex items-center justify-between gap-3 text-sm font-medium text-emerald-900 bg-emerald-50/70 rounded-xl px-3 py-2 border border-emerald-200 cursor-pointer">
-                    <span>{t.labelBmacSupporter}</span>
-                    <input
-                      type="checkbox"
-                      checked={bmacSupporterCoversFee}
-                      onChange={(e) => setBmacSupporterCoversFee(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
-                    />
-                  </label>
-                )}
+              {showIos && paymentMethod === "ios" && (
+                <div className="mt-2 flex gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setIosRate(0.15)}
+                    className={`rounded-[8px] border px-2.5 py-1 font-semibold ${
+                      iosRate === 0.15
+                        ? "border-[#B45309] bg-[#FFFBEB] text-[#B45309]"
+                        : "border-[#0B1320]/10 text-[#475569]"
+                    }`}
+                  >
+                    {t.iosOpt15}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIosRate(0.3)}
+                    className={`rounded-[8px] border px-2.5 py-1 font-semibold ${
+                      iosRate === 0.3
+                        ? "border-[#B45309] bg-[#FFFBEB] text-[#B45309]"
+                        : "border-[#0B1320]/10 text-[#475569]"
+                    }`}
+                  >
+                    {t.iosOpt30}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
-                {platformId !== "paddle" &&
-                  platformId !== "creem" &&
-                  paymentMethod !== "ios" &&
-                  paymentMethod !== "ach" &&
-                  !(platformId === "buymeacoffee" && bmacSupporterCoversFee) && (
-                    <label className="flex items-center justify-between gap-3 text-sm text-slate-700 cursor-pointer">
-                      <span>
-                        {platformId === "buymeacoffee" ? t.labelIntlBmac : t.labelIntlCard}
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={isInternational}
-                        onChange={(e) => setIsInternational(e.target.checked)}
-                        className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
-                      />
-                    </label>
-                  )}
+          {/* Common Toggles */}
+          {!isGumroadDiscover && (
+            <div className="space-y-2 border-t border-[#0B1320]/[0.08] pt-3 text-xs text-[#475569]">
+              {platformId === "buymeacoffee" && (
+                <label className="flex items-center justify-between gap-2 font-semibold text-[#0B1320] cursor-pointer">
+                  <span>{t.labelBmacSupporter}</span>
+                  <input
+                    type="checkbox"
+                    checked={bmacSupporterCoversFee}
+                    onChange={(e) => setBmacSupporterCoversFee(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded accent-[#0F3D5E]"
+                  />
+                </label>
+              )}
 
-                {(platformId === "lemon-squeezy" ||
-                  platformId === "dodo" ||
-                  (platformId === "buymeacoffee" && !bmacSupporterCoversFee)) && (
-                  <label className="flex items-center justify-between gap-3 text-sm text-slate-700 cursor-pointer">
-                    <span>{t.labelRecurringSub}</span>
-                    <input
-                      type="checkbox"
-                      checked={isSubscription}
-                      onChange={(e) => setIsSubscription(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
-                    />
-                  </label>
-                )}
-
-                {supportsFxToggle && (
-                  <label className="flex items-center justify-between gap-3 text-sm text-slate-700 cursor-pointer">
+              {platformId !== "paddle" &&
+                platformId !== "creem" &&
+                paymentMethod !== "ios" &&
+                paymentMethod !== "ach" &&
+                !(platformId === "buymeacoffee" && bmacSupporterCoversFee) && (
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
                     <span>
-                      {t.labelNonUsdPayout} {fxSurchargeTag}
+                      {platformId === "buymeacoffee" ? t.labelIntlBmac : t.labelIntlCard}
                     </span>
                     <input
                       type="checkbox"
-                      checked={isNonUsdPayout}
-                      onChange={(e) => setIsNonUsdPayout(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-600"
+                      checked={isInternational}
+                      onChange={(e) => {
+                        setIsInternational(e.target.checked);
+                        trackTelemetry("tool_option_changed", {
+                          option_key: "intl_card",
+                          option_value: String(e.target.checked),
+                        });
+                      }}
+                      className="h-3.5 w-3.5 rounded accent-[#0F3D5E]"
                     />
                   </label>
                 )}
 
-                {platformId === "stripe" && (
-                  <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
-                    <p className="font-semibold text-slate-900">{t.labelStripeAddons}</p>
-                    <label className="flex items-center justify-between gap-2 cursor-pointer">
-                      <span>{t.stripeAddonBilling}</span>
-                      <input
-                        type="checkbox"
-                        checked={stripeAddons.billing}
-                        onChange={(e) =>
-                          setStripeAddons((prev) => ({ ...prev, billing: e.target.checked }))
-                        }
-                        className="h-4 w-4 rounded border-slate-300 text-emerald-600"
-                      />
-                    </label>
-                    <label className="flex items-center justify-between gap-2 cursor-pointer">
-                      <span>{t.stripeAddonTax}</span>
-                      <input
-                        type="checkbox"
-                        checked={stripeAddons.taxBasic}
-                        onChange={(e) =>
-                          setStripeAddons((prev) => ({ ...prev, taxBasic: e.target.checked }))
-                        }
-                        className="h-4 w-4 rounded border-slate-300 text-emerald-600"
-                      />
-                    </label>
-                  </div>
-                )}
+              {(platformId === "lemon-squeezy" ||
+                platformId === "dodo" ||
+                (platformId === "buymeacoffee" && !bmacSupporterCoversFee)) && (
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>{t.labelRecurringSub}</span>
+                  <input
+                    type="checkbox"
+                    checked={isSubscription}
+                    onChange={(e) => {
+                      setIsSubscription(e.target.checked);
+                      trackTelemetry("tool_option_changed", {
+                        option_key: "recurring",
+                        option_value: String(e.target.checked),
+                      });
+                    }}
+                    className="h-3.5 w-3.5 rounded accent-[#0F3D5E]"
+                  />
+                </label>
+              )}
 
-                {platformId === "whop" && (
-                  <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
-                    <p className="font-semibold text-slate-900">{t.labelWhopAddons}</p>
-                    {[
-                      { key: "fraudAnd3ds", label: t.whopAddonFraud },
-                      { key: "billing", label: t.whopAddonBilling },
-                      { key: "taxRemittance", label: t.whopAddonTax },
-                      { key: "gatedApp", label: t.whopAddonApp },
-                    ].map((item) => (
-                      <label
-                        key={item.key}
-                        className="flex items-center justify-between gap-2 cursor-pointer"
-                      >
-                        <span>{item.label}</span>
-                        <input
-                          type="checkbox"
-                          checked={whopAddons[item.key as keyof typeof whopAddons]}
-                          onChange={(e) =>
-                            setWhopAddons((prev) => ({
-                              ...prev,
-                              [item.key]: e.target.checked,
-                            }))
-                          }
-                          className="h-4 w-4 rounded border-slate-300 text-emerald-600"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </section>
+              {supportsFxToggle && (
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
+                    {t.labelNonUsdPayout} {fxSurchargeTag}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={isNonUsdPayout}
+                    onChange={(e) => {
+                      setIsNonUsdPayout(e.target.checked);
+                      trackTelemetry("tool_option_changed", {
+                        option_key: "fx_spread",
+                        option_value: String(e.target.checked),
+                      });
+                    }}
+                    className="h-3.5 w-3.5 rounded accent-[#0F3D5E]"
+                  />
+                </label>
+              )}
 
-        {/* Right: Results + Live FX Conversion */}
-        <section className="lg:col-span-7 flex flex-col gap-5">
-          {/* Primary Metric Card */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm">
-            {/* Compact Toolbar: Official link + Share / Copy / Pro Report */}
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <a
-                href={platformRates[platformId]?.officialUrl || meta.officialUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-partner={platformId}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-colors"
-              >
-                {formatOpenPlatformOfficialPageBtn(locale, meta.name)}
-                <ExternalLink className="h-3 w-3" />
-              </a>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleCopyLink}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
-                >
-                  {copiedMode === "link" ? (
-                    <Check className="h-3 w-3 text-emerald-600" />
-                  ) : (
-                    <Link2 className="h-3 w-3 text-slate-400" />
-                  )}
-                  {copiedMode === "link" ? t.copiedLink : t.copyShareLink}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCopySummary}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
-                >
-                  {copiedMode === "summary" ? (
-                    <Check className="h-3 w-3 text-emerald-600" />
-                  ) : (
-                    <Copy className="h-3 w-3 text-slate-400" />
-                  )}
-                  {copiedMode === "summary" ? t.copiedSummary : t.copySummary}
-                </button>
-                <ProReportButton
-                  locale={locale}
-                  contextKey={platformId}
-                  snapshotSummary={`$${numericPrice} × ${numericSales}/mo · ${meta.shortName}`}
-                  compact
-                />
-              </div>
-            </div>
-
-            {mode === "reverse" && requiredPrice !== null && (
-              <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
-                  {t.reverseHeading} {formatCurrency(numericPrice)}
-                </p>
-                <p className="mt-1 font-mono text-3xl font-bold text-emerald-950 tabular-nums">
-                  {formatCurrency(requiredPrice)}
-                  {showLocal && (
-                    <span className="ml-2 text-base font-semibold text-emerald-700">
-                      (≈ {formatLocal(requiredPrice)})
-                    </span>
-                  )}
-                </p>
-                <p className="mt-1 text-xs text-emerald-800">
-                  {t.reverseNotePrefix} {formatCurrency(requiredPrice)} {t.reverseNoteMid}{" "}
-                  {formatCurrency(result.totalFeePerSale)} {t.reverseNoteEnd}{" "}
-                  <strong className="font-mono">{formatCurrency(result.netPerSale)}</strong>{" "}
-                  {t.perSaleSuffix}
-                  {result.monthlyFixedFee > 0 && (
-                    <span className="ml-1 font-medium text-emerald-900">
-                      ({t.fixedPlanAmortNote} {numericSales} {t.salesUnit})
-                    </span>
-                  )}
-                </p>
-              </div>
-            )}
-
-            {negativeNetAlert && (
-              <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50/90 px-3.5 py-2.5 text-xs text-rose-950">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                <div>
-                  <p className="font-bold">{negativeNetAlert.title}</p>
-                  <p className="mt-0.5 leading-relaxed text-rose-900">{negativeNetAlert.body}</p>
+              {platformId === "stripe" && (
+                <div className="space-y-1.5 rounded-[10px] bg-[#F8FAFC] p-2.5 border border-[#0B1320]/[0.06]">
+                  <p className="font-semibold text-[#0B1320]">{t.labelStripeAddons}</p>
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <span>{t.stripeAddonBilling}</span>
+                    <input
+                      type="checkbox"
+                      checked={stripeAddons.billing}
+                      onChange={(e) =>
+                        setStripeAddons((prev) => ({ ...prev, billing: e.target.checked }))
+                      }
+                      className="h-3.5 w-3.5 rounded accent-[#0F3D5E]"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <span>{t.stripeAddonTax}</span>
+                    <input
+                      type="checkbox"
+                      checked={stripeAddons.taxBasic}
+                      onChange={(e) =>
+                        setStripeAddons((prev) => ({ ...prev, taxBasic: e.target.checked }))
+                      }
+                      className="h-3.5 w-3.5 rounded accent-[#0F3D5E]"
+                    />
+                  </label>
                 </div>
-              </div>
-            )}
+              )}
 
-            {taxRatePct > 0 && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-950">
-                <span>
-                  {formatTaxBannerText(
-                    locale,
-                    taxRatePct,
-                    taxPricingMode,
-                    formatCurrency(result.buyerPaysPerSale),
-                    formatCurrency(result.taxPerSale)
-                  )}
-                </span>
-                <span className="rounded-full bg-white/90 px-2 py-0.5 font-semibold text-[11px] text-amber-900 border border-amber-200">
-                  {meta.isMoR ? t.morAutoRemitsShort : t.sellerSelfFilesShort}
-                </span>
-              </div>
-            )}
-
-            <div className="grid gap-3.5 sm:grid-cols-3">
-              <div
-                className={`rounded-xl p-4 border ${
-                  isNegativeNet
-                    ? "bg-rose-50/80 border-rose-200"
-                    : "bg-emerald-50/70 border-emerald-100"
-                }`}
-              >
-                <p
-                  className={`text-[11px] font-semibold uppercase tracking-wide ${
-                    isNegativeNet ? "text-rose-800" : "text-emerald-800"
-                  }`}
-                >
-                  {t.youKeepSale}
-                </p>
-                <p
-                  className={`mt-1 font-mono text-2xl font-extrabold tabular-nums ${
-                    isNegativeNet ? "text-rose-700" : "text-emerald-950"
-                  }`}
-                >
-                  {formatCurrency(result.netPerSale)}
-                </p>
-                {showLocal && (
-                  <p
-                    className={`font-mono text-xs font-bold tabular-nums ${
-                      isNegativeNet ? "text-rose-600" : "text-emerald-700"
-                    }`}
-                  >
-                    ≈ {formatLocal(result.netPerSale)}
-                  </p>
-                )}
-                <p
-                  className={`mt-1 text-xs tabular-nums ${
-                    isNegativeNet ? "text-rose-700" : "text-emerald-700"
-                  }`}
-                >
-                  {formatPercent(keepPct)} {t.ofWord} {formatCurrency(result.grossPerSale)}
-                </p>
-              </div>
-
-              <div className="rounded-xl bg-rose-50/70 p-4 border border-rose-100">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-800">
-                  {t.totalFeesSale}
-                </p>
-                <p className="mt-1 font-mono text-2xl font-extrabold text-rose-950 tabular-nums">
-                  {formatCurrency(result.totalFeePerSale)}
-                </p>
-                {showLocal && (
-                  <p className="font-mono text-xs font-semibold text-rose-700 tabular-nums">
-                    ≈ {formatLocal(result.totalFeePerSale)}
-                  </p>
-                )}
-                <p className="mt-1 text-xs text-rose-700 tabular-nums">
-                  {t.effectiveRate}: {formatPercent(result.effectiveRatePct)}
-                </p>
-              </div>
-
-              <div
-                className={`rounded-xl p-4 border ${
-                  result.monthlyNet <= 0
-                    ? "bg-rose-50/60 border-rose-200"
-                    : "bg-slate-100/80 border-slate-200"
-                }`}
-              >
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                  {t.monthlyNetLabel} ({numericSales} {t.salesUnit})
-                </p>
-                <p
-                  className={`mt-1 font-mono text-2xl font-extrabold tabular-nums ${
-                    result.monthlyNet <= 0 ? "text-rose-700" : "text-slate-950"
-                  }`}
-                >
-                  {formatCurrency(result.monthlyNet)}
-                </p>
-                {showLocal && (
-                  <p
-                    className={`font-mono text-xs font-bold tabular-nums ${
-                      result.monthlyNet <= 0 ? "text-rose-600" : "text-emerald-700"
-                    }`}
-                  >
-                    ≈ {formatLocal(result.monthlyNet, true)}
-                  </p>
-                )}
-                <p
-                  className={`mt-1 text-xs tabular-nums ${
-                    result.annualNet <= 0 ? "text-rose-700" : "text-slate-600"
-                  }`}
-                >
-                  {formatCurrency(result.annualNet)} {t.yrNetSuffix}
-                </p>
-              </div>
-            </div>
-
-            {/* Visual Proportion Bar */}
-            <div className="mt-5">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-600 mb-1.5">
-                <span>{t.revenueSplit}</span>
-                <span className="tabular-nums font-mono">
-                  {t.keepWord} {formatPercent(keepPct)} · {t.feesWord}{" "}
-                  {formatPercent(result.effectiveRatePct)}
-                </span>
-              </div>
-              <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  style={{ width: `${keepBarPct}%` }}
-                  className="bg-emerald-500 transition-all duration-300"
-                />
-                <div
-                  style={{ width: `${platformPct}%` }}
-                  className="bg-amber-500 transition-all duration-300"
-                />
-                <div
-                  style={{ width: `${otherFeePct}%` }}
-                  className="bg-rose-500 transition-all duration-300"
-                />
-              </div>
-              <div className="mt-2 flex flex-wrap gap-4 text-[11px] text-slate-500">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> {t.legendKeep}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> {t.legendPlatform}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> {t.legendOther}
-                </span>
-              </div>
-            </div>
-
-            {/* Tier Upgrade Alert */}
-            {result.recommendedUpgrade && (
-              <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
-                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                <div>
-                  <p className="font-semibold">{t.planTipTitle}</p>
-                  <p className="mt-0.5">{result.recommendedUpgrade}</p>
-                </div>
-              </div>
-            )}
-
-            {/* Itemized Breakdown */}
-            <div className="mt-5 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
-                    <th className="py-2 pr-3 font-semibold">{t.colFeeComp}</th>
-                    <th className="py-2 px-3 text-right font-semibold">{t.colPerSale}</th>
-                    <th className="py-2 pl-3 text-right font-semibold">{t.colMonthly}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {result.breakdown.map((line) => (
-                    <tr
-                      key={line.label}
-                      className={line.kind === "tax" ? "bg-amber-50/50" : undefined}
+              {platformId === "whop" && (
+                <div className="space-y-1.5 rounded-[10px] bg-[#F8FAFC] p-2.5 border border-[#0B1320]/[0.06]">
+                  <p className="font-semibold text-[#0B1320]">{t.labelWhopAddons}</p>
+                  {[
+                    { key: "fraudAnd3ds", label: t.whopAddonFraud },
+                    { key: "billing", label: t.whopAddonBilling },
+                    { key: "taxRemittance", label: t.whopAddonTax },
+                    { key: "gatedApp", label: t.whopAddonApp },
+                  ].map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center justify-between gap-2 cursor-pointer"
                     >
-                      <td className="py-2.5 pr-3 text-slate-700">
-                        <span className="inline-flex items-center gap-1.5">
-                          {line.kind === "tax" && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
-                              {t.taxTagBadge}
-                            </span>
-                          )}
-                          <span>{line.label}</span>
-                        </span>
-                      </td>
-                      <td
-                        className={`py-2.5 px-3 text-right font-mono tabular-nums ${
-                          line.kind === "tax" ? "text-amber-800 font-semibold" : "text-rose-700"
-                        }`}
-                      >
-                        −{formatCurrency(line.perSale)}
-                      </td>
-                      <td
-                        className={`py-2.5 pl-3 text-right font-mono tabular-nums ${
-                          line.kind === "tax" ? "text-amber-800 font-semibold" : "text-rose-700"
-                        }`}
-                      >
-                        −{formatCurrency(line.monthly)}
-                      </td>
-                    </tr>
+                      <span>{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={whopAddons[item.key as keyof typeof whopAddons]}
+                        onChange={(e) =>
+                          setWhopAddons((prev) => ({
+                            ...prev,
+                            [item.key]: e.target.checked,
+                          }))
+                        }
+                        className="h-3.5 w-3.5 rounded accent-[#0F3D5E]"
+                      />
+                    </label>
                   ))}
-                  <tr className="bg-slate-50 font-semibold">
-                    <td className="py-2.5 pr-3 text-slate-900">{t.netTakeHome}</td>
-                    <td
-                      className={`py-2.5 px-3 text-right font-mono tabular-nums ${
-                        isNegativeNet ? "text-rose-700" : "text-emerald-700"
-                      }`}
-                    >
-                      {formatCurrency(result.netPerSale)}
-                    </td>
-                    <td
-                      className={`py-2.5 pl-3 text-right font-mono tabular-nums ${
-                        result.monthlyNet <= 0 ? "text-rose-700" : "text-emerald-700"
-                      }`}
-                    >
-                      {formatCurrency(result.monthlyNet)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                </div>
+              )}
             </div>
+          )}
 
-            {result.notes.length > 0 && (
-              <ul className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600">
-                {result.notes.map((n) => (
-                  <li key={n} className="flex items-start gap-2">
-                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
-                    <span>{n}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {/* Live Tax & Fee Rate Sync Module with Refresh Tax Rates Button */}
+          {/* Default-Collapsed Single-Line Tax & Rates Accordion inside Left Rail */}
           <TaxAndRatesBox
-            variant="panel"
+            variant="sidebar"
             locale={locale}
             platformId={platformId}
             localizedHeadlines={localizedHeadlines}
@@ -1570,8 +1397,331 @@ export function PlatformCalculator({
               isMoR: meta.isMoR,
             }}
           />
+        </section>
 
-          {/* Local FX Conversion Panel when Non-USD currency is selected */}
+        {/* RIGHT COLUMN: Live Financial Statement + Revenue Split + Breakdown + Alternatives */}
+        <section className="flex flex-col gap-4 min-w-0">
+          <div className="ledger-card p-4 sm:p-5 space-y-4">
+            {/* Slim Top Utility Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#0B1320]/[0.08] pb-3">
+              <div className="text-xs font-semibold text-[#475569] fin-num">
+                <span className="text-[#0B1320]">{meta.shortName}</span> · {numericSales}{" "}
+                {t.salesUnit} · {formatCurrency(result.monthlyGross)}
+                {t.moSuffix}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-track-action="copy_share"
+                  onClick={handleCopyLink}
+                  className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-[#0B1320]/10 bg-[#F8FAFC] px-2.5 text-[11px] font-semibold text-[#475569] hover:border-[#0F3D5E]/40 hover:text-[#0F3D5E] transition-colors"
+                >
+                  {copiedMode === "link" ? (
+                    <Check className="h-3 w-3 text-[#047857]" />
+                  ) : (
+                    <Link2 className="h-3 w-3 text-[#64748B]" />
+                  )}
+                  {copiedMode === "link" ? t.copiedLink : t.copyShareLink}
+                </button>
+                <button
+                  type="button"
+                  data-track-action="copy_summary"
+                  onClick={handleCopySummary}
+                  className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-[#0B1320]/10 bg-[#F8FAFC] px-2.5 text-[11px] font-semibold text-[#475569] hover:border-[#0F3D5E]/40 hover:text-[#0F3D5E] transition-colors"
+                >
+                  {copiedMode === "summary" ? (
+                    <Check className="h-3 w-3 text-[#047857]" />
+                  ) : (
+                    <Copy className="h-3 w-3 text-[#64748B]" />
+                  )}
+                  {copiedMode === "summary" ? t.copiedSummary : t.copySummary}
+                </button>
+              </div>
+            </div>
+
+            {mode === "reverse" && requiredPrice !== null && (
+              <div className="rounded-[12px] border border-[#047857]/25 bg-[#ECFDF5] p-3.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#047857]">
+                  {t.reverseHeading} {formatCurrency(numericPrice)}
+                </p>
+                <p className="mt-0.5 fin-num text-2xl font-bold text-[#0B1320]">
+                  {formatCurrency(requiredPrice)}
+                  {showLocal && (
+                    <span className="ml-2 text-sm font-semibold text-[#047857]">
+                      (≈ {formatLocal(requiredPrice)})
+                    </span>
+                  )}
+                </p>
+                <p className="mt-1 text-xs text-[#475569]">
+                  {t.reverseNotePrefix} {formatCurrency(requiredPrice)} {t.reverseNoteMid}{" "}
+                  {formatCurrency(result.totalFeePerSale)} {t.reverseNoteEnd}{" "}
+                  <strong className="fin-num text-[#0B1320]">
+                    {formatCurrency(result.netPerSale)}
+                  </strong>{" "}
+                  {t.perSaleSuffix}
+                  {result.monthlyFixedFee > 0 && (
+                    <span className="ml-1 font-medium text-[#0F3D5E]">
+                      ({t.fixedPlanAmortNote} {numericSales} {t.salesUnit})
+                    </span>
+                  )}
+                </p>
+              </div>
+            )}
+
+            {negativeNetAlert && (
+              <div className="flex items-start gap-2 rounded-[12px] border border-[#BE123C]/25 bg-[#FFF1F2] px-3 py-2 text-xs text-[#BE123C]">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <div>
+                  <p className="font-bold">{negativeNetAlert.title}</p>
+                  <p className="mt-0.5 text-[#475569]">{negativeNetAlert.body}</p>
+                </div>
+              </div>
+            )}
+
+            {taxRatePct > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#B45309]/20 bg-[#FFFBEB] px-3 py-2 text-xs text-[#B45309]">
+                <span>
+                  {formatTaxBannerText(
+                    locale,
+                    taxRatePct,
+                    taxPricingMode,
+                    formatCurrency(result.buyerPaysPerSale),
+                    formatCurrency(result.taxPerSale)
+                  )}
+                </span>
+                <span className="rounded bg-white px-2 py-0.5 font-semibold text-[10px] text-[#B45309] border border-[#B45309]/25">
+                  {meta.isMoR ? t.morAutoRemitsShort : t.sellerSelfFilesShort}
+                </span>
+              </div>
+            )}
+
+            {/* 3-Column Financial KPI Strip */}
+            <div className="grid gap-3 sm:grid-cols-3">
+              {/* NET / SALE */}
+              <div
+                className={`rounded-[12px] p-3.5 border ${
+                  isNegativeNet
+                    ? "bg-[#FFF1F2] border-[#BE123C]/15"
+                    : "bg-[#ECFDF5]/85 border-[#047857]/15"
+                }`}
+              >
+                <p
+                  className={`text-[10px] font-bold uppercase tracking-wider ${
+                    isNegativeNet ? "text-[#BE123C]" : "text-[#047857]"
+                  }`}
+                >
+                  {t.youKeepSale}
+                </p>
+                <p
+                  className={`mt-1 fin-num text-[26px] leading-none font-bold ${
+                    isNegativeNet ? "text-[#BE123C]" : "text-[#0B1320]"
+                  }`}
+                >
+                  {netParts.main}
+                  <span className="text-base font-medium text-[#64748B]">{netParts.cents}</span>
+                </p>
+                {showLocal && (
+                  <p className="mt-0.5 fin-num text-[11px] font-semibold text-[#047857]">
+                    ≈ {formatLocal(result.netPerSale)}
+                  </p>
+                )}
+                <p className="mt-1.5 fin-num text-[11px] font-medium text-[#047857]">
+                  {formatPercent(keepPct)} {t.ofWord} {formatCurrency(result.grossPerSale)}
+                </p>
+              </div>
+
+              {/* TOTAL FEE / SALE */}
+              <div className="rounded-[12px] bg-[#FFF1F2]/85 p-3.5 border border-[#BE123C]/15">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#BE123C]">
+                  {t.totalFeesSale}
+                </p>
+                <p className="mt-1 fin-num text-[26px] leading-none font-bold text-[#BE123C]">
+                  −{feeParts.main}
+                  <span className="text-base font-medium text-[#BE123C]/70">{feeParts.cents}</span>
+                </p>
+                {showLocal && (
+                  <p className="mt-0.5 fin-num text-[11px] font-medium text-[#BE123C]/80">
+                    ≈ −{formatLocal(result.totalFeePerSale)}
+                  </p>
+                )}
+                <p className="mt-1.5 fin-num text-[11px] font-medium text-[#BE123C]">
+                  {t.effectiveRate}: {formatPercent(result.effectiveRatePct)}
+                </p>
+              </div>
+
+              {/* MONTHLY NET */}
+              <div className="rounded-[12px] bg-white p-3.5 border border-[#0B1320]/[0.08] border-t-[3px] border-t-[#0F3D5E]">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] truncate">
+                  {t.monthlyNetLabel} ({numericSales} {t.salesUnit})
+                </p>
+                <p
+                  className={`mt-1 fin-num text-[26px] leading-none font-bold ${
+                    result.monthlyNet <= 0 ? "text-[#BE123C]" : "text-[#0B1320]"
+                  }`}
+                >
+                  {monthlyParts.main}
+                  <span className="text-base font-medium text-[#64748B]">
+                    {monthlyParts.cents}
+                  </span>
+                </p>
+                {showLocal && (
+                  <p className="mt-0.5 fin-num text-[11px] font-semibold text-[#0F3D5E]">
+                    ≈ {formatLocal(result.monthlyNet, true)}
+                  </p>
+                )}
+                <p className="mt-1.5 fin-num text-[11px] font-medium text-[#64748B]">
+                  {formatCurrency(result.annualNet)} {t.yrNetSuffix}
+                </p>
+              </div>
+            </div>
+
+            {/* Slim 8px Revenue Split Proportion Bar */}
+            <div>
+              <div className="flex items-center justify-between text-[11px] font-semibold text-[#475569] mb-1.5">
+                <span>{t.revenueSplit}</span>
+                <span className="fin-num">
+                  {t.keepWord} {formatPercent(keepPct)} · {t.feesWord}{" "}
+                  {formatPercent(result.effectiveRatePct)}
+                </span>
+              </div>
+              <div className="flex h-2 w-full overflow-hidden rounded-full bg-[#EEF2F6]">
+                <div
+                  style={{ width: `${keepBarPct}%` }}
+                  className="bg-[#047857] transition-all duration-300"
+                />
+                <div
+                  style={{ width: `${platformPct}%` }}
+                  className="bg-[#B45309] transition-all duration-300"
+                />
+                <div
+                  style={{ width: `${otherFeePct}%` }}
+                  className="bg-[#BE123C] transition-all duration-300"
+                />
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-4 text-[11px] text-[#64748B]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#047857]" /> {t.legendKeep}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#B45309]" /> {t.legendPlatform}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#BE123C]" /> {t.legendOther}
+                </span>
+              </div>
+            </div>
+
+            {result.recommendedUpgrade && (
+              <div className="flex items-start gap-2 rounded-[10px] border border-[#B45309]/25 bg-[#FFFBEB] p-3 text-xs text-[#0B1320]">
+                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B45309]" />
+                <div>
+                  <p className="font-bold text-[#B45309]">{t.planTipTitle}</p>
+                  <p className="mt-0.5 text-[#475569]">{result.recommendedUpgrade}</p>
+                </div>
+              </div>
+            )}
+
+            {/* Itemized Fee Breakdown Ledger Table */}
+            <div className="overflow-x-auto rounded-[12px] border border-[#0B1320]/[0.08]">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#0B1320]/[0.08] bg-[#EEF2F6]/55 text-[11px] uppercase tracking-wider text-[#64748B]">
+                    <th className="py-2 pl-3.5 pr-3 font-semibold">{t.colFeeComp}</th>
+                    <th className="py-2 px-3 text-right font-semibold">{t.colPerSale}</th>
+                    <th className="py-2 pl-3 pr-3.5 text-right font-semibold">{t.colMonthly}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#0B1320]/[0.06]">
+                  {result.breakdown.map((line) => (
+                    <tr
+                      key={line.label}
+                      className={line.kind === "tax" ? "bg-[#FFFBEB]/60" : undefined}
+                    >
+                      <td className="py-2 pl-3.5 pr-3 text-xs sm:text-sm text-[#475569]">
+                        <span className="inline-flex items-center gap-1.5">
+                          {line.kind === "tax" && (
+                            <span className="rounded bg-[#FFFBEB] border border-[#B45309]/25 px-1.5 py-0.5 text-[9px] font-bold text-[#B45309]">
+                              {t.taxTagBadge}
+                            </span>
+                          )}
+                          <span>{line.label}</span>
+                        </span>
+                      </td>
+                      <td
+                        className={`py-2 px-3 text-right fin-num text-xs sm:text-sm ${
+                          line.kind === "tax" ? "text-[#B45309] font-semibold" : "text-[#BE123C]"
+                        }`}
+                      >
+                        −{formatCurrency(line.perSale)}
+                      </td>
+                      <td
+                        className={`py-2 pl-3 pr-3.5 text-right fin-num text-xs sm:text-sm ${
+                          line.kind === "tax" ? "text-[#B45309] font-semibold" : "text-[#BE123C]"
+                        }`}
+                      >
+                        −{formatCurrency(line.monthly)}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="bg-[#F8FAFC] font-bold">
+                    <td className="py-2.5 pl-3.5 pr-3 text-xs sm:text-sm text-[#0B1320]">
+                      {t.netTakeHome}
+                    </td>
+                    <td
+                      className={`py-2.5 px-3 text-right fin-num text-xs sm:text-sm ${
+                        isNegativeNet ? "text-[#BE123C]" : "text-[#047857]"
+                      }`}
+                    >
+                      {formatCurrency(result.netPerSale)}
+                    </td>
+                    <td
+                      className={`py-2.5 pl-3 pr-3.5 text-right fin-num text-xs sm:text-sm ${
+                        result.monthlyNet <= 0 ? "text-[#BE123C]" : "text-[#047857]"
+                      }`}
+                    >
+                      {formatCurrency(result.monthlyNet)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {result.notes.length > 0 && (
+              <div className="space-y-1 border-t border-[#0B1320]/[0.06] pt-2.5 text-[11px] text-[#64748B]">
+                {result.notes.map((n) => (
+                  <p key={n} className="flex items-start gap-1.5">
+                    <Info className="mt-0.5 h-3 w-3 shrink-0 text-[#94A3B8]" />
+                    <span>{n}</span>
+                  </p>
+                ))}
+                <p className="pt-0.5">
+                  <a
+                    href={platformRates[platformId]?.officialUrl || meta.officialUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-partner={platformId}
+                    data-track-placement="breakdown_source"
+                    className="inline-flex items-center gap-0.5 font-medium text-[#0F3D5E] hover:underline"
+                  >
+                    {meta.name} {t.officialPricingLabel}
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                </p>
+              </div>
+            )}
+
+            {/* Contextual PRO Report Anchor */}
+            <ProReportButton
+              locale={locale}
+              contextKey={platformId}
+              variant="contextual"
+              triggerPlacement="breakdown_bar"
+              snapshotSummary={`$${numericPrice} × ${numericSales}/mo · ${meta.shortName}`}
+            />
+          </div>
+
+          {/* Local FX Conversion Panel when Non-USD currency selected */}
           {showLocal && (
             <CurrencyConverterBox
               variant="panel"
@@ -1585,95 +1735,88 @@ export function PlatformCalculator({
             />
           )}
 
-          {/* Switch & Save Box */}
+          {/* Lower-Fee Alternatives Strip */}
           {alternatives.length > 0 && (
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
+            <div className="ledger-card p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <TrendingDown className="h-4 w-4 text-emerald-600" />
-                  <h2 className="text-sm font-bold text-slate-900">
+                <div className="flex items-center gap-1.5">
+                  <TrendingDown className="h-4 w-4 text-[#047857]" />
+                  <h2 className="text-sm font-bold text-[#0B1320]">
                     {t.cheaperAltsTitle} ({formatCurrency(result.monthlyGross)}
                     {t.moSuffix})
                   </h2>
                 </div>
                 <Link
                   href={lp("/#compare-all")}
-                  className="text-xs font-semibold text-emerald-700 hover:underline whitespace-nowrap"
+                  className="text-xs font-semibold text-[#0F3D5E] hover:underline shrink-0"
                 >
                   {t.all15Link}
                 </Link>
               </div>
-              <div className="mt-3 divide-y divide-slate-100">
+
+              <div className="grid gap-2.5 sm:grid-cols-3">
                 {alternatives.map(({ alt, meta: altMeta, annualDiff, cross }) => {
+                  const tierBadge = localizeTierLabel(alt.appliedTierLabel, locale);
                   const altHref = buildCalcHref(`/${altMeta.slug}`, carryParams);
+                  const officialHref =
+                    platformRates[alt.platformId]?.officialUrl || altMeta.officialUrl;
                   return (
                     <div
                       key={alt.platformId}
-                      className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col justify-between rounded-[12px] border border-[#0B1320]/[0.08] bg-[#F8FAFC] p-3 space-y-2"
                     >
                       <div>
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex items-center justify-between gap-1.5">
                           <Link
                             href={altHref}
-                            className="text-sm font-semibold text-slate-900 hover:text-emerald-700 hover:underline"
+                            aria-label={formatOpenPlatformCalcAria(locale, altMeta.name)}
+                            className="text-xs font-bold text-[#0B1320] hover:text-[#0F3D5E] hover:underline truncate"
                           >
-                            {altMeta.name}
+                            {altMeta.shortName}
                           </Link>
-                          {altMeta.isMoR ? (
-                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                              {t.morBadgeShort}
-                            </span>
-                          ) : (
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                              {t.selfTaxBadgeShort}
-                            </span>
-                          )}
-                          {alt.appliedTierLabel && (
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                              {localizeTierLabel(alt.appliedTierLabel, locale)}
-                            </span>
-                          )}
+                          <span className="fin-num text-[11px] font-bold text-[#047857] shrink-0">
+                            +{formatCurrency(annualDiff)}
+                            {t.yrSuffix}
+                          </span>
                         </div>
-                        <p className="text-xs text-slate-500">
-                          {t.effectiveRate}: {formatPercent(alt.effectiveRatePct)} ·{" "}
-                          {t.netWordShort} {formatCurrency(alt.monthlyNet)}
-                          {t.moSuffix}
-                          {showLocal && ` (≈ ${formatLocal(alt.monthlyNet, true)})`}
+                        <p className="mt-0.5 fin-num text-[11px] text-[#64748B]">
+                          {formatPercent(alt.effectiveRatePct)}
+                          {tierBadge ? ` · ${tierBadge}` : ""}
                         </p>
-                        {cross.hasCrossover && cross.crossoverSales && cross.crossoverMonthlyGross && (
-                          <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-800">
-                            <TrendingUp className="h-3 w-3 text-emerald-600 shrink-0" />
-                            {formatAltBreakEvenText(
-                              locale,
-                              cross.crossoverSales,
-                              formatCurrency(cross.crossoverMonthlyGross)
-                            )}
-                          </p>
-                        )}
+                        {cross.hasCrossover &&
+                          cross.crossoverSales &&
+                          cross.crossoverMonthlyGross && (
+                            <p className="mt-1 inline-flex items-start gap-1 text-[10px] leading-snug text-[#475569]">
+                              <TrendingUp className="mt-0.5 h-3 w-3 shrink-0 text-[#B45309]" />
+                              <span>
+                                {formatAltBreakEvenText(
+                                  locale,
+                                  cross.crossoverSales,
+                                  formatCurrency(cross.crossoverMonthlyGross)
+                                )}
+                              </span>
+                            </p>
+                          )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 font-mono text-xs font-bold text-emerald-800 tabular-nums">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          {t.saveYrPrefix} {formatCurrency(annualDiff)}
-                          {t.yrSuffix}
-                        </span>
+                      <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-[#0B1320]/[0.06] text-[11px] font-semibold">
+                        <Link
+                          href={altHref}
+                          className="inline-flex items-center gap-0.5 text-[#0F3D5E] hover:underline"
+                        >
+                          {t.kpiCalcLink}
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
                         <a
-                          href={platformRates[alt.platformId]?.officialUrl || altMeta.officialUrl}
+                          href={officialHref}
                           target="_blank"
                           rel="noopener noreferrer"
                           data-partner={alt.platformId}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50/90 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-colors whitespace-nowrap"
+                          data-track-placement="alternatives"
+                          className="inline-flex items-center gap-0.5 text-[#64748B] hover:text-[#0F3D5E]"
                         >
                           {formatTryAltCta(locale, altMeta.shortName)}
-                          <ArrowUpRight className="h-3 w-3 shrink-0" />
+                          <ArrowUpRight className="h-3 w-3" />
                         </a>
-                        <Link
-                          href={altHref}
-                          className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-emerald-700 transition-colors"
-                          aria-label={formatOpenPlatformCalcAria(locale, altMeta.name)}
-                        >
-                          <ArrowRight className="h-4 w-4" />
-                        </Link>
                       </div>
                     </div>
                   );

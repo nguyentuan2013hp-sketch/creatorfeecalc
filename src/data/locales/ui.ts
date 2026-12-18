@@ -497,7 +497,7 @@ export const UI_COPY: Record<Locale, UiCopyShape> = {
     feeCalcSuffix: "Fee Calculator",
     calcPayoutCta: "Open calculator",
     officialPricingLabel: "Official pricing",
-    h2hTitle: "9 Head-to-Head Fee Comparisons",
+    h2hTitle: "13 Head-to-Head Fee Comparisons",
     h2hSub: "Put two competing platforms side by side at your exact monthly revenue.",
     compareSideBySide: "Compare side by side",
 
@@ -865,7 +865,7 @@ export const UI_COPY: Record<Locale, UiCopyShape> = {
     feeCalcSuffix: "费率计算器",
     calcPayoutCta: "进入精算",
     officialPricingLabel: "官方费率页",
-    h2hTitle: "9 组热门平台两两对决",
+    h2hTitle: "13 组热门平台两两对决",
     h2hSub: "输入你的真实客单价与月销量，直接看两家谁每年帮你多留钱。",
     compareSideBySide: "进入对决测算",
 
@@ -1232,7 +1232,7 @@ export const UI_COPY: Record<Locale, UiCopyShape> = {
     feeCalcSuffix: "Calculadora de Tarifas",
     calcPayoutCta: "Abrir calculadora",
     officialPricingLabel: "Tarifas oficiales",
-    h2hTitle: "9 Comparativas Directas de Comisiones",
+    h2hTitle: "13 Comparativas Directas de Comisiones",
     h2hSub: "Enfrenta dos plataformas competidoras con tu facturación mensual exacta.",
     compareSideBySide: "Comparar lado a lado",
 
@@ -1600,7 +1600,7 @@ export const UI_COPY: Record<Locale, UiCopyShape> = {
     feeCalcSuffix: "手数料計算機",
     calcPayoutCta: "詳細を計算",
     officialPricingLabel: "公式料金ページ",
-    h2hTitle: "人気サービス 2社徹底比較（9組）",
+    h2hTitle: "人気サービス 2社徹底比較（13組）",
     h2hSub: "あなたの実際の月商で2社を並べ、年間手取りの差額を正確に算出します。",
     compareSideBySide: "比較計算を開く",
 
@@ -1967,7 +1967,7 @@ export const UI_COPY: Record<Locale, UiCopyShape> = {
     feeCalcSuffix: "Gebührenrechner",
     calcPayoutCta: "Rechner öffnen",
     officialPricingLabel: "Offizielle Preise",
-    h2hTitle: "9 Direkte Plattform-Vergleiche",
+    h2hTitle: "13 Direkte Plattform-Vergleiche",
     h2hSub: "Vergleichen Sie zwei Anbieter direkt mit Ihrem exakten Monatsumsatz.",
     compareSideBySide: "Direkt vergleichen",
 
@@ -2334,7 +2334,7 @@ export const UI_COPY: Record<Locale, UiCopyShape> = {
     feeCalcSuffix: "Calculateur de Frais",
     calcPayoutCta: "Ouvrir le calculateur",
     officialPricingLabel: "Tarifs officiels",
-    h2hTitle: "9 Comparatifs Directs Face-à-Face",
+    h2hTitle: "13 Comparatifs Directs Face-à-Face",
     h2hSub: "Comparez deux plateformes concurrentes sur votre chiffre d'affaires mensuel exact.",
     compareSideBySide: "Comparer côte à côte",
 
@@ -2702,7 +2702,7 @@ export const UI_COPY: Record<Locale, UiCopyShape> = {
     feeCalcSuffix: "Calculadora de Taxas",
     calcPayoutCta: "Abrir calculadora",
     officialPricingLabel: "Preços oficiais",
-    h2hTitle: "9 Comparativos Diretos de Taxas",
+    h2hTitle: "13 Comparativos Diretos de Taxas",
     h2hSub: "Coloque duas plataformas concorrentes lado a lado com sua receita mensal exata.",
     compareSideBySide: "Comparar lado a lado",
 

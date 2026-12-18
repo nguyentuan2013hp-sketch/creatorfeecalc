@@ -108,7 +108,7 @@ export function LocaleRootLayout({
           src="https://www.googletagmanager.com/gtag/js?id=G-PKD1TY5QPK"
         />
       </head>
-      <body className="min-h-screen flex flex-col font-sans bg-slate-50 text-slate-900">
+      <body className="min-h-screen flex flex-col font-sans bg-[#F5F7FA] text-[#0B1320]">
         <LanguageProvider initialLocale={locale} uiCopy={UI_COPY[locale]}>
           <CurrencyProvider>
             <RatesProvider>
