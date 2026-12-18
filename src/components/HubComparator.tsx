@@ -107,7 +107,7 @@ const PRO_CONTEXTUAL_LABELS: Record<Locale, (amt: string) => string> = {
   zh: (amt) => `财税与 FX 报表 (${amt})`,
   es: (amt) => `Auditoría FX (${amt})`,
   ja: (amt) => `税務・FXレポート (${amt})`,
-  de: (amt) => `Steuer- & FX-Audit (${amt})`,
+  de: (amt) => `FX-Audit (${amt})`,
   fr: (amt) => `Audit fiscal & FX (${amt})`,
   pt: (amt) => `Relatório FX (${amt})`,
 };

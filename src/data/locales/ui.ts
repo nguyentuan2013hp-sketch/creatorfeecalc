@@ -1893,7 +1893,7 @@ export const UI_COPY: Record<Locale, UiCopyShape> = {
     monthlyGross: "Monatsbrutto",
     annualGross: "Jahresbrutto",
     productPrice: "Produktpreis (USD)",
-    monthlySales: "Bestellungen / Monat",
+    monthlySales: "Bestellungen/Mo.",
     buyerPayment: "Zahlungsart",
     card: "Karte / Apple Pay",
     mixed: "Karte + PayPal",

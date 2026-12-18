@@ -238,14 +238,14 @@ export function Header() {
             {openMenu === "platforms" && (
               <div
                 data-nav-platforms-menu="1"
-                className="absolute left-1/2 top-full mt-2 w-[660px] max-w-[92vw] -translate-x-1/2 rounded-[16px] border border-[#0B1320]/10 bg-white p-4 shadow-xl"
+                className="absolute left-1/2 top-full mt-2 w-[730px] max-w-[94vw] -translate-x-1/2 rounded-[16px] border border-[#0B1320]/10 bg-white p-4 shadow-xl"
               >
                 <div className="grid grid-cols-3 gap-4">
                   {/* Column 1: MoR (6) */}
                   <div>
-                    <p className="mb-2 flex items-center gap-1.5 px-2 text-[11px] font-bold uppercase tracking-wider text-[#047857]">
+                    <p className="mb-2 flex items-center gap-1.5 px-2 text-[10.5px] font-bold uppercase tracking-wider text-[#047857] whitespace-nowrap">
                       <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                      {labels.morGroup}
+                      <span>{labels.morGroup}</span>
                     </p>
                     <ul className="space-y-0.5">
                       {MOR_IDS.map((id) => {
@@ -274,7 +274,7 @@ export function Header() {
 
                   {/* Column 2: Creator & Membership (7) */}
                   <div>
-                    <p className="mb-2 px-2 text-[11px] font-bold uppercase tracking-wider text-[#475569]">
+                    <p className="mb-2 px-2 text-[10.5px] font-bold uppercase tracking-wider text-[#475569] whitespace-nowrap">
                       {labels.creatorGroup}
                     </p>
                     <ul className="space-y-0.5">
@@ -305,7 +305,7 @@ export function Header() {
                   {/* Column 3: Direct Processors (2) + Quick Hub Link */}
                   <div className="flex flex-col justify-between">
                     <div>
-                      <p className="mb-2 px-2 text-[11px] font-bold uppercase tracking-wider text-[#475569]">
+                      <p className="mb-2 px-2 text-[10.5px] font-bold uppercase tracking-wider text-[#475569] whitespace-nowrap">
                         {labels.directGroup}
                       </p>
                       <ul className="space-y-0.5">

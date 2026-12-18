@@ -66,6 +66,19 @@ interface Props {
   localizedHeadlines?: Partial<Record<PlatformId, string>>;
 }
 
+const MOBILE_SHORT_LABELS: Record<
+  Locale,
+  { price: string; targetNet: string; volume: string }
+> = {
+  en: { price: "Price (USD)", targetNet: "Target Net", volume: "Monthly Orders" },
+  zh: { price: "单价 (USD)", targetNet: "目标净到手", volume: "月订单数" },
+  es: { price: "Precio (USD)", targetNet: "Neto Obj.", volume: "Pedidos/Mes" },
+  ja: { price: "価格 (USD)", targetNet: "目標手取り", volume: "月間件数" },
+  de: { price: "Preis (USD)", targetNet: "Ziel-Netto", volume: "Orders/Mo." },
+  fr: { price: "Prix (USD)", targetNet: "Net Cible", volume: "Ventes/Mois" },
+  pt: { price: "Preço (USD)", targetNet: "Líq. Alvo", volume: "Pedidos/Mês" },
+};
+
 function splitCurrencyParts(formatted: string): { main: string; cents: string } {
   const dotIdx = formatted.lastIndexOf(".");
   if (dotIdx > 0 && dotIdx >= formatted.length - 4) {
@@ -761,7 +774,14 @@ export function PlatformCalculator({
                   htmlFor="calc-price"
                   className="block truncate text-[11px] font-semibold uppercase tracking-wide text-[#475569]"
                 >
-                  {mode === "forward" ? t.labelForwardPrice : t.labelReversePrice}
+                  <span className="lg:hidden">
+                    {mode === "forward"
+                      ? (MOBILE_SHORT_LABELS[locale] ?? MOBILE_SHORT_LABELS.en).price
+                      : (MOBILE_SHORT_LABELS[locale] ?? MOBILE_SHORT_LABELS.en).targetNet}
+                  </span>
+                  <span className="hidden lg:inline">
+                    {mode === "forward" ? t.labelForwardPrice : t.labelReversePrice}
+                  </span>
                 </label>
                 {showLocal && (
                   <button
@@ -895,7 +915,10 @@ export function PlatformCalculator({
                 htmlFor="calc-sales"
                 className="block truncate text-[11px] font-semibold uppercase tracking-wide text-[#475569]"
               >
-                {t.labelMonthlyVolume}
+                <span className="lg:hidden">
+                  {(MOBILE_SHORT_LABELS[locale] ?? MOBILE_SHORT_LABELS.en).volume}
+                </span>
+                <span className="hidden lg:inline">{t.labelMonthlyVolume}</span>
               </label>
               <input
                 id="calc-sales"
