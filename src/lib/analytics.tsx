@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   CONSENT_CHANGE_EVENT,
   getStoredConsent,
+  isEuLikeVisitor,
   type ConsentChoice,
 } from "@/lib/consent";
 import type { AdsConfig } from "@/lib/monetization";
@@ -501,11 +502,19 @@ function injectGtmAndGa4(measurementId: string, gtmId?: string) {
   }
 }
 
+function isClarityAllowed(): boolean {
+  const stored = getStoredConsent();
+  if (stored === "denied") return false;
+  if (stored === "granted") return true;
+  const lang = typeof document !== "undefined" ? document.documentElement.lang || "en" : "en";
+  return !isEuLikeVisitor(lang);
+}
+
 function injectClarity(projectId: string) {
   if (isLocalOrSmokeEnv()) return;
   const id = projectId.trim();
   if (!id || document.getElementById("cfc-clarity-script")) return;
-  if (getStoredConsent() !== "granted") return;
+  if (!isClarityAllowed()) return;
 
   const s = document.createElement("script");
   s.id = "cfc-clarity-script";
@@ -568,7 +577,7 @@ export function AnalyticsAndAffiliates() {
           if (cfg.analytics?.gaMeasurementId || cfg.analytics?.gtmContainerId) {
             injectGtmAndGa4(cfg.analytics.gaMeasurementId || "", cfg.analytics.gtmContainerId);
           }
-          if (cfg.analytics?.clarityProjectId && getStoredConsent() === "granted") {
+          if (cfg.analytics?.clarityProjectId && isClarityAllowed()) {
             injectClarity(cfg.analytics.clarityProjectId);
           }
           applyAffiliateRewrites(cfg.affiliateUrls);
