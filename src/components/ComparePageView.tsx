@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  Calculator,
   CheckCircle2,
   ChevronRight,
   ExternalLink,
@@ -254,6 +255,115 @@ export function ComparePageView({
           );
         })}
       </section>
+
+      {/* Independent Reproducible Worked Example (EN GEO Ledger Module) */}
+      {locale === "en" && comp.workedExample && (
+        <section
+          id="worked-example"
+          data-seo-zone="worked-example"
+          className="ledger-card p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Calculator className="h-4 w-4 text-[#0F3D5E] shrink-0" />
+              <h2 className="text-base sm:text-lg font-bold text-[#0B1320]">
+                {comp.workedExample.heading}
+              </h2>
+            </div>
+            <span className="rounded bg-[#EEF2F6] px-2.5 py-1 font-mono text-[11px] font-medium text-[#475569]">
+              Fee schedules verified {comp.workedExample.verifiedDate}
+            </span>
+          </div>
+
+          <p className="text-xs sm:text-sm leading-relaxed text-[#475569]">
+            <strong className="font-semibold text-[#0B1320]">
+              {comp.workedExample.heading}.
+            </strong>{" "}
+            {comp.workedExample.summary}
+          </p>
+
+          <div className="overflow-x-auto rounded-[12px] border border-[#0B1320]/[0.08]">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-[#0B1320]/[0.08] bg-[#EEF2F6]/55 text-[11px] uppercase tracking-wider text-[#64748B]">
+                  <th className="py-2.5 pl-4 pr-3 font-semibold">Plan</th>
+                  <th className="py-2.5 px-3 font-semibold">Modeled Fee Schedule</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Gross (50 × $19)</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Est. Fees</th>
+                  <th className="py-2.5 pl-3 pr-4 font-semibold text-right">Est. Proceeds</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#0B1320]/[0.06]">
+                {comp.workedExample.rows.map((row) => (
+                  <tr
+                    key={row.plan}
+                    className={
+                      row.highlight
+                        ? "bg-[#ECFDF5]/45 hover:bg-[#ECFDF5]/70 transition-colors"
+                        : "hover:bg-[#F8FAFC] transition-colors"
+                    }
+                  >
+                    <td className="py-2.5 pl-4 pr-3 font-semibold text-[#0B1320] whitespace-nowrap">
+                      {row.plan}
+                    </td>
+                    <td className="py-2.5 px-3 text-[#475569]">{row.modeledRate}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#475569]">
+                      {row.grossSales}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#64748B]">
+                      {row.estimatedFees}
+                    </td>
+                    <td
+                      className={`py-2.5 pl-3 pr-4 text-right font-mono tabular-nums font-bold ${
+                        row.highlight ? "text-[#047857]" : "text-[#0B1320]"
+                      }`}
+                    >
+                      {row.estimatedProceeds}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-[12px] border border-[#0B1320]/[0.08] bg-[#F8FAFC] p-3.5 space-y-1">
+              <h3 className="text-xs sm:text-sm font-bold text-[#0B1320]">
+                {comp.workedExample.roundingTitle}
+              </h3>
+              <p className="text-xs leading-relaxed text-[#475569]">
+                {comp.workedExample.roundingBody}
+              </p>
+            </div>
+            <div className="rounded-[12px] border border-[#0B1320]/[0.08] bg-[#F8FAFC] p-3.5 space-y-1">
+              <h3 className="text-xs sm:text-sm font-bold text-[#0B1320]">
+                {comp.workedExample.taxTitle}
+              </h3>
+              <p className="text-xs leading-relaxed text-[#475569]">
+                {comp.workedExample.taxBody}
+              </p>
+            </div>
+          </div>
+
+          {comp.workedExample.sources.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t border-[#0B1320]/[0.06] text-xs text-[#64748B]">
+              <span className="font-semibold text-[#475569]">Official references:</span>
+              {comp.workedExample.sources.map((src) => (
+                <a
+                  key={src.url}
+                  href={src.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-[#0F3D5E] hover:underline"
+                >
+                  {src.label}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 2-Column FAQs */}
       <section data-seo-zone="faq" className="space-y-3.5">

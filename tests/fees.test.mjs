@@ -1782,3 +1782,42 @@ test("E2E atomic-release.sh: zero-downtime legacy rollback on old Nginx root + c
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test("gumroad-vs-payhip EN GEO worked example, verdict boundaries, and 4 direct-answer FAQs stay accurate", () => {
+  const comp = COMPARISONS.find((c) => c.slug === "gumroad-vs-payhip");
+  assert.ok(comp, "Missing gumroad-vs-payhip comparison");
+  // Calculator defaults must remain 50 x $29
+  assert.equal(comp.defaultPrice, 29);
+  assert.equal(comp.defaultSales, 50);
+
+  // Narrowed verdict without overbroad universal claim
+  assert.equal(comp.verdictSummary.includes("wins on price at every single revenue level"), false);
+  assert.ok(comp.verdictSummary.includes("966.67"));
+
+  // Reproducible 50 x $19 worked example
+  assert.ok(comp.workedExample, "Missing workedExample on gumroad-vs-payhip");
+  assert.equal(comp.workedExample.verifiedDate, FEE_SCHEDULE_VERIFIED_DATE);
+  assert.equal(comp.workedExample.heading, "Worked example: 50 sales at $19");
+  assert.ok(comp.workedExample.summary.includes("$787.50 on Gumroad Direct"));
+  assert.ok(comp.workedExample.summary.includes("$665.00 on Gumroad Discover"));
+  assert.ok(comp.workedExample.summary.includes("$860.00 / $859.50 / $808.50"));
+  assert.ok(comp.workedExample.roundingBody.includes("$0.05"));
+  assert.ok(comp.workedExample.taxBody.includes("Merchant of Record"));
+  assert.equal(comp.workedExample.rows.length, 5);
+
+  // Verify the 4 newly added direct-answer FAQs exist on EN comparison (and flow into FAQPage JSON-LD)
+  const expectedQuestions = [
+    "How much do I keep from 50 direct sales at $19?",
+    "When does Payhip Plus cost less than Free?",
+    "How is a Merchant of Record different from a payment processor?",
+    "What assumptions does CreatorFeeCalc use?",
+  ];
+  for (const q of expectedQuestions) {
+    assert.ok(
+      comp.faqs.some((f) => f.question === q && f.answer.length > 40),
+      `Missing GEO FAQ question: ${q}`
+    );
+  }
+  assert.equal(comp.faqs.length, 6);
+});
+

@@ -1,6 +1,27 @@
 import type { PlatformId } from "@/lib/fees";
 import type { PlatformFaq } from "./platforms";
 
+export interface ComparisonWorkedExampleRow {
+  plan: string;
+  modeledRate: string;
+  grossSales: string;
+  estimatedFees: string;
+  estimatedProceeds: string;
+  highlight?: boolean;
+}
+
+export interface ComparisonWorkedExample {
+  heading: string;
+  verifiedDate: string;
+  summary: string;
+  rows: ComparisonWorkedExampleRow[];
+  roundingTitle: string;
+  roundingBody: string;
+  taxTitle: string;
+  taxBody: string;
+  sources: Array<{ label: string; url: string }>;
+}
+
 export interface ComparisonMeta {
   slug: string;
   leftId: PlatformId;
@@ -21,6 +42,7 @@ export interface ComparisonMeta {
   }[];
   whenToPickLeft: string[];
   whenToPickRight: string[];
+  workedExample?: ComparisonWorkedExample;
   faqs: PlatformFaq[];
 }
 
@@ -305,7 +327,7 @@ export const COMPARISONS: ComparisonMeta[] = [
     defaultIntl: false,
     defaultSub: false,
     verdictSummary:
-      "Payhip wins on price at every single revenue level for self-driven traffic: Payhip Free saves 5% + $0.50 per order on Day 1, and upgrading to Payhip Plus ($29/mo) past $967/mo cuts fees even further.",
+      "Under standard self-driven domestic card checkout assumptions (excluding taxes, FX, refunds, and marketplace traffic), Payhip models lower fees than Gumroad Direct across typical revenue levels: Payhip Free saves 5% + $0.50 per order on Day 1, and Payhip Plus ($29/mo + 2%) lowers modeled fees further above ~$966.67/mo before rounding. Actual net proceeds depend on your connected gateway rate, tax scope, and whether you rely on Gumroad Discover.",
     keyDifferences: [
       { topic: "Free Plan Effective Rate (US Card)", left: "12.9% + $0.80", right: "7.9% + $0.30 (5% + Stripe)" },
       { topic: "Paid Plans to Cut Fees", left: "None (drops at $20k/mo)", right: "Plus $29/mo (2%) · Pro $99/mo (0%)" },
@@ -320,6 +342,68 @@ export const COMPARISONS: ComparisonMeta[] = [
       "You bring your own buyers and want instant Stripe/PayPal payouts with much lower fees.",
       "You sell over $1,000/month and want a predictable flat monthly plan (Plus or Pro).",
     ],
+    workedExample: {
+      heading: "Worked example: 50 sales at $19",
+      verifiedDate: "2026-12-06",
+      summary:
+        "Fifty single-item USD card orders generate $950 before tax. Estimated proceeds are $787.50 on Gumroad Direct, $665.00 on Gumroad Discover, and $860.00 / $859.50 / $808.50 on Payhip Free / Plus / Pro. This example excludes refunds, chargebacks, discounts, FX, payout charges and taxes. The Payhip card rate is an illustration, not a universal gateway quote.",
+      rows: [
+        {
+          plan: "Gumroad Direct",
+          modeledRate: "10% + $0.50 + 2.9% + $0.30 card",
+          grossSales: "$950.00",
+          estimatedFees: "$162.50",
+          estimatedProceeds: "$787.50",
+        },
+        {
+          plan: "Gumroad Discover",
+          modeledRate: "30% all-in (processing included)",
+          grossSales: "$950.00",
+          estimatedFees: "$285.00",
+          estimatedProceeds: "$665.00",
+        },
+        {
+          plan: "Payhip Free",
+          modeledRate: "5% + 2.9% + $0.30 modeled card",
+          grossSales: "$950.00",
+          estimatedFees: "$90.00",
+          estimatedProceeds: "$860.00",
+          highlight: true,
+        },
+        {
+          plan: "Payhip Plus",
+          modeledRate: "$29/mo + 2% + 2.9% + $0.30 card",
+          grossSales: "$950.00",
+          estimatedFees: "$90.50",
+          estimatedProceeds: "$859.50",
+        },
+        {
+          plan: "Payhip Pro",
+          modeledRate: "$99/mo + 0% + 2.9% + $0.30 card",
+          grossSales: "$950.00",
+          estimatedFees: "$141.50",
+          estimatedProceeds: "$808.50",
+        },
+      ],
+      roundingTitle: "Rounding",
+      roundingBody:
+        "At 2.9% + $0.30, the card fee on $19 is $0.851. Rounding each order gives $42.50 for 50 orders; summing before rounding gives $42.55. That $0.05 difference applies to rows with separate card processing. Gumroad Discover’s 30% already includes processing.",
+      taxTitle: "Tax handling",
+      taxBody:
+        "Gumroad acts as Merchant of Record and handles applicable checkout tax collection and remittance where it has obligations. Payhip uses connected processors and separately handles covered digital EU/UK VAT and applicable US/Canadian sales tax. That is not blanket global MoR coverage.",
+      sources: [
+        { label: "Gumroad Pricing", url: "https://gumroad.com/pricing" },
+        {
+          label: "Gumroad Sales Tax & VAT",
+          url: "https://gumroad.com/help/article/121-sales-tax-on-gumroad",
+        },
+        { label: "Payhip Pricing", url: "https://payhip.com/pricing" },
+        {
+          label: "Payhip EU/UK VAT & Tax",
+          url: "https://help.payhip.com/article/105-eu-vat-on-digital-products",
+        },
+      ],
+    },
     faqs: [
       {
         question: "Is Payhip really cheaper than Gumroad even on the Free plan?",
@@ -330,6 +414,26 @@ export const COMPARISONS: ComparisonMeta[] = [
         question: "Does Payhip require a Stripe or PayPal account?",
         answer:
           "Yes. Unlike Gumroad, Payhip connects directly to your Stripe or PayPal account so customer payments land right away.",
+      },
+      {
+        question: "How much do I keep from 50 direct sales at $19?",
+        answer:
+          "The $950 example leaves $787.50 on Gumroad Direct or $860.00 on Payhip Free under the same modeled card fee. These are estimates, not payout quotes.",
+      },
+      {
+        question: "When does Payhip Plus cost less than Free?",
+        answer:
+          "Above about $966.67 in monthly gross sales before rounding, because $29 ÷ (5% − 2%) ≈ $966.67. At $950 in this example, Free costs $0.50 less.",
+      },
+      {
+        question: "How is a Merchant of Record different from a payment processor?",
+        answer:
+          "A MoR is the seller of record to the buyer and handles applicable checkout tax obligations. A payment processor moves the money; using one does not by itself transfer tax responsibility. Check Payhip’s separate tax coverage.",
+      },
+      {
+        question: "What assumptions does CreatorFeeCalc use?",
+        answer:
+          "Fifty $19 USD card orders in one month, fees rounded per order, and platform fees separated from processing except when processing is included. The example excludes PayPal, international surcharges, taxes, FX, refunds, chargebacks and payout fees.",
       },
     ],
   },
