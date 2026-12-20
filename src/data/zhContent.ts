@@ -166,11 +166,11 @@ export const PLATFORMS_ZH: Record<PlatformId, PlatformZhContent> = {
     category: "MoR 包税平台",
     headlineRate: "5% + $0.50（附加费最高再加 3.5%）",
     heroSummary:
-      "一键揭开 Lemon Squeezy 真实费率：叠加非美卡 (+1.5%)、PayPal (+1.5%) 与订阅续费 (+0.5%) 后最高达 8.5% + $0.50。",
+      "Lemon Squeezy 将于 2027-03-31 停服——保留其 5%–8.5% + $0.50 现有费率模型，供存量店铺测算迁往 Paddle、Dodo、Polar、Creem、Payhip、Gumroad 或 Stripe 的成本差额。",
     feeHighlights: [
-      "基础 MoR 包税费率 5% + $0.50，自动代收代缴全球 VAT 与销售税。",
+      "现有 MoR 基础费率 5% + $0.50，保留于此作为 2027-03-31 停服前的存量迁出对照基准。",
       "附加费逐项累加：非美卡 +1.5%、PayPal +1.5%、周期订阅 +0.5%，三项叠加可达 8.5% + $0.50。",
-      "不少 SaaS 团队会将其与 Paddle、Creem、Dodo Payments 及 Polar.sh 对比以节省国际卡附加费。",
+      "已于 2026-11-16 停止新用户与新店铺注册，2026-12-02 推出迁往 Stripe Managed Payments 的迁移工具；存量店铺请对比 Paddle、Dodo Payments、Polar.sh、Creem、Payhip 或 Gumroad。",
     ],
     formulaSummary: [
       "美国本地一次性刷卡 = 标价 × 5% + $0.50",
@@ -178,22 +178,34 @@ export const PLATFORMS_ZH: Record<PlatformId, PlatformZhContent> = {
       "国际 PayPal 订阅 = 标价 × (5% + 1.5% + 1.5% + 0.5%) + $0.50 = 8.5% + $0.50",
     ],
     hiddenFeeWarnings: [
-      "做全球订阅 SaaS 时真实费率其实是 7.0% + $0.50，而不是官网首屏写的 5% + $0.50。",
-      "高国际占比业务迁往 Paddle 或 Creem 通常每年可多留 2%–3.5% 毛营收。",
+      "官方停服节点：2027-03-31 起停止所有交易及存量订阅续费且不提供延期，官方建议最晚 2027 年 1 月中旬启动迁移（约需 8 周）。",
+      "全球订阅 SaaS 在 Lemon Squeezy 的真实费率达 7.0%–8.5% + $0.50，迁往 Paddle 或 Creem 通常每年可多留 2%–3.5% 毛营收。",
     ],
-    bestFor: "美区一次性卡购为主、看重内置轻量店铺与软件授权码快速上线的独立开发者。",
+    bestFor: "仅用于存量 Lemon Squeezy 店铺在 2027-03-31 停服前测算迁出成本对照（已于 2026-11-16 关闭新店注册，新项目请直接选在营替代平台）。",
     faqs: [
       {
-        question: "为什么 Lemon Squeezy 实际扣的比 5% + $0.50 多？",
+        question: "Lemon Squeezy 什么时候停止处理交易和存量订阅续费？",
+        answer:
+          "据官方迁移文档（docs.lemonsqueezy.com/migration），Lemon Squeezy 已于 2026-11-16 停止新用户与新店铺注册，2026-12-02 上线迁往 Stripe Managed Payments 的迁移工具（限符合资格地区/业务），官方建议最晚 2027 年 1 月中旬启动迁移（全程约需 8 周），并将于 2027-03-31 正式停止处理所有交易（包括存量订阅续费），且不提供延期。",
+      },
+      {
+        question: "存量店铺在 2027-03-31 前迁往 Paddle / Dodo / Payhip / Gumroad 的实际手续费差多少？",
+        answer:
+          "对照 Lemon Squeezy 现有的 5% + $0.50 起（叠加国际卡/订阅/PayPal 后 7.0%–8.5% + $0.50）：迁往 Paddle（美元一口价 5% + $0.50）在全球订阅与 PayPal 场景可省 2%–3.5%；迁往 Dodo Payments（4% + $0.40 起）刷卡每单省 1% + $0.10；迁往 Creem（3.9% + $0.40 另加提现费）结账费更低；迁往 Payhip（Free 5% + 卡费 / Plus $29/月 + 2% + 卡费）适合自带流量的直客；迁往 Gumroad 直客（10% + $0.50 + 卡费）则约贵 5.9%–7.9%。",
+      },
+      {
+        question: "为什么 Lemon Squeezy 现有扣费会高于 5% + $0.50？",
         answer: "因为非美卡 +1.5%、PayPal +1.5%、订阅续费 +0.5% 会叠加收取，最高可达 8.5% + $0.50。",
       },
       {
-        question: "Lemon Squeezy 比 Gumroad 省多少？",
-        answer: "自有流量直客场景几乎全面胜出，比 Gumroad（12.9%+$0.80）每单省约 5.9–7.9 个百分点。",
+        question: "存量店铺该用官方 Stripe Managed Payments 迁移工具还是迁去 Paddle？",
+        answer:
+          "若你的主体与地区符合 Stripe Managed Payments 资格（app.lemonsqueezy.com/migration），官方迁移工具可更平滑地承接存量订阅；若不符合资格或希望保留美元一口价 5% + $0.50 且免国际卡/PayPal/订阅加收，Paddle 是主流直接替代方案。",
       },
       {
-        question: "做全球 SaaS 选 Lemon Squeezy 还是 Paddle？",
-        answer: "只要超 30% 流水来自非美卡、PayPal 或周期订阅，且用美元收款，Paddle 一口价通常净到手更高。",
+        question: "现在新项目还能注册 Lemon Squeezy 吗？",
+        answer:
+          "不能。Lemon Squeezy 已于 2026-11-16 停止新用户与新店铺注册并将于 2027-03-31 停服，新项目应直接选用 Paddle、Dodo Payments、Polar.sh、Creem、Payhip、Gumroad 或 Stripe。",
       },
     ],
   },
@@ -599,65 +611,90 @@ export const COMPARISONS_ZH: Record<string, ComparisonZhContent> = {
   "dodo-payments-vs-lemon-squeezy": {
     title: "Dodo Payments vs Lemon Squeezy 费率对比",
     heroSummary:
-      "两家对国际卡都加收 1.5%、订阅加收 0.5%——对比 Dodo Payments 4%+$0.40 与 Lemon Squeezy 5%+$0.50 的真实年度差价。",
+      "Lemon Squeezy 将于 2027-03-31 停服——保留其 5%+$0.50 起基准，对比存量店铺迁往 Dodo Payments（4%+$0.40 起）的真实年度差价。",
     verdictSummary:
-      "刷卡场景下（不论美卡还是国际卡），Dodo Payments（4%+$0.40 起）稳省 1%+$0.10；但若 PayPal 订单占比高，Lemon Squeezy（PayPal +1.5%）反超 Dodo（PayPal +3.0%）。",
+      "Lemon Squeezy 已于 2026-11-16 关闭新注册并将于 2027-03-31 停止所有交易与续费（无延期），本页供存量店铺测算迁往 Dodo Payments 的成本变化：刷卡场景（不论美卡或国际卡），Dodo Payments（4%+$0.40 起）每单省 1%+$0.10；仅 PayPal 订单 Dodo 加收较高（+3.0% 对比原 +1.5%）。",
     keyDifferences: [
-      { topic: "MoR 基础费率（美卡）", left: "4.0% + $0.40", right: "5.0% + $0.50" },
+      { topic: "平台状态（2027）", left: "在营 MoR（支持迁移接入）", right: "已停新注册 · 2027-03-31 停服" },
+      { topic: "MoR 基础费率（美卡）", left: "4.0% + $0.40", right: "5.0% + $0.50（迁出对照）" },
       { topic: "国际卡加收", left: "+1.5%（共 5.5% + $0.40）", right: "+1.5%（共 6.5% + $0.50）" },
       { topic: "订阅续费加收", left: "+0.5%", right: "+0.5%" },
       { topic: "PayPal 结账加收", left: "+3.0%", right: "+1.5%" },
       { topic: "提现费用", left: "满 $1,000 免费（不满收 $5）", right: "依币种约 1.5% 汇损" },
     ],
     whenToPickLeft: [
-      "客户以刷卡 / Apple Pay / Google Pay 为主，每单立省 1% + $0.10。",
-      "全球分布式开发者，希望快速接入 MoR 并覆盖印度 UPI 等多国本地支付。",
+      "存量 Lemon Squeezy 店铺需在 2027-03-31 前迁出，且客户以刷卡 / Apple Pay / Google Pay 为主，每单可立省 1% + $0.10。",
+      "希望接入在营 MoR，支持全球快速审核与印度 UPI 等多国本地支付方式。",
     ],
     whenToPickRight: [
-      "PayPal 支付占比高（+1.5% 远低于 Dodo 的 +3.0%）。",
-      "看重 Lemon Squeezy 成熟的店铺模板与生态集成。",
+      "已于 2026-11-16 停止新店注册，2027-03-31 停止全部交易与续费（无延期），不再推荐新开户。",
+      "本列仅作为存量店铺迁往 Dodo Payments、Paddle、Polar、Creem 或 Stripe Managed Payments 时的基准对照。",
     ],
     faqs: [
       {
-        question: "刷卡订阅 SaaS 选 Dodo 比 Lemon Squeezy 一年省多少？",
-        answer: "以每月 100 单 $29 订阅（$2,900/月）计，Dodo Payments 每月省 $39，一年多留 $468。",
+        question: "Lemon Squeezy 什么时候停止处理交易和续费？",
+        answer:
+          "按官方迁移文档（docs.lemonsqueezy.com/migration），2026-11-16 起已停新用户与新店铺注册，2026-12-02 推出 Stripe Managed Payments 迁移工具，建议最晚 2027 年 1 月中旬启动迁移（约 8 周），2027-03-31 停止全部交易及存量订阅续费且不延期。",
       },
       {
-        question: "什么情况下 Lemon Squeezy 更便宜？",
-        answer: "买家使用 PayPal 结账时，Lemon Squeezy 加收 1.5%（6.5%+$0.50），低于 Dodo 的 3.0%（7.0%+$0.40）。",
+        question: "2027-03-31 前从 Lemon Squeezy 迁往 Dodo Payments 一年省多少？",
+        answer:
+          "以每月 100 单 $29 刷卡订阅（$2,900/月）计，迁往 Dodo Payments 每月省 $39、一年多留 $468（美卡与国际卡均省 1%+$0.10）。若 PayPal 订单占比较高，请对照 Paddle（5%+$0.50 全包）测算。",
+      },
+      {
+        question: "PayPal 订单在 Dodo Payments 上会比原 Lemon Squeezy 贵吗？",
+        answer:
+          "是的，Dodo 对 PayPal 加收 +3.0%（共 7.0%+$0.40），高于原 Lemon Squeezy 的 +1.5%（6.5%+$0.50）；高 PayPal 占比的迁移店铺通常更适合对比 Paddle（5%+$0.50 全包）。",
+      },
+      {
+        question: "新店还能选 Lemon Squeezy 吗？",
+        answer: "不能，2026-11-16 起已关闭新注册，新店应直接对比 Dodo Payments、Paddle、Polar.sh 或 Creem。",
       },
     ],
   },
   "lemon-squeezy-vs-paddle": {
     title: "Lemon Squeezy vs Paddle 费率对比计算器",
     heroSummary:
-      "两家都宣传 5% + $0.50 包税——但一遇到国际卡、PayPal 或周期订阅，年底实际净到手差距立刻拉开。",
+      "Lemon Squeezy 将于 2027-03-31 停止所有交易与续费——对比存量店铺迁往 Paddle 一口价 5% + $0.50 后每年能多留多少净收入。",
     verdictSummary:
-      "纯美卡一次性付款时两家完全一致（5%+$0.50）；只要有非美卡、PayPal 或订阅续费，Paddle 一口价通常能帮你多留 2%～3.5% 毛营收。",
+      "Lemon Squeezy 已于 2026-11-16 停新注册并将于 2027-03-31 彻底停服（含存量续费，无延期）。存量店铺迁往 Paddle 后，美区一次性刷卡费率持平（5%+$0.50），而国际卡、PayPal 或周期订阅业务因去掉累加附加费，通常每年可多留 2%～3.5% 毛营收。",
     keyDifferences: [
-      { topic: "MoR 基础费率", left: "5% + $0.50", right: "5% + $0.50" },
+      { topic: "平台状态（2027）", left: "已停新注册 · 2027-03-31 停服", right: "在营全球 MoR（支持迁移接入）" },
+      { topic: "MoR 基础费率", left: "5% + $0.50（迁出对照）", right: "5% + $0.50" },
       { topic: "国际（非美）卡加收", left: "+1.5% 附加费", right: "$0（已全包）" },
       { topic: "PayPal 结账加收", left: "+1.5% 附加费", right: "$0（已全包）" },
       { topic: "周期订阅续费加收", left: "+0.5% 附加费", right: "$0（已全包）" },
       { topic: "非美元提现汇损", left: "依提现方式约 1.5%", right: "非美元提现约 1.5%–3%" },
-      { topic: "全球 VAT / 销售税（MoR）", left: "全包代报", right: "全包代报" },
+      { topic: "全球 VAT / 销售税（MoR）", left: "仅维持至 2027-03-31", right: "全包代报" },
     ],
     whenToPickLeft: [
-      "主打美区一次性数字产品或模板，需要轻量店铺与授权码。",
-      "希望快速上线且非美卡/订阅比例较低。",
+      "已于 2026-11-16 关闭新注册，2027-03-31 停止所有交易与存量续费（无延期），不可用于新店开户。",
+      "仅用于存量店铺在 2027 年 1 月中旬前对照当前成本，评估迁往 Paddle 或 Stripe Managed Payments。",
     ],
     whenToPickRight: [
-      "超 25% 订单来自美国以外地区或使用 PayPal。",
-      "运营订阅制 SaaS 且提现至美元账户（Wise/Mercury）。",
+      "存量 Lemon Squeezy 店铺需在 2027-03-31 前无缝承接国际买家、PayPal 或周期订阅 SaaS。",
+      "想要稳定美元一口价 5% + $0.50、免国际卡与续费附加费，并完整保留全球 MoR 包税合规。",
     ],
     faqs: [
       {
-        question: "为什么做全球订阅 SaaS 时 Paddle 比 Lemon Squeezy 省钱？",
-        answer: "Lemon Squeezy 叠加国际卡 +1.5% 与订阅 +0.5%（共 7.0%+$0.50），Paddle 美元结算保持 5%+$0.50。月入 $5,000 国际订阅一年省 $1,200。",
+        question: "Lemon Squeezy 什么时候停止处理交易和存量订阅续费？",
+        answer:
+          "根据官方迁移文档（docs.lemonsqueezy.com/migration），Lemon Squeezy 于 2026-11-16 停新注册、2026-12-02 上线 Stripe Managed Payments 迁移工具、建议最晚 2027 年 1 月中旬启动迁移（约 8 周），并于 2027-03-31 正式停止所有交易与存量订阅续费，不提供延期。",
+      },
+      {
+        question: "存量店铺在 2027-03-31 前迁往 Paddle 能省多少手续费？",
+        answer:
+          "美区一次性刷卡两家同为 5% + $0.50；但国际卡订阅场景 Lemon Squeezy 实扣 7.0% + $0.50、Paddle 美元结算保持 5% + $0.50（直省 2%，月入 $5,000 一年多留 $1,200）；国际 PayPal 订阅（8.5% vs 5%）更可省 3.5%。",
       },
       {
         question: "两家都是完整 MoR 包税平台吗？",
-        answer: "是的，两家都自动处理欧盟 VAT、英国 VAT、GST 与美国销售税。",
+        answer:
+          "两家均为处理欧盟 VAT、英国 VAT、GST 与美国销售税的 MoR，但 Lemon Squeezy 将于 2027-03-31 停服；迁往 Paddle 可延续完整的全球包税合规。",
+      },
+      {
+        question: "存量店铺迁去 Paddle 还是用官方 Stripe Managed Payments 迁移工具？",
+        answer:
+          "Stripe Managed Payments（app.lemonsqueezy.com/migration）仅限符合资格的地区与业务；若不符合资格，或看重 Paddle 5% + $0.50 全包（含 PayPal 与 B2B 发票），Paddle 是最稳妥的直接迁移方案之一。",
       },
     ],
   },
@@ -696,32 +733,45 @@ export const COMPARISONS_ZH: Record<string, ComparisonZhContent> = {
   "gumroad-vs-lemon-squeezy": {
     title: "Gumroad vs Lemon Squeezy 费率对比计算器",
     heroSummary:
-      "把 Gumroad 直客 10%+$0.50（另加卡费）和 Lemon Squeezy MoR 放一起，直观算出迁移一年能多赚多少。",
+      "Lemon Squeezy 将于 2027-03-31 停服——测算存量 Lemon Squeezy 店铺若迁往 Gumroad 会多花多少手续费，再对照更低费率替代方案。",
     verdictSummary:
-      "只要自带流量，Lemon Squeezy 每单比 Gumroad 省 5.9%～7.9%（外加 $0.30/单），且同样享受 MoR 全球包税。",
+      "虽然历史上 Lemon Squeezy 比 Gumroad 直客省约 5.9%–7.9%，但 Lemon Squeezy 已于 2026-11-16 停新注册并将于 2027-03-31 停止全部交易与续费（无延期）。存量店铺若迁往 Gumroad 直客，手续费将明显上升（除非依赖 Discover 市场流量），迁移前建议同步对比 Paddle、Dodo Payments、Payhip、Creem 与 Polar。",
     keyDifferences: [
-      { topic: "美卡直客费率", left: "12.9% + $0.80（含卡费）", right: "5.0% + $0.50 全包" },
+      { topic: "平台状态（2027）", left: "在营 MoR 店铺平台", right: "已停新注册 · 2027-03-31 停服" },
+      { topic: "美卡直客费率", left: "12.9% + $0.80（含卡费）", right: "5.0% + $0.50（迁出对照）" },
       { topic: "国际卡直客费率", left: "约 14.4% + $0.80", right: "6.5% + $0.50" },
       { topic: "内置市场流量", left: "支持 Discover（抽 30%）", right: "无市场流量（自带流量）" },
-      { topic: "大额阶梯折扣", left: "月销超 $20k 降至 5%+$0.50", right: "大客户定制报价" },
-      { topic: "全球 VAT / 销售税", left: "MoR 全包", right: "MoR 全包" },
+      { topic: "大额阶梯折扣", left: "月销超 $20k 降至 5%+$0.50", right: "2027-03-31 停止服务" },
+      { topic: "全球 VAT / 销售税", left: "MoR 全包", right: "仅维持至 2027-03-31" },
     ],
     whenToPickLeft: [
-      "刚发布第一个 $9–$29 小产品，想借 Gumroad Discover 市场蹭自然流量。",
-      "已有成熟 Gumroad 客户列表，暂不想折腾迁移。",
+      "需要零门槛开店并借助 Gumroad Discover 获取自然市场流量。",
+      "存量小型数字商品希望最快承接迁出，且能接受较高直客抽成。",
     ],
     whenToPickRight: [
-      "靠 X、YouTube、SEO 或邮件列表引流，不依赖 Discover。",
-      "月销超过 $500，希望立刻多留 6% 以上净利润。",
+      "已于 2026-11-16 停止新店注册，2027-03-31 停止全部交易与续费（无延期），不可用于新开店。",
+      "仅保留作现有成本基准——若想在迁出后保持低费率，请对比 Paddle、Dodo Payments、Payhip、Creem 或 Polar。",
     ],
     faqs: [
       {
-        question: "月销 $2,000 从 Gumroad 搬到 Lemon Squeezy 一年能省多少？",
-        answer: "以 70 单 $29 美卡直客（$2,030/月）计，Gumroad 扣 $317.87/月，Lemon Squeezy 扣 $136.50/月，一年多留 $2,176。",
+        question: "Lemon Squeezy 什么时候停止处理交易和续费？",
+        answer:
+          "按官方迁移文档（docs.lemonsqueezy.com/migration），2026-11-16 停新注册、2026-12-02 上线 Stripe Managed Payments 迁移工具、建议最晚 2027 年 1 月中旬启动迁移（约 8 周），2027-03-31 彻底停止所有交易及存量订阅续费，不延期。",
+      },
+      {
+        question: "存量 Lemon Squeezy 店铺迁往 Gumroad 会多交多少手续费？",
+        answer:
+          "以 70 单 $29 美卡直客（$2,030/月）计，原 Lemon Squeezy 基准扣 $136.50/月，迁往 Gumroad 直客则扣 $317.87/月，每月多扣 $181.37（一年多花 $2,176）。若想控制费率，建议对比 Paddle（5%+$0.50）、Dodo（4%+$0.40）或 Payhip（Free 5%+卡费 / Plus $29+2%+卡费）。",
+      },
+      {
+        question: "现在还能从 Gumroad 搬到 Lemon Squeezy 省手续费吗？",
+        answer:
+          "不能。Lemon Squeezy 已于 2026-11-16 关闭新注册并将于 2027-03-31 停服。想从 Gumroad 降本的创作者应改看 Payhip、Paddle、Dodo Payments、Polar.sh 或 Creem。",
       },
       {
         question: "两家都自动处理欧盟 VAT 吗？",
-        answer: "是的，两家均为 Merchant of Record。",
+        answer:
+          "两家均为处理全球数字税的 Merchant of Record，但 Lemon Squeezy 将于 2027-03-31 停服；Gumroad 继续在营，而 Paddle、Dodo、Polar 与 Creem 也能以更低费率提供完整 MoR 包税。",
       },
     ],
   },

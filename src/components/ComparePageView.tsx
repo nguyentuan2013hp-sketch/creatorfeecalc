@@ -96,24 +96,53 @@ export function ComparePageView({
         </div>
       </header>
 
-      {/* Lemon Squeezy Wind-Down Notice */}
+      {/* Lemon Squeezy Official 2027-03-31 Wind-Down & Migration Notice */}
       {sunsetBanner && (
-        <div className="flex flex-col gap-2.5 rounded-[14px] border border-[#B45309]/30 bg-[#FFFBEB] p-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
-            <div className="space-y-0.5">
-              <p className="text-xs font-bold text-[#0B1320]">{sunsetBanner.title}</p>
-              <p className="text-xs leading-relaxed text-[#475569]">{sunsetBanner.body}</p>
+        <aside
+          aria-label={sunsetBanner.title}
+          data-seo-zone="sunset-migration-notice"
+          className="rounded-[14px] border border-[#B45309]/35 bg-[#FFFBEB] p-4 space-y-3"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
+              <div className="space-y-1">
+                <p className="text-xs sm:text-sm font-bold text-[#0B1320]">{sunsetBanner.title}</p>
+                <p className="text-xs leading-relaxed text-[#475569]">{sunsetBanner.body}</p>
+              </div>
             </div>
+            <Link
+              href={lp("/#compare-all")}
+              className="inline-flex shrink-0 items-center justify-center gap-1 rounded-[10px] border border-[#B45309]/35 bg-white px-3 py-1.5 text-xs font-bold text-[#B45309] hover:bg-[#FEF3C7] transition-colors"
+            >
+              {sunsetBanner.cta}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
-          <Link
-            href={lp("/#compare-all")}
-            className="inline-flex shrink-0 items-center justify-center gap-1 rounded-[10px] border border-[#B45309]/30 bg-white px-3 py-1.5 text-xs font-bold text-[#B45309]"
-          >
-            {sunsetBanner.cta}
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {sunsetBanner.milestones.map((m) => (
+              <div
+                key={m.date}
+                className="rounded-[10px] border border-[#B45309]/20 bg-white/85 px-2.5 py-2"
+              >
+                <div className="font-mono text-[11px] font-bold text-[#B45309]">{m.date}</div>
+                <div className="mt-0.5 text-[11.5px] leading-snug text-[#334155]">{m.label}</div>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#B45309]/15 text-[11.5px] text-[#475569]">
+            <span>{sunsetBanner.benchmarkNote}</span>
+            <a
+              href={sunsetBanner.officialUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-[#0F3D5E] hover:underline shrink-0"
+            >
+              {sunsetBanner.officialLinkLabel}
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+        </aside>
       )}
 
       {/* Interactive Scenario Bar + Winner Verdict Banner + 50/50 Side-by-Side Cards */}

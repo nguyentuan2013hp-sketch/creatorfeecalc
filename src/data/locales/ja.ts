@@ -173,15 +173,15 @@ export const JA_DATA: LocaleDataBundle = {
     "lemon-squeezy": {
       category: "MoR（税務代行一体型）",
       headlineRate: "5% + $0.50（最大 +3.5% 加算）",
-      seoTitle: "Lemon Squeezy 手数料計算機：海外カード・PayPal・サブスク込み実費",
+      seoTitle: "Lemon Squeezy 手数料計算機：2027年3月サービス終了・移行コスト比較",
       seoDescription:
-        "Lemon Squeezy の基本 5% + $0.50 に海外カード (+1.5%)・PayPal (+1.5%)・サブスク (+0.5%) が積み上がった実質コスト（最大 8.5% + $0.50）を計算。",
+        "2027年3月31日にサービス終了する Lemon Squeezy の現行料率（基本 5%+$0.50、海外・PayPal・サブスク込み最大 8.5%+$0.50）を基準に、Paddle・Dodo・Polar・Creem・Payhip・Gumroad への移行後手取りを比較。",
       heroSummary:
-        "海外カード (+1.5%)・PayPal (+1.5%)・サブスク更新 (+0.5%) が重なり最大 8.5% + $0.50 になる Lemon Squeezy の実質控除額を可視化します。",
+        "Lemon Squeezy は 2027年3月31日に終了——既存ストアの現行料率（5%〜8.5% + $0.50）を基準に、Paddle・Dodo・Polar・Creem・Payhip・Gumroad・Stripe への移行コストを試算できます。",
       feeHighlights: [
-        "基本の MoR 手数料は 5% + $0.50（世界の VAT・売上税代行込み）。",
-        "海外カード +1.5%、PayPal +1.5%、継続サブスク +0.5% が個別に加算され、最大 8.5% + $0.50 に達します。",
-        "国際展開する SaaS では Paddle、Creem、Dodo Payments、Polar.sh との比較検討が一般的です。",
+        "現行の MoR 基本料率は 5% + $0.50。2027年3月31日の提供終了に向けた既存ストアの移行比較ベンチマークとして計算モデルを維持しています。",
+        "米国外カード +1.5%、PayPal +1.5%、継続サブスク +0.5% が個別加算され、最大 8.5% + $0.50 に達します。",
+        "2026年11月16日に新規ユーザー・新規ストア登録を終了、2026年12月2日に Stripe Managed Payments 移行ツール（対象地域・事業限定）を公開。新規開設ではなく移行先の比較にご利用ください。",
       ],
       formulaSummary: [
         "米国カード単発 = 価格 × 5% + $0.50",
@@ -189,26 +189,36 @@ export const JA_DATA: LocaleDataBundle = {
         "海外 PayPal サブスク = 価格 × (5% + 1.5% + 1.5% + 0.5%) + $0.50 = 8.5% + $0.50",
       ],
       hiddenFeeWarnings: [
-        "グローバル向けサブスク SaaS の場合、実質手数料は 5% + $0.50 ではなく 7.0% + $0.50 になります。",
-        "Paddle や Creem へ移行すると総売上の 2%〜3.5% ほど手取りが改善するケースが多いです。",
+        "公式終了スケジュール：2027年3月31日をもって既存サブスク更新を含む全決済が延長なしで停止されます（移行に約8週間かかるため公式は 2027年1月中旬までの着手を推奨）。",
+        "グローバル向けサブスク SaaS の現行実質料率は 7.0%〜8.5% + $0.50。Paddle や Creem へ移行すると総売上の 2%〜3.5% ほど手取りが改善するケースが多いです。",
       ],
       bestFor:
-        "ライセンスキー発行や簡易ストアを手早く立ち上げたい、米国単発購入メインのインディー開発者。",
+        "2027年3月31日のサービス終了前に移行先コストを試算する既存 Lemon Squeezy ストア向け（2026年11月16日に新規登録終了済みのため、新規ストアは稼働中の MoR / 決済サービスを選択してください）。",
       faqs: [
         {
-          question: "なぜ Lemon Squeezy は 5% + $0.50 より多く引かれるのですか？",
+          question: "Lemon Squeezy はいつ決済処理と既存サブスクリプションの更新を停止しますか？",
+          answer:
+            "公式移行ガイド（docs.lemonsqueezy.com/migration）によると、2026年11月16日に新規ユーザー・新規ストア登録を停止し、2026年12月2日に Stripe Managed Payments への移行ツール（対象地域・事業限定）を公開しました。完全移行に約8週間を要するため公式は 2027年1月中旬までの着手開始を推奨しており、2027年3月31日をもって既存サブスク更新を含むすべての取引処理が延長なしで停止されます。",
+        },
+        {
+          question: "2027年3月31日前に既存ストアを Paddle・Dodo・Payhip・Gumroad へ移行すると手数料はいくら変わりますか？",
+          answer:
+            "Lemon Squeezy の現行料率（基本 5%+$0.50、海外カード＋サブスクで 7.0%+$0.50、PayPal 込み最大 8.5%+$0.50）と比べると、Paddle（USD 一律 5%+$0.50）への移行は海外サブスクで総売上の 2%〜3.5% を節約、Dodo Payments（4%+$0.40〜）はカード決済で 1%+$0.10 節約、Creem（3.9%+$0.40＋出金料）はさらに決済料を抑えられます。一方、Gumroad 直販（10%+$0.50＋カード料）へ移すと約 5.9%〜7.9% 手数料が増えるため、自社集客中心なら Payhip（Free 5%＋カード / Plus $29+2%＋カード）や Paddle・Dodo との比較が有効です。",
+        },
+        {
+          question: "なぜ現行の Lemon Squeezy 手数料は 5% + $0.50 より高くなるのですか？",
           answer:
             "米国外カード (+1.5%)、PayPal (+1.5%)、サブスク更新 (+0.5%) がそれぞれ上乗せされるため、条件が重なると 8.5% + $0.50 になります。",
         },
         {
-          question: "Lemon Squeezy は Gumroad よりお得ですか？",
+          question: "既存ストアは公式の Stripe Managed Payments 移行ツールと Paddle のどちらを選ぶべきですか？",
           answer:
-            "自社集客の直販ならほぼ確実に大幅にお得です。海外＋サブスク加算時（7.0%+$0.50）でも Gumroad 直販（12.9%+$0.80）より約 5.9 ポイント安くなります。",
+            "事業・居住国が Stripe Managed Payments（app.lemonsqueezy.com/migration）の対象であれば既存サブスクを引き継ぎやすいのが利点です。対象外の場合や、海外カード・PayPal・サブスク追加料なしの独立 MoR（一律 5%+$0.50）を重視する場合は Paddle が有力な移行先になります。",
         },
         {
-          question: "グローバル SaaS なら Lemon Squeezy と Paddle のどちらが良いですか？",
+          question: "これから新しくストアを開く場合、Lemon Squeezy はまだ利用できますか？",
           answer:
-            "売上の30%以上が米国外カード・PayPal・継続課金で構成される場合、USD受取前提なら Paddle の一律 5%+$0.50 の方が手取りが多く残ります。",
+            "利用できません。2026年11月16日に新規登録が終了し、2027年3月31日にサービス自体が終了します。新規立ち上げは Paddle・Dodo Payments・Polar.sh・Creem・Payhip・Gumroad・Stripe など稼働中のサービスから選んでください。",
         },
       ],
     },
@@ -664,75 +674,98 @@ export const JA_DATA: LocaleDataBundle = {
     },
     "dodo-payments-vs-lemon-squeezy": {
       title: "Dodo Payments vs Lemon Squeezy 手数料比較",
-      seoTitle: "Dodo Payments vs Lemon Squeezy 比較：MoR 手数料と節約額",
+      seoTitle: "Dodo Payments vs Lemon Squeezy 比較：2027年3月終了・移行節約額",
       seoDescription:
-        "Dodo Payments (4%+$0.40) と Lemon Squeezy (5%+$0.50) を米国カード・海外カード・サブスク・PayPal 条件で比較計算します。",
+        "2027年3月31日に終了する Lemon Squeezy (5%+$0.50〜) から Dodo Payments (4%+$0.40〜) へ移行した際のカード・海外・サブスク・PayPal 手数料差を試算。",
       heroSummary:
-        "両者とも海外 +1.5%・サブスク +0.5% が加算されます。基本料率の差（4% + $0.40 vs 5% + $0.50）による年間手取り差を確認できます。",
+        "Lemon Squeezy は 2027年3月31日に終了——既存ストアの現行 5%+$0.50（各種加算含む）を基準に、Dodo Payments（4%+$0.40〜）への移行で浮く年間手取りを試算できます。",
       verdictSummary:
-        "カード決済（国内外問わず）では Dodo Payments（4%+$0.40）が Lemon Squeezy（5%+$0.50）より 1件あたり 1% + $0.10 安定して安くなります。PayPal 決済では Lemon Squeezy（+1.5%）が Dodo（+3.0%）より有利です。",
+        "Lemon Squeezy は 2026年11月16日に新規登録を停止し、2027年3月31日に全決済と既存サブスク更新を終了（延長なし）します。既存ストアの移行先として比較すると、カード決済（米国・海外とも）は Dodo Payments（4%+$0.40〜）が 1件あたり 1% + $0.10 割安です。一方 PayPal 比率が高い場合は Dodo の +3.0% 加算に注意し、Paddle（一律 5%+$0.50）とも比較してください。",
       keyDifferences: [
-        { topic: "MoR 基本料率（米国カード）", left: "4.0% + $0.40", right: "5.0% + $0.50" },
+        { topic: "提供状況（2027年）", left: "稼働中 MoR（移行受入中）", right: "新規停止済・2027-03-31 終了" },
+        { topic: "MoR 基本料率（米国カード）", left: "4.0% + $0.40", right: "5.0% + $0.50（移行前基準）" },
         { topic: "海外カード加算", left: "+1.5%（計 5.5% + $0.40）", right: "+1.5%（計 6.5% + $0.50）" },
         { topic: "サブスク加算", left: "+0.5%", right: "+0.5%" },
         { topic: "PayPal 加算", left: "+3.0%", right: "+1.5%" },
         { topic: "出金手数料", left: "$1,000以上無料（未満 $5）", right: "通貨により変動（FX約1.5%）" },
       ],
       whenToPickLeft: [
-        "購入者の大半がカードや Apple/Google Pay で決済し、1件あたり 1% + $0.10 節約したい。",
-        "米国外の SaaS 開発者で、迅速な MoR 審査やインド UPI 等ローカル決済にも対応したい。",
+        "2027年3月31日の終了前に既存 Lemon Squeezy ストアを移行し、カード・Apple/Google Pay 決済で 1件あたり 1% + $0.10 節約したい。",
+        "米国外の開発者として稼働中の MoR へ迅速に移行し、インド UPI 等のローカル決済も活用したい。",
       ],
       whenToPickRight: [
-        "PayPal 決済を選ぶ顧客比率が高い（+1.5% vs Dodo +3.0%）。",
-        "Lemon Squeezy のストアテンプレートや既存エコシステム連携を重視したい。",
+        "2026年11月16日に新規ストア受付を終了しており、2027年3月31日に全決済・サブスク更新が延長なしで停止されます。",
+        "新規利用は推奨していません。Dodo Payments・Paddle・Polar・Creem・Stripe Managed Payments へ移行する際の現行コスト基準としてご覧ください。",
       ],
       faqs: [
         {
-          question: "カード中心の SaaS で Dodo にするとどれくらい節約できますか？",
+          question: "Lemon Squeezy はいつ決済処理とサブスク更新を終了しますか？",
           answer:
-            "$29 サブスク月100件（月商 $2,900）の場合、国内外のカード決済で毎月 $39（年間 $468）節約できます。",
+            "公式移行ドキュメント（docs.lemonsqueezy.com/migration）の通り、2026年11月16日に新規登録を停止、2026年12月2日に Stripe Managed Payments 移行ツールを公開し、公式推奨の着手期限は 2027年1月中旬（約8週間）、2027年3月31日に既存サブスク更新を含む全決済が延長なしで終了します。",
         },
         {
-          question: "Lemon Squeezy が Dodo Payments より安くなるのはいつですか？",
+          question: "2027年3月31日前に Lemon Squeezy から Dodo Payments へ移行すると年間いくら節約できますか？",
           answer:
-            "PayPal 決済時です。Lemon Squeezy は +1.5%（6.5%+$0.50）、Dodo は +3.0%（7.0%+$0.40）となります。",
+            "$29 サブスク月100件（月商 $2,900）のカード決済では、国内外を問わず毎月 $39（年間 $468）節約できます。PayPal 決済が多い場合は Dodo の +3.0% 加算が発生するため Paddle（一律 5%+$0.50）も併せて試算してください。",
+        },
+        {
+          question: "PayPal 決済は Dodo Payments の方が高くなりますか？",
+          answer:
+            "はい。Dodo Payments は PayPal に +3.0%（計 7.0%+$0.40）を加算するため、旧 Lemon Squeezy の +1.5%（6.5%+$0.50）より高くなります。PayPal 比率が高い移行ストアは Paddle（一律 5%+$0.50）の方が有利なケースが多いです。",
+        },
+        {
+          question: "新規 SaaS で今から Lemon Squeezy を選ぶことはできますか？",
+          answer:
+            "できません。2026年11月16日に新規登録が終了済みのため、Dodo Payments・Paddle・Polar.sh・Creem など稼働中の MoR を比較してください。",
         },
       ],
     },
     "lemon-squeezy-vs-paddle": {
       title: "Lemon Squeezy vs Paddle 手数料比較",
-      seoTitle: "Lemon Squeezy vs Paddle 手数料比較：海外・サブスク時の差額",
+      seoTitle: "Lemon Squeezy vs Paddle 手数料比較：2027年3月終了・移行節約額",
       seoDescription:
-        "Lemon Squeezy と Paddle の手数料を直接比較。海外カード (+1.5%)・PayPal (+1.5%)・サブスク (+0.5%) が年間手取りに与える影響を試算。",
+        "2027年3月31日にサービス終了する Lemon Squeezy から Paddle（一律 5%+$0.50）へ移行した際の海外カード・PayPal・サブスク手数料差を正確に試算。",
       heroSummary:
-        "基本はどちらも 5% + $0.50 の MoR ですが、海外カード・PayPal・サブスクが増えると年間手取りに大きな開きが出ます。",
+        "Lemon Squeezy は 2027年3月31日に全決済・サブスク更新を終了——既存ストアの現行料率（最大 8.5%+$0.50）と Paddle の一律 5%+$0.50 を並べ、移行で増える年間手取りを試算できます。",
       verdictSummary:
-        "米国カードのみの単発販売では同額（5% + $0.50）ですが、サブスクや海外カード・PayPal が入ると追加料なしの Paddle が総売上の 2%〜3.5% を節約できるケースが多くなります。",
+        "Lemon Squeezy は 2026年11月16日に新規ユーザー・新規ストア登録を停止し、2027年3月31日をもって既存サブスク更新を含む全取引を延長なしで終了します。既存ストアが Paddle へ移行した場合、米国単発カードは同率（5%+$0.50）ですが、海外カード・PayPal・継続サブスクでは Lemon Squeezy の追加手数料（+1.5%〜+3.5%）が消えるため、総売上の 2%〜3.5% を毎年節約できます。",
       keyDifferences: [
-        { topic: "基本 MoR 料率", left: "5% + $0.50", right: "5% + $0.50" },
+        { topic: "提供状況（2027年）", left: "新規停止済・2027-03-31 終了", right: "稼働中 MoR（移行受入中）" },
+        { topic: "基本 MoR 料率", left: "5% + $0.50（移行前基準）", right: "5% + $0.50" },
         { topic: "海外カード手数料", left: "+1.5% 加算", right: "$0 追加（込み）" },
         { topic: "PayPal 決済手数料", left: "+1.5% 加算", right: "$0 追加（込み）" },
         { topic: "サブスク更新手数料", left: "+0.5% 加算", right: "$0 追加（込み）" },
         { topic: "非USD出金 FX", left: "変動（約 1.5%）", right: "非USD時 1.5%–3%" },
-        { topic: "世界税務・VAT (MoR)", left: "込み", right: "込み" },
+        { topic: "世界税務・VAT (MoR)", left: "2027-03-31 まで", right: "込み（継続対応）" },
       ],
       whenToPickLeft: [
-        "主な購入者が米国の単発デジタル商品・テンプレート購入者である。",
-        "内蔵ストアとライセンスキー機能を最小工数で立ち上げたい。",
+        "2026年11月16日に新規登録を終了済みで、2027年3月31日に全決済・既存サブスク更新が延長なしで停止されます。",
+        "新規導入は不可。2027年1月中旬の推奨着手期限までに、Paddle または Stripe Managed Payments へ移行する際の現行コスト基準としてお使いください。",
       ],
       whenToPickRight: [
-        "購入者の25%以上が米国外または PayPal を利用する。",
-        "継続課金 SaaS を運営し、USD 口座で着金を受け取れる。",
+        "2027年3月31日の終了前に既存 Lemon Squeezy ストアの継続課金・海外顧客・PayPal 決済を安全に移行したい。",
+        "海外カードやサブスク更新の追加料がない一律 5% + $0.50（USD 精算）の稼働中 MoR で手取りを改善したい。",
       ],
       faqs: [
         {
-          question: "なぜグローバルサブスクでは Paddle が Lemon Squeezy に勝つのですか？",
+          question: "Lemon Squeezy はいつ取引処理と既存サブスク更新を停止しますか？",
           answer:
-            "Lemon Squeezy は海外 +1.5% とサブスク +0.5% が合算（7.0% + $0.50）されるのに対し、Paddle は一律 5% + $0.50 のままだからです。月商 $5,000 で年間 $1,200 変わります。",
+            "公式移行ガイド（docs.lemonsqueezy.com/migration）によると、2026年11月16日に新規登録を停止し、2026年12月2日に Stripe Managed Payments への公式移行ツールを公開しました。完全移行には約8週間かかるため 2027年1月中旬までの着手が推奨されており、2027年3月31日に既存サブスク更新を含むすべての取引が延長なしで停止されます。",
         },
         {
-          question: "両社とも完全な Merchant of Record ですか？",
-          answer: "はい。両社とも世界中の VAT・GST・米国売上税の処理を代行します。",
+          question: "2027年3月31日前に Lemon Squeezy から Paddle へ移行すると手数料はいくら安くなりますか？",
+          answer:
+            "米国カード単発は同率（5%+$0.50）ですが、海外カード継続課金は Lemon Squeezy の 7.0%+$0.50 から Paddle の一律 5%+$0.50 に下がり総売上の 2.0% を節約できます（月商 $5,000 で年間 $1,200 改善）。海外 PayPal 継続課金（8.5%+$0.50 → 5%+$0.50）では 3.5% の削減になります。",
+        },
+        {
+          question: "Paddle へ移行しても EU VAT や日本の消費税など MoR の税務代行は維持されますか？",
+          answer:
+            "はい。Paddle も完全な Merchant of Record（MoR）として EU VAT・英国 VAT・GST・米国売上税などの徴収と納付を代行します。2027年3月31日で終了する Lemon Squeezy から MoR 体制を途切れさせずに移行できます。",
+        },
+        {
+          question: "公式の Stripe Managed Payments 移行ツールと Paddle、どちらを選ぶべきですか？",
+          answer:
+            "app.lemonsqueezy.com/migration の Stripe Managed Payments 移行ツールは対象地域・事業に限定されます。日本法人・個人事業主など対象外となるケースや、PayPal 込み一律 5%+$0.50・B2B 請求書対応を重視する場合は Paddle が有力な移行先です。",
         },
       ],
     },
@@ -775,37 +808,49 @@ export const JA_DATA: LocaleDataBundle = {
     },
     "gumroad-vs-lemon-squeezy": {
       title: "Gumroad vs Lemon Squeezy 手数料比較",
-      seoTitle: "Gumroad vs Lemon Squeezy 比較：移行時の年間節約額を試算",
+      seoTitle: "Gumroad vs Lemon Squeezy 比較：2027年3月終了・移行コスト試算",
       seoDescription:
-        "Gumroad（直販 12.9%+$0.80 / Discover 30%）と Lemon Squeezy（基本 5%+$0.50）を並べ、移行で手元に残る金額を試算します。",
+        "2027年3月31日に終了する Lemon Squeezy (5%+$0.50〜) から Gumroad（直販 12.9%+$0.80 / Discover 30%）へ移る際の年間手数料差を試算。",
       heroSummary:
-        "Gumroad の 10% + $0.50（+カード手数料）と Lemon Squeezy の MoR 料金を比較し、乗り換え時の年間節約額を算出します。",
+        "Lemon Squeezy は 2027年3月31日に終了——既存ストアを Gumroad へ移行した場合の手数料増加額と、低料率な代替サービスとの差を算出します。",
       verdictSummary:
-        "自ら集客できるクリエイターなら、同じく MoR 税務代行を備えつつ総売上の約 5.9%〜7.9%（＋1件 $0.30）を節約できる Lemon Squeezy が圧倒的に有利です。",
+        "従来は自社集客なら Lemon Squeezy が Gumroad 直販より約 5.9%〜7.9% 安い構造でしたが、Lemon Squeezy は 2026年11月16日に新規登録を停止し 2027年3月31日に全取引・更新を終了（延長なし）します。既存ストアが Gumroad 直販へ移ると手数料負担が大きく増えるため、Discover 集客が不要なら Paddle・Dodo Payments・Payhip・Creem・Polar も比較してください。",
       keyDifferences: [
-        { topic: "米国カード直販", left: "12.9% + $0.80 (10%+$0.50+決済)", right: "5.0% + $0.50 一律" },
+        { topic: "提供状況（2027年）", left: "稼働中 MoR ストア", right: "新規停止済・2027-03-31 終了" },
+        { topic: "米国カード直販", left: "12.9% + $0.80 (10%+$0.50+決済)", right: "5.0% + $0.50（移行前基準）" },
         { topic: "海外カード販売", left: "~14.4% + $0.80", right: "6.5% + $0.50" },
         { topic: "マーケットプレイス集客", left: "Discover 内蔵 (手数料30%)", right: "なし（自社集客）" },
-        { topic: "ボリューム割引", left: "月商 $20k 超で 5%+$0.50", right: "個別エンタープライズ" },
-        { topic: "税務・VAT 代行 (MoR)", left: "込み", right: "込み" },
+        { topic: "ボリューム割引", left: "月商 $20k 超で 5%+$0.50", right: "2027-03-31 に提供終了" },
+        { topic: "税務・VAT 代行 (MoR)", left: "込み（継続対応）", right: "2027-03-31 まで" },
       ],
       whenToPickLeft: [
-        "最初の $9〜$29 商品で Gumroad Discover の自然流入に期待したい。",
-        "既に Gumroad 上に固定ファンがいて移行の手間を避けたい。",
+        "最小工数で稼働中の MoR ストアへ移し、Gumroad Discover の自然流入も活用したい。",
+        "小規模なデジタル商品を素早く移設したい（ただし直販手数料は高くなる点に注意）。",
       ],
       whenToPickRight: [
-        "X・YouTube・検索・メルマガで自社集客でき、Discover に頼らない。",
-        "月商 $500 以上の SaaS・Notion テンプレート・講座を売り、6%以上手取りを増やしたい。",
+        "2026年11月16日に新規受付を終了、2027年3月31日に全決済・更新を終了（延長なし）するため新規開設不可。",
+        "既存ストアの移行前ベンチマーク専用です。手数料を抑えて移行するなら Paddle・Dodo・Payhip・Creem・Polar を比較してください。",
       ],
       faqs: [
         {
-          question: "月商 $2,000 を Gumroad から Lemon Squeezy に移すといくら浮きますか？",
+          question: "Lemon Squeezy はいつ決済処理とサブスク更新を停止しますか？",
           answer:
-            "$29 商品を月70件（$2,030）米国直販した場合、Gumroad は $317.87/月、Lemon Squeezy は $136.50/月となり、毎月 $181.37（年間 $2,176）節約できます。",
+            "docs.lemonsqueezy.com/migration の通り、2026年11月16日に新規登録停止、2026年12月2日に Stripe Managed Payments 移行ツール公開、公式推奨着手期限は 2027年1月中旬（約8週間）、2027年3月31日に既存サブスク更新を含む全決済が延長なしで終了します。",
         },
         {
-          question: "両方とも EU VAT を自動処理しますか？",
-          answer: "はい、両社とも Merchant of Record として自動徴収・納付を行います。",
+          question: "既存 Lemon Squeezy ストアを Gumroad へ移行すると手数料はいくら増えますか？",
+          answer:
+            "$29 商品を月70件（$2,030）米国直販した場合、旧 Lemon Squeezy 基準は $136.50/月ですが Gumroad 直販では $317.87/月となり、毎月 $181.37（年間 $2,176）負担が増えます。コストを抑えるなら Paddle（5%+$0.50）、Dodo（4%+$0.40）、Payhip（Free 5%＋カード / Plus $29+2%＋カード）も比較してください。",
+        },
+        {
+          question: "今から Gumroad から Lemon Squeezy へ乗り換えることはできますか？",
+          answer:
+            "できません。Lemon Squeezy は 2026年11月16日に新規登録を停止しており、2027年3月31日に終了します。Gumroad からのコスト削減先は Payhip・Paddle・Dodo Payments・Polar.sh・Creem が候補になります。",
+        },
+        {
+          question: "どちらも EU VAT などの税務を自動処理しますか？",
+          answer:
+            "両社とも Merchant of Record ですが、Lemon Squeezy は 2027年3月31日で終了します。継続利用するなら Gumroad、または低料率な Paddle・Dodo Payments・Polar.sh・Creem を検討してください。",
         },
       ],
     },

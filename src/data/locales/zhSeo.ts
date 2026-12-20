@@ -23,9 +23,9 @@ export const ZH_PLATFORM_SEO: Record<PlatformId, SeoMetaContent> = {
       "对比 Polar.sh 四档 MoR 套餐（Starter $0 / Pro $20 / Growth $100 / Scale $400），自动找出最省钱的月流水升级回本点。",
   },
   "lemon-squeezy": {
-    title: "Lemon Squeezy 费率计算器：国际卡、PayPal 与订阅叠加真实扣费",
+    title: "Lemon Squeezy 费率计算器：2027 年 3 月停服迁出成本基准测算",
     description:
-      "计算 Lemon Squeezy 真实实收：5% + $0.50 基础 MoR 叠加上 +1.5% 国际卡、+1.5% PayPal 与 +0.5% 订阅续费（最高达 8.5% + $0.50）。",
+      "测算存量 Lemon Squeezy 店铺现有实收（5%+$0.50 起，叠加国际卡/PayPal/订阅最高 8.5%+$0.50），并在 2027 年 3 月 31 日停服前对比迁往 Paddle、Dodo、Polar、Creem、Payhip 与 Gumroad 的手续费差额。",
   },
   gumroad: {
     title: "Gumroad 费率计算器：直客 12.9%+$0.80 vs Discover 30% 与反向定价",
@@ -86,14 +86,14 @@ export const ZH_COMPARISON_SEO: Record<string, SeoMetaContent> = {
       "对比 Creem（3.9%+$0.40 另加提现费）与 Paddle（5%+$0.50 全包），算出哪家 MoR 平台让你留住更多年净利润。",
   },
   "dodo-payments-vs-lemon-squeezy": {
-    title: "Dodo Payments vs Lemon Squeezy 费率对比：真实 MoR 省钱测算",
+    title: "Dodo Payments vs Lemon Squeezy 费率对比：2027 年 3 月停服迁移省钱测算",
     description:
-      "对比 Dodo Payments（4%+$0.40 起）与 Lemon Squeezy（5%+$0.50 起）在美卡、国际卡、订阅与 PayPal 场景下的差价。",
+      "对比 Dodo Payments（4%+$0.40 起）与即将于 2027 年 3 月 31 日停服的 Lemon Squeezy（5%+$0.50 起）在美卡、国际卡、订阅与 PayPal 场景下的迁移差价。",
   },
   "lemon-squeezy-vs-paddle": {
-    title: "Lemon Squeezy vs Paddle 费率对比：国际卡与订阅附加费差多少？",
+    title: "Lemon Squeezy vs Paddle 费率对比：2027 年 3 月停服迁移省多少？",
     description:
-      "直观对比 Lemon Squeezy 叠加国际卡 (+1.5%)、PayPal (+1.5%) 与订阅 (+0.5%) 后与 Paddle 一口价的年度净收入差额。",
+      "对比即将于 2027 年 3 月 31 日停服的 Lemon Squeezy（叠加国际卡/PayPal/订阅附加费）与 Paddle 一口价 5%+$0.50 的迁移年度净收入差额。",
   },
   "polar-vs-paddle": {
     title: "Polar.sh vs Paddle 费率对比：阶梯套餐与 $1,500 回本线测算",
@@ -101,9 +101,9 @@ export const ZH_COMPARISON_SEO: Record<string, SeoMetaContent> = {
       "对比 Polar.sh 四档阶梯定价（Starter/Pro/Growth/Scale）与 Paddle 5%+$0.50 一口价在美卡与国际买家比例下的净利表现。",
   },
   "gumroad-vs-lemon-squeezy": {
-    title: "Gumroad vs Lemon Squeezy 费率对比：迁移每年能多留多少钱？",
+    title: "Gumroad vs Lemon Squeezy 费率对比：2027 年 3 月停服迁移成本测算",
     description:
-      "对比 Gumroad 直客（12.9%+$0.80 / 30% Discover）与 Lemon Squeezy（5%+$0.50 起），算出迁移后的月省与年省金额。",
+      "对比 Gumroad 直客（12.9%+$0.80 / 30% Discover）与即将于 2027 年 3 月 31 日停服的 Lemon Squeezy（5%+$0.50 起），测算存量店铺迁出的真实月/年手续费差额。",
   },
   "stan-store-vs-gumroad": {
     title: "Stan Store vs Gumroad 费率对比：$29/月套餐何时回本？",

@@ -1821,3 +1821,47 @@ test("gumroad-vs-payhip EN GEO worked example, verdict boundaries, and 4 direct-
   assert.equal(comp.faqs.length, 6);
 });
 
+test("Lemon Squeezy 2027-03-31 official shutdown banner, milestones, and migration FAQs cover all 7 locales x 4 routes", () => {
+  const lsComps = [
+    "lemon-squeezy-vs-paddle",
+    "gumroad-vs-lemon-squeezy",
+    "dodo-payments-vs-lemon-squeezy",
+  ];
+  const enBanner = formatLemonSqueezySunsetBanner("en");
+  for (const locale of SUPPORTED_LOCALES) {
+    const banner = formatLemonSqueezySunsetBanner(locale);
+    assert.equal(banner.officialUrl, "https://docs.lemonsqueezy.com/migration");
+    assert.equal(banner.milestones.length, 4);
+    assert.equal(banner.milestones[0].date, "2026-11-16");
+    assert.equal(banner.milestones[1].date, "2026-12-02");
+    assert.equal(banner.milestones[3].date, "2027-03-31");
+    assert.ok(banner.benchmarkNote.length > 30);
+    if (locale !== "en") {
+      assert.notEqual(banner.benchmarkNote, enBanner.benchmarkNote, `${locale} sunset benchmarkNote untranslated`);
+      assert.notEqual(banner.milestones[3].label, enBanner.milestones[3].label, `${locale} sunset milestone untranslated`);
+    }
+
+    const plat = getLocalizedPlatform("lemon-squeezy", locale);
+    assert.ok(plat.faqs.length >= 5, `${locale} lemon-squeezy platform missing migration FAQs`);
+    assert.ok(
+      plat.faqs.some((f) => f.answer.includes("docs.lemonsqueezy.com/migration") && f.answer.includes("2027")),
+      `${locale} lemon-squeezy platform FAQ missing official migration citation`
+    );
+
+    for (const slug of lsComps) {
+      const comp = getLocalizedComparison(slug, locale);
+      assert.ok(comp, `${locale}/${slug} missing`);
+      assert.ok(comp.faqs.length >= 4, `${locale}/${slug} missing migration FAQs`);
+      assert.ok(
+        comp.faqs.some((f) => f.answer.includes("docs.lemonsqueezy.com/migration") && f.answer.includes("2027")),
+        `${locale}/${slug} FAQ missing official migration citation`
+      );
+      assert.ok(
+        comp.verdictSummary.includes("2027"),
+        `${locale}/${slug} verdictSummary missing 2027 shutdown boundary`
+      );
+    }
+  }
+});
+
+

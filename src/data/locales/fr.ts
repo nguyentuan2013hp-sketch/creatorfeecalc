@@ -173,15 +173,15 @@ export const FR_DATA: LocaleDataBundle = {
     "lemon-squeezy": {
       category: "Merchant of Record",
       headlineRate: "5 % + 0,50 $ (+ jusqu'à 3,5 % d'ajouts)",
-      seoTitle: "Calculateur Lemon Squeezy : Coût Réel Intl, PayPal & Abonnements",
+      seoTitle: "Calculateur Lemon Squeezy : Fermeture Mars 2027 & Coût de Migration",
       seoDescription:
-        "Calculez votre revenu net réel sur Lemon Squeezy avec 5 % + 0,50 $ de base MoR, +1,5 % cartes étrangères, +1,5 % PayPal et +0,5 % abonnement.",
+        "Évaluez vos frais Lemon Squeezy actuels (5 % + 0,50 $ jusqu'à 8,5 % + 0,50 $) avant la fermeture du 31 mars 2027 face à Paddle, Dodo, Polar, Creem, Payhip et Gumroad.",
       heroSummary:
-        "Visualisez ce que Lemon Squeezy prélève vraiment quand +1,5 % international, +1,5 % PayPal et +0,5 % abonnement se cumulent jusqu'à 8,5 % + 0,50 $.",
+        "Lemon Squeezy ferme le 31/03/2027 : gardez votre taux actuel (5 %–8,5 % + 0,50 $) comme repère pour chiffrer votre migration vers une alternative active.",
       feeHighlights: [
-        "Base MoR de 5 % + 0,50 $ avec TVA et taxes mondiales automatisées.",
+        "La base MoR de 5 % + 0,50 $ est conservée ici uniquement comme repère de sortie avant la fermeture définitive du 31/03/2027.",
         "Majorations cumulatives : +1,5 % cartes hors US, +1,5 % PayPal et +0,5 % abonnements (jusqu'à 8,5 % + 0,50 $).",
-        "De nombreux SaaS le comparent à Paddle, Creem, Dodo Payments ou Polar.sh pour réduire la facture internationale.",
+        "Les nouvelles inscriptions ont fermé le 16/11/2026 et l'outil vers Stripe Managed Payments est sorti le 02/12/2026 (selon éligibilité) ; comparez aussi Paddle, Dodo Payments, Polar.sh, Creem, Payhip et Gumroad.",
       ],
       formulaSummary: [
         "Achat unique carte US = Prix × 5 % + 0,50 $",
@@ -189,26 +189,36 @@ export const FR_DATA: LocaleDataBundle = {
         "Abonnement PayPal international = Prix × (5 % + 1,5 % + 1,5 % + 0,5 %) + 0,50 $ = 8,5 % + 0,50 $",
       ],
       hiddenFeeWarnings: [
-        "Pour un SaaS mondial par abonnement, votre taux réel est de 7,0 % + 0,50 $, pas 5 % + 0,50 $.",
-        "Migrer des abonnements mondiaux vers Paddle ou Creem récupère souvent 2 % à 3,5 % du chiffre d'affaires brut.",
+        "Échéance officielle : le 31/03/2027, Lemon Squeezy arrête toutes les transactions et renouvellements d'abonnements sans report (démarrage conseillé au plus tard mi-janvier 2027, ~8 semaines).",
+        "Pour un SaaS mondial par abonnement, votre taux actuel est de 7,0 %–8,5 % + 0,50 $ ; migrer vers Paddle ou Creem récupère souvent 2 % à 3,5 % du brut.",
       ],
       bestFor:
-        "Créateurs indépendants et éditeurs vendant surtout en achat unique aux États-Unis avec clés de licence.",
+        "Boutiques Lemon Squeezy existantes chiffrant leur coût de sortie avant la fermeture du 31/03/2027 (fermé aux nouvelles inscriptions depuis le 16/11/2026).",
       faqs: [
         {
-          question: "Pourquoi Lemon Squeezy prélève-t-il plus de 5 % + 0,50 $ ?",
+          question: "Quand Lemon Squeezy arrête-t-il les paiements et renouvellements d'abonnements ?",
+          answer:
+            "Selon docs.lemonsqueezy.com/migration, Lemon Squeezy a fermé les nouveaux utilisateurs et boutiques le 16/11/2026, lancé l'outil de migration Stripe Managed Payments le 02/12/2026, recommande de démarrer au plus tard mi-janvier 2027 (~8 semaines) et cessera tout paiement et renouvellement le 31/03/2027 sans aucun report.",
+        },
+        {
+          question: "Quel est l'écart de frais en migrant depuis Lemon Squeezy avant le 31/03/2027 ?",
+          answer:
+            "Par rapport au 5 % + 0,50 $ de base (7,0 %–8,5 % + 0,50 $ avec majorations) : Paddle (5 % + 0,50 $ fixe USD) économise 2 %–3,5 % sur les abonnements mondiaux ; Dodo Payments (4 % + 0,40 $ base) économise 1 % + 0,10 $ par carte ; Creem (3,9 % + 0,40 $ + retrait) baisse encore le checkout ; Payhip (Free 5 % + carte / Plus 29 $ + 2 % + carte) coûte moins cher en vente directe hors MoR global ; Gumroad direct (10 % + 0,50 $ + carte) coûte ~5,9 %–7,9 % de plus.",
+        },
+        {
+          question: "Pourquoi Lemon Squeezy prélevait-il plus de 5 % + 0,50 $ ?",
           answer:
             "Parce que +1,5 % (non-US), +1,5 % (PayPal) et +0,5 % (renouvellements) s'ajoutent, pouvant atteindre 8,5 % + 0,50 $.",
         },
         {
-          question: "Lemon Squeezy est-il moins cher que Gumroad ?",
+          question: "Migrer via Stripe Managed Payments ou passer chez Paddle ?",
           answer:
-            "Presque toujours en trafic direct : même à 7,0 % + 0,50 $, vous économisez près de 5,9 points face aux 12,9 % + 0,80 $ de Gumroad.",
+            "Si votre région et votre activité sont éligibles à Stripe Managed Payments (app.lemonsqueezy.com/migration), l'outil officiel facilite la reprise des abonnements. Sinon — ou pour profiter du forfait MoR 5 % + 0,50 $ sans supplément international ni PayPal — Paddle est une excellente alternative directe.",
         },
         {
-          question: "Lemon Squeezy ou Paddle pour un SaaS mondial ?",
+          question: "Peut-on encore ouvrir une nouvelle boutique Lemon Squeezy ?",
           answer:
-            "Au-delà de 30 % de ventes hors US, PayPal ou abonnements avec règlement USD, le forfait fixe de Paddle rapporte généralement plus.",
+            "Non. Les inscriptions sont fermées depuis le 16/11/2026 et la plateforme ferme le 31/03/2027. Choisissez une plateforme active : Paddle, Dodo Payments, Polar.sh, Creem, Payhip, Gumroad ou Stripe.",
         },
       ],
     },
@@ -664,74 +674,95 @@ export const FR_DATA: LocaleDataBundle = {
     },
     "dodo-payments-vs-lemon-squeezy": {
       title: "Comparatif Dodo Payments vs Lemon Squeezy",
-      seoTitle: "Dodo Payments vs Lemon Squeezy : Calculateur MoR & Économies",
+      seoTitle: "Dodo Payments vs Lemon Squeezy : Économies de Migration avant Mars 2027",
       seoDescription:
-        "Comparez Dodo Payments (4 % + 0,40 $) face à Lemon Squeezy (5 % + 0,50 $) sur cartes US, internationales, abonnements et PayPal.",
+        "Comparez Dodo Payments (4 % + 0,40 $) face à Lemon Squeezy (fermeture 31 mars 2027, 5 % + 0,50 $ base) sur cartes, international, abonnements et PayPal.",
       heroSummary:
-        "Les deux ajoutent +1,5 % à l'international et +0,5 % en abonnement : mesurez l'économie générée par la base à 4 % + 0,40 $ de Dodo.",
+        "Lemon Squeezy ferme le 31/03/2027 : comparez votre base actuelle (5 % + 0,50 $) au passage vers Dodo Payments (4 % + 0,40 $).",
       verdictSummary:
-        "Par carte (US ou internationale), Dodo Payments (4 % + 0,40 $) bat Lemon Squeezy (5 % + 0,50 $) de 1 % + 0,10 $ par vente. Sur PayPal, Lemon Squeezy (+1,5 %) reste moins cher que Dodo (+3,0 %).",
+        "Lemon Squeezy ayant fermé les inscriptions le 16/11/2026 et cessant tout paiement et renouvellement le 31/03/2027 sans report, ce comparatif aide les boutiques existantes à chiffrer un départ vers Dodo Payments : par carte, Dodo économise 1 % + 0,10 $ par vente ; seul PayPal est plus élevé chez Dodo (+3,0 % vs +1,5 % auparavant).",
       keyDifferences: [
-        { topic: "Base MoR (Carte US)", left: "4,0 % + 0,40 $", right: "5,0 % + 0,50 $" },
+        { topic: "Statut (2027)", left: "MoR actif (ouvert à la migration)", right: "Fermé aux nouveaux · Arrêt 2027-03-31" },
+        { topic: "Base MoR (Carte US)", left: "4,0 % + 0,40 $", right: "5,0 % + 0,50 $ (repère de sortie)" },
         { topic: "Carte Internationale", left: "+1,5 % (5,5 % + 0,40 $)", right: "+1,5 % (6,5 % + 0,50 $)" },
         { topic: "Abonnement", left: "+0,5 %", right: "+0,5 %" },
         { topic: "PayPal", left: "+3,0 %", right: "+1,5 %" },
         { topic: "Frais de Retrait", left: "Gratuit ≥ 1 000 $ (5 $ en dessous)", right: "Variable (~1,5 % FX)" },
       ],
       whenToPickLeft: [
-        "Majorité des paiements par carte ou Apple/Google Pay pour économiser 1 % + 0,10 $ par vente.",
-        "Fondateur hors US/UE cherchant un onboarding rapide et méthodes locales.",
+        "Vous migrez une boutique Lemon Squeezy avant le 31/03/2027 et voulez économiser 1 % + 0,10 $ par vente par carte.",
+        "Vous cherchez un MoR actif avec onboarding rapide et méthodes locales.",
       ],
       whenToPickRight: [
-        "Forte part d'acheteurs via PayPal (+1,5 % vs +3,0 % chez Dodo).",
-        "Préférence pour les templates et intégrations matures de Lemon Squeezy.",
+        "Fermé aux nouvelles boutiques depuis le 16/11/2026 ; tous les paiements et renouvellements s'arrêtent le 31/03/2027 sans report.",
+        "Conservé uniquement comme repère avant de migrer vers Dodo Payments, Paddle, Polar, Creem ou Stripe Managed Payments.",
       ],
       faqs: [
         {
-          question: "Combien économise Dodo Payments face à Lemon Squeezy par carte ?",
+          question: "Quand Lemon Squeezy arrête-t-il les paiements et renouvellements ?",
           answer:
-            "Sur 100 abonnements à 29 $/mois (2 900 $/mois), Dodo économise 39 $/mois (468 $/an) sur les cartes US comme internationales.",
+            "Selon docs.lemonsqueezy.com/migration, les inscriptions ont fermé le 16/11/2026, l'outil Stripe Managed Payments a été lancé le 02/12/2026, le démarrage est conseillé mi-janvier 2027 (~8 semaines) et tout s'arrête le 31/03/2027 sans prolongation.",
         },
         {
-          question: "Quand Lemon Squeezy est-il plus avantageux que Dodo ?",
-          answer: "Sur les commandes PayPal (+1,5 % vs +3,0 %).",
+          question: "Combien économiser en migrant de Lemon Squeezy à Dodo Payments avant le 31/03/2027 ?",
+          answer:
+            "Sur 100 abonnements carte à 29 $/mois (2 900 $/mois), Dodo économise 39 $/mois (468 $/an) sur cartes US et internationales. Si PayPal pèse lourd, comparez aussi Paddle (5 % + 0,50 $ tout compris).",
+        },
+        {
+          question: "PayPal est-il plus cher chez Dodo Payments qu'avant chez Lemon Squeezy ?",
+          answer: "Oui, Dodo ajoute +3,0 % (7,0 % + 0,40 $) contre +1,5 % auparavant ; Paddle (5 % + 0,50 $ fixe) est souvent meilleur si PayPal domine.",
+        },
+        {
+          question: "Une nouvelle boutique peut-elle encore choisir Lemon Squeezy ?",
+          answer: "Non, les inscriptions sont closes depuis le 16/11/2026. Comparez Dodo Payments, Paddle, Polar.sh ou Creem.",
         },
       ],
     },
     "lemon-squeezy-vs-paddle": {
       title: "Comparatif Lemon Squeezy vs Paddle",
-      seoTitle: "Lemon Squeezy vs Paddle : Calculateur & Économies MoR",
+      seoTitle: "Lemon Squeezy vs Paddle : Économies de Migration avant Mars 2027",
       seoDescription:
-        "Comparez Lemon Squeezy et Paddle côte à côte et mesurez l'impact de +1,5 % international, +1,5 % PayPal et +0,5 % abonnement sur votre marge.",
+        "Comparez Lemon Squeezy (fermeture 31 mars 2027) au forfait fixe 5 % + 0,50 $ de Paddle sur cartes internationales, PayPal et abonnements.",
       heroSummary:
-        "Les deux affichent 5 % + 0,50 $ comme MoR — mais avec cartes internationales, PayPal ou abonnements, l'écart annuel se creuse vite.",
+        "Lemon Squeezy ferme le 31/03/2027 : chiffrez vos économies annuelles en migrant vers le forfait MoR 5 % + 0,50 $ de Paddle.",
       verdictSummary:
-        "Sur achat unique par carte US, le prix est identique (5 % + 0,50 $). Dès que vous vendez des abonnements ou à l'international/PayPal, Paddle économise typiquement 2 % à 3,5 % du brut.",
+        "Lemon Squeezy a fermé les inscriptions le 16/11/2026 et arrête toute transaction et renouvellement le 31/03/2027 sans report. En migrant vers Paddle, les achats uniques par carte US restent à 5 % + 0,50 $, tandis que l'international, PayPal et les abonnements économisent typiquement 2 % à 3,5 % du brut.",
       keyDifferences: [
-        { topic: "Base MoR", left: "5 % + 0,50 $", right: "5 % + 0,50 $" },
+        { topic: "Statut (2027)", left: "Fermé aux nouveaux · Arrêt 2027-03-31", right: "MoR actif (ouvert à la migration)" },
+        { topic: "Base MoR", left: "5 % + 0,50 $ (repère de sortie)", right: "5 % + 0,50 $" },
         { topic: "Carte Internationale", left: "+1,5 % supplément", right: "0 $ extra (inclus)" },
         { topic: "Checkout PayPal", left: "+1,5 % supplément", right: "0 $ extra (inclus)" },
         { topic: "Renouvellement Abo", left: "+0,5 % supplément", right: "0 $ extra (inclus)" },
         { topic: "Change Hors USD", left: "Variable (~1,5 %)", right: "1,5 %–3 % hors USD" },
-        { topic: "TVA Globale (MoR)", left: "Inclus", right: "Inclus" },
+        { topic: "TVA Globale (MoR)", left: "Jusqu'au 2027-03-31 uniquement", right: "Inclus (actif)" },
       ],
       whenToPickLeft: [
-        "Produits numériques en achat unique destinés surtout aux cartes US.",
-        "Boutique légère intégrée, clés de licence et mise en route rapide.",
+        "Fermé aux nouvelles inscriptions depuis le 16/11/2026 ; tous les paiements et abonnements s'arrêtent le 31/03/2027 sans report.",
+        "Repère de coût actuel uniquement avant de migrer (démarrage conseillé mi-janvier 2027) vers Paddle ou Stripe Managed Payments.",
       ],
       whenToPickRight: [
-        "Plus de 25 % d'acheteurs hors États-Unis ou sur PayPal.",
-        "Abonnements SaaS récurrents encaissés sur un compte USD.",
+        "Vous migrez une boutique Lemon Squeezy avant le 31/03/2027 avec abonnements, clients hors US ou PayPal.",
+        "Vous voulez un MoR actif à 5 % + 0,50 $ fixe en USD sans aucune majoration internationale ni d'abonnement.",
       ],
       faqs: [
         {
-          question: "Pourquoi Paddle bat-il Lemon Squeezy sur les abonnements mondiaux ?",
+          question: "Quand Lemon Squeezy arrête-t-il les transactions et abonnements ?",
           answer:
-            "Lemon Squeezy monte à 7,0 % + 0,50 $ à l'international en abonnement, alors que Paddle reste à 5 % + 0,50 $ (1 200 $/an d'écart à 5 000 $/mois).",
+            "Selon docs.lemonsqueezy.com/migration, les nouvelles inscriptions ont cessé le 16/11/2026, l'outil Stripe Managed Payments est sorti le 02/12/2026, le lancement est conseillé mi-janvier 2027 (~8 semaines) et tout s'arrête le 31/03/2027 sans prolongation.",
         },
         {
-          question: "Les deux sont-ils Merchants of Record ?",
-          answer: "Oui, TVA et taxes mondiales sont incluses des deux côtés.",
+          question: "Combien économise la migration de Lemon Squeezy vers Paddle avant le 31/03/2027 ?",
+          answer:
+            "Sur achat unique US c'est identique (5 % + 0,50 $). Sur abonnements internationaux par carte, vous passez de 7,0 % + 0,50 $ à 5 % + 0,50 $ (2 % d'économie, soit 1 200 $/an à 5 000 $/mois), et jusqu'à 3,5 % sur PayPal international.",
+        },
+        {
+          question: "Paddle maintient-il la gestion complète de la TVA (MoR) ?",
+          answer: "Oui, Paddle gère en continu TVA UE/UK, GST et taxes US après la fermeture de Lemon Squeezy le 31/03/2027.",
+        },
+        {
+          question: "Choisir Paddle ou l'outil officiel Stripe Managed Payments ?",
+          answer:
+            "Stripe Managed Payments (app.lemonsqueezy.com/migration) est réservé aux régions et activités éligibles. Si vous n'êtes pas éligible ou souhaitez le 5 % + 0,50 $ tout compris avec PayPal et facturation B2B, Paddle est un choix direct de premier plan.",
         },
       ],
     },
@@ -772,37 +803,47 @@ export const FR_DATA: LocaleDataBundle = {
     },
     "gumroad-vs-lemon-squeezy": {
       title: "Comparatif Gumroad vs Lemon Squeezy",
-      seoTitle: "Gumroad vs Lemon Squeezy : Calculateur d'Économies Annuelles",
+      seoTitle: "Gumroad vs Lemon Squeezy : Coût de Migration avant Mars 2027",
       seoDescription:
-        "Comparez Gumroad (12,9 % + 0,80 $ direct / 30 % Discover) à Lemon Squeezy (5 % + 0,50 $ MoR) et chiffrez vos économies mensuelles.",
+        "Comparez Gumroad (12,9 % + 0,80 $ direct / 30 % Discover) à Lemon Squeezy (fermeture 31 mars 2027) et chiffrez l'impact de la migration.",
       heroSummary:
-        "Comparez les 10 % + 0,50 $ (+ carte) de Gumroad à la grille MoR de Lemon Squeezy pour chiffrer votre gain net annuel.",
+        "Lemon Squeezy ferme le 31/03/2027 : mesurez le surcoût d'un départ vers Gumroad par rapport à des alternatives actives moins chères.",
       verdictSummary:
-        "Avec votre propre trafic, Lemon Squeezy bat Gumroad d'environ 5,9 % à 7,9 % du brut (plus 0,30 $ par commande) tout en assurant la même couverture MoR.",
+        "Si Lemon Squeezy coûtait historiquement 5,9 % à 7,9 % de moins que Gumroad direct, les inscriptions sont closes depuis le 16/11/2026 et le service ferme le 31/03/2027 sans report. Migrer vers Gumroad augmente nettement les frais directs sauf si Discover vous rapporte des ventes ; comparez aussi Paddle, Dodo Payments, Payhip, Creem et Polar.",
       keyDifferences: [
-        { topic: "Vente Directe Carte US", left: "12,9 % + 0,80 $", right: "5,0 % + 0,50 $ tout compris" },
+        { topic: "Statut (2027)", left: "Boutique MoR active", right: "Fermé aux nouveaux · Arrêt 2027-03-31" },
+        { topic: "Vente Directe Carte US", left: "12,9 % + 0,80 $", right: "5,0 % + 0,50 $ (repère de sortie)" },
         { topic: "Carte Internationale", left: "~14,4 % + 0,80 $", right: "6,5 % + 0,50 $" },
         { topic: "Trafic Place de Marché", left: "Discover intégré (30 %)", right: "Aucun (trafic propre)" },
-        { topic: "Remise Volume", left: "5 %+0,50 $ dès 20 k$/mois", right: "Tarif entreprise" },
-        { topic: "TVA / Taxes (MoR)", left: "Inclus", right: "Inclus" },
+        { topic: "Remise Volume", left: "5 %+0,50 $ dès 20 k$/mois", right: "Service arrêté le 2027-03-31" },
+        { topic: "TVA / Taxes (MoR)", left: "Inclus (actif)", right: "Jusqu'au 2027-03-31 uniquement" },
       ],
       whenToPickLeft: [
-        "Premier lancement à 9–29 $ en espérant des ventes organiques Discover.",
-        "Audience déjà installée sur Gumroad.",
+        "Vous voulez une boutique MoR active immédiatement et profiter du trafic organique Gumroad Discover.",
+        "Vous transférez un petit catalogue en privilégiant la simplicité sur les frais minimums.",
       ],
       whenToPickRight: [
-        "Audience venant de X, YouTube, SEO ou newsletter sans besoin de Discover.",
-        "Plus de 500 $/mois de ventes avec plus de 6 % de marge gagnée.",
+        "Fermé aux nouvelles boutiques depuis le 16/11/2026 ; tous les paiements et renouvellements s'arrêtent le 31/03/2027 sans report.",
+        "Repère de sortie uniquement — pour payer moins cher que Gumroad, comparez Paddle, Dodo, Payhip, Creem ou Polar.",
       ],
       faqs: [
         {
-          question: "Combien économiser en passant 2 000 $/mois de Gumroad à Lemon Squeezy ?",
+          question: "Quand Lemon Squeezy arrête-t-il les paiements et abonnements ?",
           answer:
-            "Sur 70 ventes à 29 $ (2 030 $/mois), Gumroad prend 317,87 $ contre 136,50 $ chez Lemon Squeezy : 181,37 $/mois (2 176 $/an) économisés.",
+            "Selon docs.lemonsqueezy.com/migration, les inscriptions ont fermé le 16/11/2026, l'outil Stripe Managed Payments est sorti le 02/12/2026, le démarrage est conseillé mi-janvier 2027 (~8 semaines) et tout s'arrête le 31/03/2027 sans prolongation.",
+        },
+        {
+          question: "Combien coûte en plus le passage de Lemon Squeezy à Gumroad ?",
+          answer:
+            "Sur 70 ventes directes à 29 $ (2 030 $/mois), Gumroad prélève 317,87 $ contre 136,50 $ sur la base Lemon Squeezy : 181,37 $/mois (2 176 $/an) en plus. Comparez Paddle (5 % + 0,50 $), Dodo (4 % + 0,40 $) ou Payhip (Free 5 % + carte / Plus 29 $ + 2 % + carte).",
+        },
+        {
+          question: "Peut-on encore quitter Gumroad pour Lemon Squeezy ?",
+          answer: "Non, Lemon Squeezy n'accepte plus de boutiques depuis le 16/11/2026 et ferme le 31/03/2027. Comparez Payhip, Paddle, Dodo Payments, Polar.sh ou Creem.",
         },
         {
           question: "Les deux gèrent-ils la TVA européenne automatiquement ?",
-          answer: "Oui, les deux sont Merchants of Record complets.",
+          answer: "Les deux sont MoR, mais Lemon Squeezy ferme le 31/03/2027 ; Gumroad reste actif tandis que Paddle, Dodo, Polar et Creem assurent le MoR à tarif réduit.",
         },
       ],
     },

@@ -594,50 +594,118 @@ export function formatSunsetShortBadge(locale: Locale): string {
 export function formatLemonSqueezySunsetBanner(locale: Locale): {
   title: string;
   body: string;
+  milestones: Array<{ date: string; label: string }>;
+  benchmarkNote: string;
+  officialLinkLabel: string;
+  officialUrl: string;
   cta: string;
 } {
+  const officialUrl = "https://docs.lemonsqueezy.com/migration";
   switch (locale) {
     case "zh":
       return {
-        title: "平台关停提醒：Lemon Squeezy 将于 2027 年 3 月 31 日停止运营",
-        body: "Lemon Squeezy 已于 2026 年 11 月 16 日关闭新商户注册，并将于 2027 年 3 月 31 日终止交易处理。可用本计算器对比迁移至 Paddle、Creem、Dodo Payments 或 Polar 的费率差额。",
-        cta: "对比 MoR 替代方案",
+        title: "官方停服与迁移通知：Lemon Squeezy 将于 2027 年 3 月 31 日停止所有交易与续费（不提供延期）",
+        body: "Lemon Squeezy 已于 2026-11-16 停止新用户与新店铺注册，并于 2026-12-02 上线迁往 Stripe Managed Payments 的迁移工具（限符合资格地区/业务）。官方建议最晚 2027 年 1 月中旬启动迁移（全程约需 8 周），2027-03-31 起将彻底停止处理所有交易及存量订阅续费，且不提供延期。",
+        milestones: [
+          { date: "2026-11-16", label: "停止新用户与新店铺注册" },
+          { date: "2026-12-02", label: "上线迁往 Stripe Managed Payments 工具" },
+          { date: "2027-01 中旬", label: "官方建议最晚启动迁移（约需 8 周）" },
+          { date: "2027-03-31", label: "停止所有交易与存量续费（无延期）" },
+        ],
+        benchmarkNote: "计算器保留 Lemon Squeezy 现有费率（5% + $0.50 起）仅作为存量店铺迁往 Paddle、Dodo Payments、Polar、Creem、Payhip、Gumroad 或 Stripe 时的基准对照，不再推荐新店注册开户。",
+        officialLinkLabel: "官方迁移文档 (docs.lemonsqueezy.com/migration)",
+        officialUrl,
+        cta: "对比迁移替代方案",
       };
     case "es":
       return {
-        title: "Aviso de cierre: Lemon Squeezy finalizará sus operaciones el 31 de marzo de 2027",
-        body: "Lemon Squeezy cerró nuevos registros el 16 de noviembre de 2026 y dejará de procesar pagos el 31 de marzo de 2027. Usa esta calculadora para comparar la migración hacia Paddle, Creem, Dodo Payments o Polar.",
-        cta: "Comparar alternativas MoR",
+        title: "Aviso oficial de cierre y migración: Lemon Squeezy dejará de procesar pagos y renovaciones el 31 de marzo de 2027 (sin prórrogas)",
+        body: "Lemon Squeezy dejó de aceptar nuevos usuarios y tiendas el 16/11/2026 y lanzó el 02/12/2026 su herramienta oficial de migración a Stripe Managed Payments (sujeta a elegibilidad). Se recomienda iniciar la migración a más tardar a mediados de enero de 2027 (~8 semanas), ya que el 31/03/2027 cesarán todos los cobros y renovaciones sin extensiones.",
+        milestones: [
+          { date: "2026-11-16", label: "Cierre de nuevos registros y tiendas" },
+          { date: "2026-12-02", label: "Herramienta oficial a Stripe Managed Payments" },
+          { date: "Mediados ene 2027", label: "Inicio recomendado de migración (~8 semanas)" },
+          { date: "2027-03-31", label: "Fin de cobros y renovaciones (sin prórroga)" },
+        ],
+        benchmarkNote: "Esta calculadora conserva la tarifa histórica de Lemon Squeezy (desde 5 % + $0,50) como referencia de salida para tiendas activas que migran a Paddle, Dodo Payments, Polar, Creem, Payhip, Gumroad o Stripe; no se recomienda abrir nuevas tiendas.",
+        officialLinkLabel: "Guía oficial de migración",
+        officialUrl,
+        cta: "Comparar alternativas activas",
       };
     case "ja":
       return {
-        title: "サービス終了のお知らせ：Lemon Squeezy は 2027 年 3 月 31 日に提供終了します",
-        body: "Lemon Squeezy は 2026 年 11 月 16 日に新規登録を停止し、2027 年 3 月 31 日をもって決済処理を終了します。Paddle、Creem、Dodo Payments、Polar への移行コスト比較にご活用ください。",
-        cta: "MoR 代替を比較",
+        title: "公式サービス終了・移行のお知らせ：Lemon Squeezy は 2027 年 3 月 31 日に全決済および既存サブスク更新を終了（延長なし）",
+        body: "Lemon Squeezy は 2026 年 11 月 16 日に新規ユーザー・新規ストア登録を停止し、2026 年 12 月 2 日に Stripe Managed Payments への公式移行ツール（対象地域・事業限定）を公開しました。完全移行には約 8 週間かかるため公式は 2027 年 1 月中旬までの着手開始を推奨しており、2027 年 3 月 31 日をもって既存サブスクリプション更新を含む全取引が延長なしで停止されます。",
+        milestones: [
+          { date: "2026-11-16", label: "新規ユーザー・新規ストア登録を停止" },
+          { date: "2026-12-02", label: "Stripe Managed Payments 移行ツール公開" },
+          { date: "2027年1月中旬", label: "公式推奨の最終着手期限（移行約8週間）" },
+          { date: "2027-03-31", label: "全決済・サブスク更新を終了（延長なし）" },
+        ],
+        benchmarkNote: "本計算機は既存ストアが Paddle・Dodo Payments・Polar・Creem・Payhip・Gumroad・Stripe へ移行する際の手数料比較ベンチマークとして現行料率（5% + $0.50〜）を維持しています。新規ストア開設は推奨していません。",
+        officialLinkLabel: "Lemon Squeezy 公式移行ガイド",
+        officialUrl,
+        cta: "移行先の手数料を比較",
       };
     case "de":
       return {
-        title: "Einstellungshinweis: Lemon Squeezy stellt den Betrieb am 31. März 2027 ein",
-        body: "Lemon Squeezy hat am 16. November 2026 die Neuregistrierung geschlossen und beendet die Zahlungsabwicklung am 31. März 2027. Vergleichen Sie hier die Migrationskosten zu Paddle, Creem, Dodo Payments oder Polar.",
-        cta: "MoR-Alternativen vergleichen",
+        title: "Offizieller Abschalt- & Migrationshinweis: Lemon Squeezy beendet am 31. März 2027 alle Zahlungen & Abo-Verlängerungen (keine Verlängerung)",
+        body: "Lemon Squeezy akzeptiert seit dem 16.11.2026 keine neuen Nutzer oder Shops mehr und startete am 02.12.2026 das Migrationstool zu Stripe Managed Payments (für berechtigte Regionen/Unternehmen). Da die Umstellung rund 8 Wochen dauert, empfiehlt der Anbieter den Start bis spätestens Mitte Januar 2027; ab dem 31.03.2027 werden sämtliche Zahlungen und laufende Abos ohne Fristverlängerung gestoppt.",
+        milestones: [
+          { date: "2026-11-16", label: "Neuregistrierungen & neue Shops geschlossen" },
+          { date: "2026-12-02", label: "Migrationstool zu Stripe Managed Payments" },
+          { date: "Mitte Jan 2027", label: "Empfohlener spätester Start (~8 Wochen)" },
+          { date: "2027-03-31", label: "Stopp aller Zahlungen & Abos (ohne Aufschub)" },
+        ],
+        benchmarkNote: "Der Rechner behält die bestehende Lemon-Squeezy-Gebührenstruktur (ab 5 % + $0,50) ausschließlich als Ausstiegs-Benchmark für Bestandsshops beim Wechsel zu Paddle, Dodo Payments, Polar, Creem, Payhip, Gumroad oder Stripe bei.",
+        officialLinkLabel: "Offizielle Migrationsdoku",
+        officialUrl,
+        cta: "Aktive Alternativen vergleichen",
       };
     case "fr":
       return {
-        title: "Avis de fermeture : Lemon Squeezy arrête le service le 31 mars 2027",
-        body: "Lemon Squeezy a fermé les nouvelles inscriptions le 16 novembre 2026 et cessera le traitement des paiements le 31 mars 2027. Comparez ici vos coûts de migration vers Paddle, Creem, Dodo Payments ou Polar.",
-        cta: "Comparer les alternatives MoR",
+        title: "Avis officiel de fermeture et migration : Lemon Squeezy arrête tout paiement et renouvellement le 31 mars 2027 (sans report)",
+        body: "Lemon Squeezy n'accepte plus de nouveaux utilisateurs ni de nouvelles boutiques depuis le 16/11/2026 et a lancé le 02/12/2026 l'outil officiel de migration vers Stripe Managed Payments (selon éligibilité). La migration prenant environ 8 semaines, l'éditeur recommande de démarrer au plus tard mi-janvier 2027 ; dès le 31/03/2027, toutes les transactions et renouvellements s'arrêteront sans délai supplémentaire.",
+        milestones: [
+          { date: "2026-11-16", label: "Arrêt des nouvelles inscriptions et boutiques" },
+          { date: "2026-12-02", label: "Outil officiel vers Stripe Managed Payments" },
+          { date: "Mi-janv. 2027", label: "Démarrage conseillé au plus tard (~8 semaines)" },
+          { date: "2027-03-31", label: "Fin de tout paiement et abonnement (sans report)" },
+        ],
+        benchmarkNote: "Ce calculateur conserve le barème Lemon Squeezy (dès 5 % + 0,50 $) uniquement comme repère de sortie pour les boutiques existantes migrant vers Paddle, Dodo Payments, Polar, Creem, Payhip, Gumroad ou Stripe ; aucune nouvelle boutique n'est recommandée.",
+        officialLinkLabel: "Documentation officielle de migration",
+        officialUrl,
+        cta: "Comparer les alternatives actives",
       };
     case "pt":
       return {
-        title: "Aviso de encerramento: a Lemon Squeezy encerra em 31 de março de 2027",
-        body: "A Lemon Squeezy fechou novos cadastros em 16 de novembro de 2026 e encerrará o processamento em 31 de março de 2027. Use esta calculadora para comparar a migração para Paddle, Creem, Dodo Payments ou Polar.",
-        cta: "Comparar alternativas MoR",
+        title: "Aviso oficial de encerramento e migração: a Lemon Squeezy encerra todas as cobranças e renovações em 31 de março de 2027 (sem prorrogação)",
+        body: "A Lemon Squeezy deixou de aceitar novos usuários e lojas em 16/11/2026 e lançou em 02/12/2026 a ferramenta oficial de migração para o Stripe Managed Payments (para regiões e negócios elegíveis). A documentação recomenda iniciar até meados de janeiro de 2027 (~8 semanas), pois em 31/03/2027 todas as transações e renovações serão encerradas sem extensão.",
+        milestones: [
+          { date: "2026-11-16", label: "Fim de novos cadastros e novas lojas" },
+          { date: "2026-12-02", label: "Ferramenta oficial para Stripe Managed Payments" },
+          { date: "Meados jan 2027", label: "Prazo recomendado para iniciar (~8 semanas)" },
+          { date: "2027-03-31", label: "Fim de pagamentos e assinaturas (sem prorrogação)" },
+        ],
+        benchmarkNote: "Esta calculadora mantém a tabela atual da Lemon Squeezy (a partir de 5% + $0,50) apenas como referência de saída para lojas existentes que migram para Paddle, Dodo Payments, Polar, Creem, Payhip, Gumroad ou Stripe.",
+        officialLinkLabel: "Guia oficial de migração",
+        officialUrl,
+        cta: "Comparar alternativas ativas",
       };
     default:
       return {
-        title: "Wind-down notice: Lemon Squeezy closes March 31, 2027",
-        body: "Lemon Squeezy closed new sign-ups on Nov 16, 2026 and will wind down transaction processing on March 31, 2027. Use this calculator to benchmark migration costs against Paddle, Creem, Dodo Payments, or Polar.",
-        cta: "Compare MoR alternatives",
+        title: "Official wind-down & migration notice: Lemon Squeezy stops all transactions and renewals on March 31, 2027 (no extensions)",
+        body: "Lemon Squeezy stopped accepting new users and new store sign-ups on Nov 16, 2026 and launched its official migration tool to Stripe Managed Payments on Dec 2, 2026 (eligible regions/businesses only). Full migration takes ~8 weeks, so Lemon Squeezy recommends starting by mid-January 2027 before all transaction processing and existing subscription renewals stop on March 31, 2027 with no extensions offered.",
+        milestones: [
+          { date: "2026-11-16", label: "Stopped new users & new store sign-ups" },
+          { date: "2026-12-02", label: "Stripe Managed Payments migration tool live" },
+          { date: "Mid-Jan 2027", label: "Recommended latest start (~8 weeks)" },
+          { date: "2027-03-31", label: "Stops all transactions & renewals (no extensions)" },
+        ],
+        benchmarkNote: "This calculator retains Lemon Squeezy's existing fee model (5% + $0.50 base + surcharges) strictly as a migration benchmark for existing stores moving to Paddle, Dodo Payments, Polar, Creem, Payhip, Gumroad, or Stripe—not for new store sign-ups.",
+        officialLinkLabel: "Official migration docs (docs.lemonsqueezy.com/migration)",
+        officialUrl,
+        cta: "Compare active alternatives",
       };
   }
 }
