@@ -105,16 +105,16 @@ export function ConsentBanner() {
   const { locale, lp } = useLanguage();
   const [visible, setVisible] = useState(false);
   const [choice, setChoice] = useState<ConsentChoice | null>(null);
-  const [externalCmp, setExternalCmp] = useState(false);
+  // Default to external CMP (Google Funding Choices) until tracking.json explicitly sets useExternalCmp=false,
+  // preventing any double-popup flash on slow connections for EU/EEA visitors.
+  const [externalCmp, setExternalCmp] = useState(true);
 
   useEffect(() => {
     const stored = getStoredConsent();
     setChoice(stored);
 
-    let settled = false;
     const applyTrackingCfg = (cfg?: TrackingConfigPayload) => {
-      settled = true;
-      const useExt = cfg?.useExternalCmp === true;
+      const useExt = cfg?.useExternalCmp !== false;
       setExternalCmp(useExt);
       if (useExt) {
         setVisible(false);
@@ -127,19 +127,13 @@ export function ConsentBanner() {
       applyTrackingCfg(window.__cfcTracking);
     }
 
-    const fallbackTimer = window.setTimeout(() => {
-      if (!settled && !window.__cfcTracking?.useExternalCmp && !getStoredConsent()) {
-        setVisible(true);
-      }
-    }, 1200);
-
     const onTrackingLoaded = (ev: Event) => {
       const detail = (ev as CustomEvent<TrackingConfigPayload>).detail;
       applyTrackingCfg(detail ?? window.__cfcTracking);
     };
 
     const onOpen = () => {
-      if (window.__cfcTracking?.useExternalCmp === true) {
+      if (window.__cfcTracking?.useExternalCmp !== false) {
         setExternalCmp(true);
         setVisible(false);
         openExternalCmpPreferences();
@@ -152,7 +146,6 @@ export function ConsentBanner() {
     window.addEventListener(TRACKING_LOADED_EVENT, onTrackingLoaded);
     window.addEventListener(CONSENT_OPEN_EVENT, onOpen);
     return () => {
-      window.clearTimeout(fallbackTimer);
       window.removeEventListener(TRACKING_LOADED_EVENT, onTrackingLoaded);
       window.removeEventListener(CONSENT_OPEN_EVENT, onOpen);
     };

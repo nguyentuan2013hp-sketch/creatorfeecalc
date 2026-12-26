@@ -257,6 +257,13 @@ if isinstance(def_ads, dict) and isinstance(res_ads, dict):
         if def_ads.get("enabled") is True and res_ads.get("enabled") is False:
             res_ads["enabled"] = True
 
+# Sync newly enabled external CMP default (e.g. Google Funding Choices GDPR CMP)
+# into live tracking.json when release enables useExternalCmp=true and AdSense is active.
+if isinstance(defaults, dict) and isinstance(result, dict):
+    if defaults.get("useExternalCmp") is True and result.get("useExternalCmp") is False:
+        if isinstance(res_ads, dict) and isinstance(res_ads.get("adsenseClientId"), str) and res_ads.get("adsenseClientId", "").strip():
+            result["useExternalCmp"] = True
+
 parent_dir = os.path.dirname(os.path.abspath(shared_path))
 fd, tmp_path = tempfile.mkstemp(prefix=".merge-", suffix=".json", dir=parent_dir)
 try:
@@ -297,6 +304,11 @@ PYEOF
       | if ((.[0].ads.adsenseClientId // "") != "" and ((.ads.adsenseClientId // "") == "")) then
           .ads.adsenseClientId = .[0].ads.adsenseClientId
           | if (.[0].ads.enabled == true and .ads.enabled == false) then .ads.enabled = true else . end
+        else
+          .
+        end
+      | if ((.[0].useExternalCmp == true) and (.useExternalCmp == false) and ((.ads.adsenseClientId // "") != "")) then
+          .useExternalCmp = true
         else
           .
         end

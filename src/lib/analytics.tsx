@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import {
   CONSENT_CHANGE_EVENT,
+  CONSENT_STORAGE_KEY,
   getStoredConsent,
   isEuLikeVisitor,
   type ConsentChoice,
@@ -574,6 +575,13 @@ export function AnalyticsAndAffiliates() {
           const cfg = (await res.json()) as TrackingConfigPayload;
           if (cancelled) return;
           window.__cfcTracking = cfg;
+          if (cfg.useExternalCmp === true) {
+            try {
+              window.localStorage.removeItem(CONSENT_STORAGE_KEY);
+            } catch {
+              // Ignore storage access errors in private browsing
+            }
+          }
           if (cfg.analytics?.gaMeasurementId || cfg.analytics?.gtmContainerId) {
             injectGtmAndGa4(cfg.analytics.gaMeasurementId || "", cfg.analytics.gtmContainerId);
           }

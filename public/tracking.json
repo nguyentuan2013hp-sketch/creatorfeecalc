@@ -1,7 +1,7 @@
 {
   "version": "v1.4",
   "updatedAt": "2026-12-26",
-  "useExternalCmp": false,
+  "useExternalCmp": true,
   "waitlistEndpoint": "",
   "proCheckoutUrl": "",
   "analytics": {

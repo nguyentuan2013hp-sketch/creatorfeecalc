@@ -1196,7 +1196,7 @@ test("tracking.json exposes hot-switchable ads & useExternalCmp contract and res
   const root = process.cwd();
   const tracking = JSON.parse(fs.readFileSync(path.join(root, "public/tracking.json"), "utf8"));
 
-  assert.equal(tracking.useExternalCmp, false);
+  assert.equal(tracking.useExternalCmp, true);
   assert.equal(tracking.ads.enabled, true);
   assert.equal(tracking.ads.adsenseClientId, "ca-pub-3136870535380142");
   assert.equal(tracking.ads.slots.belowWorkbench, "");
@@ -1283,15 +1283,22 @@ test("tracking.json exposes hot-switchable ads & useExternalCmp contract and res
     slotId: "1122334455",
   });
 
-  // Verify MonetizationSlot mounts and ConsentBanner external CMP guard
+  // Verify MonetizationSlot mounts, ConsentBanner external CMP guard (no double-popup flash), and Consent Mode v2 EU/non-EU split
   const homeSrc = fs.readFileSync(path.join(root, "src/components/HomePageView.tsx"), "utf8");
   const platSrc = fs.readFileSync(path.join(root, "src/components/PlatformPageView.tsx"), "utf8");
   const compSrc = fs.readFileSync(path.join(root, "src/components/ComparePageView.tsx"), "utf8");
   const consentSrc = fs.readFileSync(path.join(root, "src/components/ConsentBanner.tsx"), "utf8");
+  const layoutSrc = fs.readFileSync(path.join(root, "src/components/LocaleRootLayout.tsx"), "utf8");
   assert.ok(homeSrc.includes('<MonetizationSlot placement="belowWorkbench" />'));
   assert.ok(platSrc.includes('<MonetizationSlot placement="belowComparison" />'));
   assert.ok(compSrc.includes('<MonetizationSlot placement="belowComparison" />'));
   assert.ok(consentSrc.includes("useExternalCmp"));
+  assert.ok(consentSrc.includes("useState(true)"), "ConsentBanner must default externalCmp=true to prevent double-popup flash");
+  assert.ok(
+    layoutSrc.includes("region:cfcEu,wait_for_update:500") &&
+      layoutSrc.includes("gtag('consent','default',{ad_storage:'granted',ad_user_data:'granted',ad_personalization:'granted',analytics_storage:'granted',functionality_storage:'granted',security_storage:'granted'});"),
+    "Consent Mode v2 must keep EU region denied with wait_for_update while granting non-EU ad_storage & analytics_storage"
+  );
 });
 
 test("Clarity unmask/mask attributes protect user email while unmasking public fee layouts", () => {
@@ -1533,7 +1540,7 @@ test("Deploy scripts pass bash -n, use LF endings, wire atomic Nginx root, and l
     assert.equal(merged.proCheckoutUrl, "https://checkout.example.com/pro");
     assert.equal(merged.analytics.gaMeasurementId, "G-LIVE123");
     // Newly introduced default fields seamlessly backfilled
-    assert.equal(merged.useExternalCmp, false);
+    assert.equal(merged.useExternalCmp, true);
     assert.equal(merged.ads.enabled, true);
     assert.equal(merged.ads.adsenseClientId, "ca-pub-3136870535380142");
     assert.equal(merged.ads.directSponsor.badge, "Sponsored Partner");
@@ -1572,13 +1579,14 @@ test("Deploy scripts pass bash -n, use LF endings, wire atomic Nginx root, and l
     assert.equal(merged2.ads.directSponsor.enabled, false);
     assert.equal(merged2.affiliateUrls.creem, "https://creem.io/?ref=keep");
 
-    // Case 3: unconfigured live ads block (enabled: false, adsenseClientId: "") gets release AdSense defaults without wiping affiliateUrls
+    // Case 3: unconfigured live ads block (enabled: false, adsenseClientId: "", useExternalCmp: false) gets release AdSense & external CMP defaults without wiping affiliateUrls
     fs.writeFileSync(
       liveSharedPath,
       JSON.stringify(
         {
           version: "v1.2",
           updatedAt: "live",
+          useExternalCmp: false,
           ads: {
             enabled: false,
             adsenseClientId: "",
@@ -1597,6 +1605,7 @@ test("Deploy scripts pass bash -n, use LF endings, wire atomic Nginx root, and l
     });
 
     const merged3 = JSON.parse(fs.readFileSync(liveSharedPath, "utf8"));
+    assert.equal(merged3.useExternalCmp, true);
     assert.equal(merged3.ads.enabled, true);
     assert.equal(merged3.ads.adsenseClientId, "ca-pub-3136870535380142");
     assert.equal(merged3.affiliateUrls.creem, "https://creem.io/?ref=keep_live");
@@ -1784,7 +1793,7 @@ test("E2E atomic-release.sh: zero-downtime legacy rollback on old Nginx root + c
       fs.readFileSync(path.join(siteRoot, "shared/tracking.json"), "utf8")
     );
     assert.equal(rescuedTracking.affiliateUrls.creem, "https://creem.io/?ref=live_rescue");
-    assert.equal(rescuedTracking.useExternalCmp, false);
+    assert.equal(rescuedTracking.useExternalCmp, true);
     assert.equal(rescuedTracking.ads.enabled, true);
     assert.equal(rescuedTracking.ads.adsenseClientId, "ca-pub-3136870535380142");
     const syncedAdsTxt = fs.readFileSync(path.join(siteRoot, "shared/ads.txt"), "utf8");
