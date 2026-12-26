@@ -608,6 +608,15 @@ export function Header() {
               </div>
             )}
           </div>
+          {/* Mobile PRO Report Trigger */}
+          <div className="border-t border-[#0B1320]/[0.08] pt-2.5">
+            <ProReportButton
+              locale={locale}
+              contextKey="header_mobile"
+              variant="contextual"
+              triggerPlacement="header"
+            />
+          </div>
         </div>
       )}
     </header>

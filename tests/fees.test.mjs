@@ -1944,4 +1944,38 @@ test("Lemon Squeezy 2027-03-31 official shutdown banner, milestones, and migrati
   }
 });
 
+test("ProReportButton portals modal to document.body with viewport-safe centering, scroll lock, and accessible controls", () => {
+  const root = process.cwd();
+  const proSrc = fs.readFileSync(path.join(root, "src/components/ProReportButton.tsx"), "utf8");
+  const headerSrc = fs.readFileSync(path.join(root, "src/components/Header.tsx"), "utf8");
+
+  // SSR-safe React portal to document.body escapes header backdrop-filter containing block
+  assert.ok(proSrc.includes('import { createPortal } from "react-dom"'));
+  assert.ok(proSrc.includes('typeof document !== "undefined"'));
+  assert.ok(proSrc.includes("createPortal(") && proSrc.includes("document.body"));
+
+  // Full-viewport backdrop above sticky header + safe dialog bounds & no horizontal overflow
+  assert.ok(proSrc.includes("fixed inset-0 z-[9999]"));
+  assert.ok(proSrc.includes("max-w-[480px]"));
+  assert.ok(proSrc.includes("max-h-[calc(100dvh-32px)]"));
+  assert.ok(proSrc.includes("overflow-x-hidden"));
+
+  // >= 40x40 close button target + Escape/backdrop close + body scroll lock cleanup
+  assert.ok(proSrc.includes('data-pro-report-close="1"'));
+  assert.ok(proSrc.includes("h-10 w-10"));
+  assert.ok(proSrc.includes('e.key === "Escape"'));
+  assert.ok(proSrc.includes('document.body.style.overflow = "hidden"'));
+  assert.ok(proSrc.includes("document.body.style.overflow = prevOverflow"));
+
+  // Accessible inline validation without alert()
+  assert.ok(proSrc.includes("aria-invalid={Boolean(error)}"));
+  assert.ok(proSrc.includes('role="alert"'));
+  assert.ok(!/\balert\s*\(/.test(proSrc));
+
+  // Header wires PRO Report trigger for both desktop top bar and mobile drawer
+  assert.ok(headerSrc.includes('contextKey="header"'));
+  assert.ok(headerSrc.includes('contextKey="header_mobile"'));
+});
+
+
 

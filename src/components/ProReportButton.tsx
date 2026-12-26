@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertTriangle,
   ArrowRight,
@@ -57,6 +58,7 @@ export function ProReportButton({
   const [copiedEmail, setCopiedEmail] = useState(false);
   const titleId = useId();
   const inputId = useId();
+  const errorId = useId();
 
   const resolvedVariant = variant ?? (compact ? "compact" : "default");
 
@@ -72,6 +74,14 @@ export function ProReportButton({
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    document.body.style.overflow = "hidden";
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (submitState !== "succeeded") {
@@ -84,7 +94,11 @@ export function ProReportButton({
       }
     };
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = prevPaddingRight;
+    };
   }, [open, submitState, triggerPlacement]);
 
   const handleOpen = () => {
@@ -107,6 +121,9 @@ export function ProReportButton({
     }
 
     setError(null);
+    if (submitState === "fallback") {
+      setSubmitState("idle");
+    }
     setOpen(true);
   };
 
@@ -248,33 +265,36 @@ export function ProReportButton({
     );
   };
 
-  return (
-    <>
-      {renderTrigger()}
-
-      {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1320]/55 p-3 sm:p-4 backdrop-blur-[2px]"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              closeModal();
-            }
-          }}
-        >
-          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-[16px] border border-[#0B1320]/10 bg-white p-5 sm:p-6 shadow-2xl space-y-4">
-            <button
-              type="button"
-              onClick={closeModal}
-              aria-label={copy.closeLabel}
-              className="absolute right-3.5 top-3.5 rounded-lg p-1.5 text-[#64748B] hover:bg-[#EEF2F6] hover:text-[#0B1320] transition-colors"
+  const modalContent =
+    open && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            data-pro-report-modal="1"
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0B1320]/55 p-4 backdrop-blur-[2px]"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                closeModal();
+              }
+            }}
+          >
+            <div
+              data-pro-report-dialog="1"
+              className="relative w-full max-w-[480px] max-h-[calc(100dvh-32px)] overflow-y-auto overflow-x-hidden rounded-[16px] border border-[#0B1320]/10 bg-white p-5 sm:p-6 shadow-2xl space-y-4"
             >
-              <X className="h-4 w-4" />
-            </button>
+              <button
+                type="button"
+                onClick={closeModal}
+                aria-label={copy.closeLabel}
+                data-pro-report-close="1"
+                className="absolute right-3 top-3 inline-flex h-10 w-10 items-center justify-center rounded-[10px] text-[#64748B] hover:bg-[#EEF2F6] hover:text-[#0B1320] focus:outline-none focus:ring-2 focus:ring-[#0F3D5E]/25 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
 
-            <div className="space-y-1.5 pr-7">
+              <div className="space-y-1.5 pr-11">
               <span className="inline-flex items-center gap-1.5 rounded-md border border-[#1D4ED8]/20 bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                 {copy.earlyAccessBadge}
@@ -390,6 +410,8 @@ export function ProReportButton({
                     type="email"
                     inputMode="email"
                     autoComplete="email"
+                    aria-invalid={Boolean(error)}
+                    aria-describedby={error ? errorId : undefined}
                     data-clarity-mask="true"
                     value={email}
                     disabled={submitState === "submitting"}
@@ -404,7 +426,11 @@ export function ProReportButton({
                         : "border-[#0B1320]/15 focus:border-[#0F3D5E] focus:ring-[#0F3D5E]/15"
                     }`}
                   />
-                  {error && <p className="mt-1 text-xs font-medium text-[#BE123C]">{error}</p>}
+                  {error && (
+                    <p id={errorId} role="alert" className="mt-1 text-xs font-medium text-[#BE123C]">
+                      {error}
+                    </p>
+                  )}
                 </div>
 
                 <button
@@ -419,8 +445,15 @@ export function ProReportButton({
               </form>
             )}
           </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <>
+      {renderTrigger()}
+      {modalContent}
     </>
   );
 }
