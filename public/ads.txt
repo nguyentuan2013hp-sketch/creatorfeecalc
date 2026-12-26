@@ -1,4 +1,3 @@
 # CreatorFeeCalc Authorized Digital Sellers (ads.txt)
-# In production, update /var/www/creatorfeecalc/shared/ads.txt (persisted across atomic releases).
-# Example Google AdSense entry:
-# google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0
+# In production, synced into /var/www/creatorfeecalc/shared/ads.txt across atomic releases.
+google.com, pub-3136870535380142, DIRECT, f08c47fec0942fa0

@@ -245,6 +245,18 @@ def merge_preserve_existing(default_node, live_node):
 
 result = merge_preserve_existing(defaults, existing)
 
+# Sync newly configured AdSense publisher defaults into unconfigured live tracking.json
+# without overwriting any populated live adsenseClientId or operator kill-switch.
+def_ads = defaults.get("ads") if isinstance(defaults, dict) else None
+res_ads = result.get("ads") if isinstance(result, dict) else None
+if isinstance(def_ads, dict) and isinstance(res_ads, dict):
+    def_client = (def_ads.get("adsenseClientId") or "").strip() if isinstance(def_ads.get("adsenseClientId"), str) else ""
+    live_client = (res_ads.get("adsenseClientId") or "").strip() if isinstance(res_ads.get("adsenseClientId"), str) else ""
+    if def_client and not live_client:
+        res_ads["adsenseClientId"] = def_client
+        if def_ads.get("enabled") is True and res_ads.get("enabled") is False:
+            res_ads["enabled"] = True
+
 parent_dir = os.path.dirname(os.path.abspath(shared_path))
 fd, tmp_path = tempfile.mkstemp(prefix=".merge-", suffix=".json", dir=parent_dir)
 try:
@@ -282,10 +294,48 @@ PYEOF
           l
         end;
       merge_preserve(.[0]; .[1])
+      | if ((.[0].ads.adsenseClientId // "") != "" and ((.ads.adsenseClientId // "") == "")) then
+          .ads.adsenseClientId = .[0].ads.adsenseClientId
+          | if (.[0].ads.enabled == true and .ads.enabled == false) then .ads.enabled = true else . end
+        else
+          .
+        end
     ' "${default_file}" "${shared_file}" > "${tmp_out}"
     mv -f "${tmp_out}" "${shared_file}"
   else
     log "WARN: Neither python3 nor jq found; keeping ${shared_file} unmodified."
+  fi
+}
+
+# ---------------------------------------------------------------------------
+# Forward-compatible ads.txt merge:
+# Ensures every non-empty, non-comment authorized seller line from the release
+# default ads.txt is present in shared/ads.txt while preserving live custom lines.
+# ---------------------------------------------------------------------------
+merge_shared_ads_txt() {
+  local default_file="$1"
+  local shared_file="$2"
+  local added=0
+  local raw_line line
+
+  while IFS= read -r raw_line || [ -n "${raw_line}" ]; do
+    line="$(printf '%s' "${raw_line}" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+    if [ -z "${line}" ] || [ "${line#\#}" != "${line}" ]; then
+      continue
+    fi
+    if ! grep -Fqx "${line}" "${shared_file}" 2>/dev/null; then
+      if [ -s "${shared_file}" ] && [ -n "$(tail -c 1 "${shared_file}" 2>/dev/null || true)" ]; then
+        printf '\n' >> "${shared_file}"
+      fi
+      printf '%s\n' "${line}" >> "${shared_file}"
+      added=$((added + 1))
+    fi
+  done < "${default_file}"
+
+  if [ "${added}" -gt 0 ]; then
+    log "Synced ${added} authorized seller line(s) into ${shared_file} (existing live entries preserved)."
+  else
+    log "Preserved existing ${shared_file} (all release entries already present)."
   fi
 }
 
@@ -661,6 +711,13 @@ for cfg in "${SHARED_PERSIST_FILES[@]}"; do
         if [ -f "${release_cfg}" ]; then
           merge_shared_json "${release_cfg}" "${shared_cfg}"
           log "Forward-merged defaults into existing ${shared_cfg} (live values preserved)."
+        fi
+        ;;
+      ads.txt)
+        if [ -f "${release_cfg}" ]; then
+          merge_shared_ads_txt "${release_cfg}" "${shared_cfg}"
+        else
+          log "Preserved existing ${shared_cfg}."
         fi
         ;;
       *)

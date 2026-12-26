@@ -136,10 +136,18 @@ if (errors.length === 0) {
         `Wrong <html lang> in ${rel}: expected "${loc.htmlLang}", got "${actualLang}"`
       );
 
-      // 2. Check Consent Mode v2 + GTM gtm.start present, and Clarity NOT unconditionally embedded
+      // 2. Check Consent Mode v2 + GTM gtm.start + static AdSense verification/auto-ads present, and Clarity NOT unconditionally embedded
       assert(
         html.includes("cfc-consent-init") && html.includes("gtm.start"),
         `Missing Consent Mode v2 or gtm.start bootstrap in ${rel}`
+      );
+      assert(
+        html.includes('<meta name="google-adsense-account" content="ca-pub-3136870535380142"'),
+        `Missing static AdSense account meta verification tag in ${rel}`
+      );
+      assert(
+        html.includes("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3136870535380142"),
+        `Missing static AdSense Auto Ads script in ${rel}`
       );
       assert(
         !html.includes("https://www.clarity.ms/tag/"),
@@ -221,6 +229,16 @@ if (errors.length === 0) {
     assert(
       fs.existsSync(path.join(OUT_DIR, requiredFile)),
       `Missing required static output file: out/${requiredFile}`
+    );
+  }
+
+  // 6a. Verify out/ads.txt contains the official Google AdSense publisher entry
+  const adsTxtPath = path.join(OUT_DIR, "ads.txt");
+  if (fs.existsSync(adsTxtPath)) {
+    const adsTxt = fs.readFileSync(adsTxtPath, "utf8");
+    assert(
+      adsTxt.includes("google.com, pub-3136870535380142, DIRECT, f08c47fec0942fa0"),
+      "out/ads.txt must include official Google AdSense entry: google.com, pub-3136870535380142, DIRECT, f08c47fec0942fa0"
     );
   }
 

@@ -21,7 +21,12 @@ const ADSENSE_SCRIPT_ID = "cfc-adsense-script";
 
 function ensureAdSenseScript(clientId: string): void {
   if (typeof document === "undefined") return;
-  if (document.getElementById(ADSENSE_SCRIPT_ID)) return;
+  if (
+    document.getElementById(ADSENSE_SCRIPT_ID) ||
+    document.querySelector('script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]')
+  ) {
+    return;
+  }
 
   const script = document.createElement("script");
   script.id = ADSENSE_SCRIPT_ID;

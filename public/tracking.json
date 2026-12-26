@@ -1,6 +1,6 @@
 {
   "version": "v1.4",
-  "updatedAt": "2026-12-08",
+  "updatedAt": "2026-12-26",
   "useExternalCmp": false,
   "waitlistEndpoint": "",
   "proCheckoutUrl": "",
@@ -12,8 +12,8 @@
     "gtmContainerId": "GTM-M73RT934"
   },
   "ads": {
-    "enabled": false,
-    "adsenseClientId": "",
+    "enabled": true,
+    "adsenseClientId": "ca-pub-3136870535380142",
     "slots": {
       "belowWorkbench": "",
       "belowComparison": ""

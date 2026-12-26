@@ -95,6 +95,7 @@ export function LocaleRootLayout({
   return (
     <html lang={htmlLang} className={`${inter.variable} ${jetbrainsMono.variable}`}>
       <head>
+        <meta name="google-adsense-account" content="ca-pub-3136870535380142" />
         <script
           id="cfc-consent-init"
           dangerouslySetInnerHTML={{ __html: CONSENT_AND_TAG_BOOTSTRAP }}
@@ -108,6 +109,12 @@ export function LocaleRootLayout({
           id="cfc-ga4-script"
           async
           src="https://www.googletagmanager.com/gtag/js?id=G-PKD1TY5QPK"
+        />
+        <script
+          id="cfc-adsense-script"
+          async
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3136870535380142"
+          crossOrigin="anonymous"
         />
       </head>
       <body className="min-h-screen flex flex-col font-sans bg-[#F5F7FA] text-[#0B1320]">

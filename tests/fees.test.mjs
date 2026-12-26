@@ -1197,15 +1197,19 @@ test("tracking.json exposes hot-switchable ads & useExternalCmp contract and res
   const tracking = JSON.parse(fs.readFileSync(path.join(root, "public/tracking.json"), "utf8"));
 
   assert.equal(tracking.useExternalCmp, false);
-  assert.equal(tracking.ads.enabled, false);
-  assert.equal(tracking.ads.adsenseClientId, "");
+  assert.equal(tracking.ads.enabled, true);
+  assert.equal(tracking.ads.adsenseClientId, "ca-pub-3136870535380142");
   assert.equal(tracking.ads.slots.belowWorkbench, "");
   assert.equal(tracking.ads.slots.belowComparison, "");
   assert.equal(tracking.ads.directSponsor.enabled, false);
   assert.equal(tracking.ads.directSponsor.badge, "Sponsored Partner");
-  assert.ok(fs.existsSync(path.join(root, "public/ads.txt")));
+  const adsTxt = fs.readFileSync(path.join(root, "public/ads.txt"), "utf8");
+  assert.ok(
+    adsTxt.includes("google.com, pub-3136870535380142, DIRECT, f08c47fec0942fa0"),
+    "public/ads.txt must contain the verified Google AdSense publisher line"
+  );
 
-  // Default all-off: zero DOM across placements and consent states
+  // Auto Ads enabled with empty manual slot IDs: zero manual slot DOM across placements and consent states
   for (const consent of [null, "denied", "granted"]) {
     assert.deepEqual(resolveMonetizationMode(tracking, consent, "belowWorkbench"), { kind: "none" });
     assert.deepEqual(resolveMonetizationMode(tracking, consent, "belowComparison"), { kind: "none" });
@@ -1530,7 +1534,8 @@ test("Deploy scripts pass bash -n, use LF endings, wire atomic Nginx root, and l
     assert.equal(merged.analytics.gaMeasurementId, "G-LIVE123");
     // Newly introduced default fields seamlessly backfilled
     assert.equal(merged.useExternalCmp, false);
-    assert.equal(merged.ads.enabled, false);
+    assert.equal(merged.ads.enabled, true);
+    assert.equal(merged.ads.adsenseClientId, "ca-pub-3136870535380142");
     assert.equal(merged.ads.directSponsor.badge, "Sponsored Partner");
     assert.equal(merged.affiliateUrls.wise, "");
     assert.equal(Object.keys(merged.affiliateUrls).length, 16);
@@ -1566,6 +1571,60 @@ test("Deploy scripts pass bash -n, use LF endings, wire atomic Nginx root, and l
     assert.equal(merged2.ads.slots.belowComparison, "");
     assert.equal(merged2.ads.directSponsor.enabled, false);
     assert.equal(merged2.affiliateUrls.creem, "https://creem.io/?ref=keep");
+
+    // Case 3: unconfigured live ads block (enabled: false, adsenseClientId: "") gets release AdSense defaults without wiping affiliateUrls
+    fs.writeFileSync(
+      liveSharedPath,
+      JSON.stringify(
+        {
+          version: "v1.2",
+          updatedAt: "live",
+          ads: {
+            enabled: false,
+            adsenseClientId: "",
+            slots: { belowWorkbench: "", belowComparison: "" },
+          },
+          affiliateUrls: { creem: "https://creem.io/?ref=keep_live" },
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+
+    execFileSync(pythonBin, ["-c", pyScript, defaultTrackingPath, liveSharedPath], {
+      stdio: "pipe",
+    });
+
+    const merged3 = JSON.parse(fs.readFileSync(liveSharedPath, "utf8"));
+    assert.equal(merged3.ads.enabled, true);
+    assert.equal(merged3.ads.adsenseClientId, "ca-pub-3136870535380142");
+    assert.equal(merged3.affiliateUrls.creem, "https://creem.io/?ref=keep_live");
+
+    // Case 4: operator kill-switch (populated adsenseClientId + enabled: false) is respected
+    fs.writeFileSync(
+      liveSharedPath,
+      JSON.stringify(
+        {
+          ads: {
+            enabled: false,
+            adsenseClientId: "ca-pub-3136870535380142",
+            slots: { belowWorkbench: "", belowComparison: "" },
+          },
+        },
+        null,
+        2
+      ),
+      "utf8"
+    );
+
+    execFileSync(pythonBin, ["-c", pyScript, defaultTrackingPath, liveSharedPath], {
+      stdio: "pipe",
+    });
+
+    const merged4 = JSON.parse(fs.readFileSync(liveSharedPath, "utf8"));
+    assert.equal(merged4.ads.enabled, false);
+    assert.equal(merged4.ads.adsenseClientId, "ca-pub-3136870535380142");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -1614,6 +1673,11 @@ test("E2E atomic-release.sh: zero-downtime legacy rollback on old Nginx root + c
       null,
       2
     ),
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(siteRoot, "ads.txt"),
+    "# Legacy comment-only ads.txt\n# custom-live-comment\n",
     "utf8"
   );
   fs.writeFileSync(
@@ -1721,7 +1785,14 @@ test("E2E atomic-release.sh: zero-downtime legacy rollback on old Nginx root + c
     );
     assert.equal(rescuedTracking.affiliateUrls.creem, "https://creem.io/?ref=live_rescue");
     assert.equal(rescuedTracking.useExternalCmp, false);
-    assert.equal(rescuedTracking.ads.enabled, false);
+    assert.equal(rescuedTracking.ads.enabled, true);
+    assert.equal(rescuedTracking.ads.adsenseClientId, "ca-pub-3136870535380142");
+    const syncedAdsTxt = fs.readFileSync(path.join(siteRoot, "shared/ads.txt"), "utf8");
+    assert.ok(syncedAdsTxt.includes("# custom-live-comment"), "Existing live ads.txt lines must be preserved");
+    assert.ok(
+      syncedAdsTxt.includes("google.com, pub-3136870535380142, DIRECT, f08c47fec0942fa0"),
+      "Release ads.txt publisher entry must be synced into existing shared/ads.txt"
+    );
     assert.equal(
       fs.existsSync(path.join(siteRoot, "shared/rates.json")),
       false,
