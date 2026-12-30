@@ -35,6 +35,17 @@ interface LanguageContextValue {
   lp: (path: string) => string;
 }
 
+function resolveLocaleTargetPath(basePath: string, next: Locale): string {
+  // /tools* routes are currently EN-only; gracefully fall back to the target locale's home page
+  if (
+    next !== "en" &&
+    (basePath === "/tools" || basePath.startsWith("/tools/"))
+  ) {
+    return localizePath("/", next);
+  }
+  return localizePath(basePath, next);
+}
+
 const STORAGE_KEY = "creatorfeecalc_lang";
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
@@ -109,7 +120,7 @@ export function LanguageProvider({
       if (urlLang && isSupportedLocale(urlLang)) {
         url.searchParams.delete("lang");
         const basePath = stripLocalePrefix(url.pathname);
-        const targetPath = localizePath(basePath, urlLang);
+        const targetPath = resolveLocaleTargetPath(basePath, urlLang);
         const qs = url.searchParams.toString();
         const targetUrl = `${targetPath}${qs ? `?${qs}` : ""}${url.hash}`;
         window.localStorage.setItem(STORAGE_KEY, urlLang);
@@ -135,13 +146,13 @@ export function LanguageProvider({
         const url = new URL(window.location.href);
         url.searchParams.delete("lang");
         const basePath = stripLocalePrefix(url.pathname);
-        const nextPath = localizePath(basePath, next);
+        const nextPath = resolveLocaleTargetPath(basePath, next);
         const qs = url.searchParams.toString();
         const targetUrl = `${nextPath}${qs ? `?${qs}` : ""}${url.hash}`;
         router.push(targetUrl);
       } catch {
         const basePath = stripLocalePrefix(pathname);
-        router.push(localizePath(basePath, next));
+        router.push(resolveLocaleTargetPath(basePath, next));
       }
     },
     [pathname, router]

@@ -55,5 +55,33 @@ export default function sitemap(): MetadataRoute.Sitemap {
     }
   }
 
+  const enOnlyToolRoutes: RouteSpec[] = [
+    { enPath: "/tools", changeFrequency: "weekly", priority: 0.9 },
+    {
+      enPath: "/tools/lemon-squeezy-migration-calculator",
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
+      enPath: "/tools/sponsorship-rate-calculator",
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    {
+      enPath: "/tools/creator-invoice-generator",
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+  ];
+
+  for (const route of enOnlyToolRoutes) {
+    entries.push({
+      url: `${SITE_CONFIG.url}${route.enPath}`,
+      lastModified,
+      changeFrequency: route.changeFrequency,
+      priority: route.priority,
+    });
+  }
+
   return entries;
 }

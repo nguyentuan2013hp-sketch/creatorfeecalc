@@ -63,6 +63,13 @@ const TRUST_SLUGS = [
   "terms",
 ];
 
+const EN_ONLY_TOOL_SLUGS = [
+  "tools",
+  "tools/lemon-squeezy-migration-calculator",
+  "tools/sponsorship-rate-calculator",
+  "tools/creator-invoice-generator",
+];
+
 const BANNED_AI_WORDS = [
   "delve",
   "unleash",
@@ -217,6 +224,59 @@ if (errors.length === 0) {
     `Expected 28 new comparison pages (4 slugs x 7 locales), verified ${newCompPagesChecked}`
   );
 
+  // 5b. Check 4 EN-only /tools* pages
+  let checkedToolPages = 0;
+  for (const toolSlug of EN_ONLY_TOOL_SLUGS) {
+    const filePath = resolveHtmlPath("", toolSlug);
+    const rel = path.relative(OUT_DIR, filePath);
+    if (!fs.existsSync(filePath)) {
+      errors.push(`Missing expected static tool page: ${rel}`);
+      continue;
+    }
+    checkedToolPages++;
+    const html = fs.readFileSync(filePath, "utf8");
+    const langMatch = html.match(/<html[^>]*\slang="([^"]+)"/i);
+    assert(
+      (langMatch ? langMatch[1] : "") === "en",
+      `Wrong <html lang> in ${rel}: expected "en"`
+    );
+    assert(
+      html.includes('<meta name="google-adsense-account" content="ca-pub-3136870535380142"'),
+      `Missing static AdSense account meta verification tag in ${rel}`
+    );
+    assert(
+      html.includes("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3136870535380142"),
+      `Missing static AdSense Auto Ads script in ${rel}`
+    );
+    assert(
+      /<main\b[^>]*data-clarity-unmask="true"/i.test(html),
+      `Missing data-clarity-unmask="true" on <main> in ${rel}`
+    );
+    assert(
+      html.includes('"@type":"BreadcrumbList"'),
+      `Missing BreadcrumbList JSON-LD in ${rel}`
+    );
+    if (toolSlug !== "tools") {
+      assert(
+        html.includes('"@type":"FAQPage"'),
+        `Missing FAQPage JSON-LD in ${rel}`
+      );
+    }
+    const visibleText = html
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ");
+    const hit = visibleText.match(BANNED_REGEX);
+    if (hit) {
+      bannedWordHits++;
+      errors.push(`Banned AI buzzword "${hit[0]}" found in ${rel}`);
+    }
+  }
+  assert(
+    checkedToolPages === 4,
+    `Expected 4 EN-only /tools* pages, verified ${checkedToolPages}`
+  );
+
   // 6. Check 404.html, robots.txt, sitemap.xml, rates.json, tracking.json, ads.txt
   for (const requiredFile of [
     "404.html",
@@ -309,11 +369,11 @@ if (errors.length === 0) {
     );
   }
 
-  // 7. Verify sitemap.xml has all 238 URLs and deterministic verified date
+  // 7. Verify sitemap.xml has all 242 URLs (238 localized + 4 EN tools) and deterministic verified date
   if (fs.existsSync(path.join(OUT_DIR, "sitemap.xml"))) {
     const sitemapXml = fs.readFileSync(path.join(OUT_DIR, "sitemap.xml"), "utf8");
     const locCount = (sitemapXml.match(/<loc>/g) || []).length;
-    assert(locCount === 238, `Expected 238 <loc> entries in sitemap.xml, found ${locCount}`);
+    assert(locCount === 242, `Expected 242 <loc> entries in sitemap.xml, found ${locCount}`);
     const ratesJson = JSON.parse(fs.readFileSync(path.join(OUT_DIR, "rates.json"), "utf8"));
     assert(
       /^\d{4}-\d{2}-\d{2}$/.test(ratesJson.verifiedAt),
@@ -344,12 +404,12 @@ if (errors.length === 0) {
   if (errors.length === 0) {
     const iconBuf = fs.readFileSync(iconPath);
     console.log(
-      `PASS verify-static-export: ${checkedPages}/238 pages verified across 7 locales ` +
+      `PASS verify-static-export: ${checkedPages}/238 localized pages + ${checkedToolPages}/4 /tools pages verified ` +
         `(incl. ${newCompPagesChecked}/28 new comparison pages), ` +
         `<html lang> 100% accurate, 404.html single-<html> verified, 0 UI_COPY client bundle leaks, ` +
         `Clarity unmask/mask verified, ads.txt present, ` +
         `JSON-LD valid, ${bannedWordHits} banned AI words, ` +
-        `apple-touch-icon.png 180x180 (${iconBuf.length} bytes), sitemap.xml 238 URLs.`
+        `apple-touch-icon.png 180x180 (${iconBuf.length} bytes), sitemap.xml 242 URLs.`
     );
   }
 }

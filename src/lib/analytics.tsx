@@ -25,7 +25,7 @@ const OFFLINE_QUEUE_KEY = "obf_telemetry_queue_v1";
 const MAX_OFFLINE_QUEUE = 50;
 const MAX_TELEMETRY_LOG = 200;
 
-export type RouteType = "hub" | "platform" | "compare" | "trust";
+export type RouteType = "hub" | "platform" | "compare" | "trust" | "tools";
 
 export interface TelemetryLogEntry {
   event: string;
@@ -155,6 +155,13 @@ export function inferRouteContext(pathname: string): {
   const clean = stripLocalePrefix(pathname || "/");
   if (clean === "/" || clean === "") {
     return { route_type: "hub", platform_slug: "home" };
+  }
+  if (clean === "/tools" || clean.startsWith("/tools/")) {
+    return {
+      route_type: "tools",
+      platform_slug:
+        clean === "/tools" ? "tools-hub" : clean.replace(/^\/tools\//, ""),
+    };
   }
   if (clean.startsWith("/compare/")) {
     return { route_type: "compare", platform_slug: clean.replace(/^\/compare\//, "") };
@@ -399,12 +406,17 @@ export function trackTelemetry(
 
   if (
     eventName === "tool_option_changed" ||
+    eventName === "tool_interacted" ||
     eventName === "sample_preset_clicked" ||
     eventName === "paywall_viewed"
   ) {
     sessionState.hasEngagedOptions = true;
     sessionState.lastStep =
-      typeof params.option_key === "string" ? params.option_key : eventName;
+      typeof params.option_key === "string"
+        ? params.option_key
+        : typeof params.action === "string"
+          ? params.action
+          : eventName;
     if (!sessionState.firstInteractionFired) {
       triggerFirstInteraction(sessionState.lastStep);
     }
@@ -413,6 +425,9 @@ export function trackTelemetry(
   if (
     eventName === "result_copied" ||
     eventName === "result_exported" ||
+    eventName === "artifact_exported" ||
+    eventName === "bridge_to_hub_clicked" ||
+    eventName === "affiliate_clicked" ||
     eventName === "outbound_click" ||
     eventName === "begin_checkout_intent"
   ) {

@@ -3,12 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowLeftRight,
   ArrowRight,
   Calculator,
   ChevronDown,
+  FileText,
   Globe,
   Menu,
   ShieldCheck,
+  Tag,
+  Wrench,
   X,
 } from "lucide-react";
 import { SITE_CONFIG } from "@/lib/site";
@@ -25,6 +29,7 @@ const HEADER_UI_LABELS: Record<
   Locale,
   {
     platforms: string;
+    freeTools: string;
     morGroup: string;
     creatorGroup: string;
     directGroup: string;
@@ -34,6 +39,7 @@ const HEADER_UI_LABELS: Record<
 > = {
   en: {
     platforms: "Platforms",
+    freeTools: "Free Tools",
     morGroup: "Merchant of Record (6)",
     creatorGroup: "Creator & Membership (7)",
     directGroup: "Direct Processors (2)",
@@ -42,6 +48,7 @@ const HEADER_UI_LABELS: Record<
   },
   zh: {
     platforms: "15 平台",
+    freeTools: "免费工具",
     morGroup: "Merchant of Record (6)",
     creatorGroup: "创作者与会员平台 (7)",
     directGroup: "直连支付通道 (2)",
@@ -50,6 +57,7 @@ const HEADER_UI_LABELS: Record<
   },
   es: {
     platforms: "Plataformas",
+    freeTools: "Herramientas",
     morGroup: "Merchant of Record (6)",
     creatorGroup: "Creadores y Membresías (7)",
     directGroup: "Pasarelas Directas (2)",
@@ -58,6 +66,7 @@ const HEADER_UI_LABELS: Record<
   },
   ja: {
     platforms: "サービス一覧",
+    freeTools: "無料ツール",
     morGroup: "Merchant of Record (6)",
     creatorGroup: "クリエイター・会員制 (7)",
     directGroup: "直接決済 (2)",
@@ -66,6 +75,7 @@ const HEADER_UI_LABELS: Record<
   },
   de: {
     platforms: "Plattformen",
+    freeTools: "Gratis-Tools",
     morGroup: "Merchant of Record (6)",
     creatorGroup: "Creator & Mitgliedschaft (7)",
     directGroup: "Direkt-Zahlungsanbieter (2)",
@@ -74,6 +84,7 @@ const HEADER_UI_LABELS: Record<
   },
   fr: {
     platforms: "Plateformes",
+    freeTools: "Outils Gratuits",
     morGroup: "Merchant of Record (6)",
     creatorGroup: "Créateurs & Abonnements (7)",
     directGroup: "Processeurs Directs (2)",
@@ -82,6 +93,7 @@ const HEADER_UI_LABELS: Record<
   },
   pt: {
     platforms: "Plataformas",
+    freeTools: "Ferramentas",
     morGroup: "Merchant of Record (6)",
     creatorGroup: "Criadores e Assinaturas (7)",
     directGroup: "Processadores Diretos (2)",
@@ -89,6 +101,37 @@ const HEADER_UI_LABELS: Record<
     menuAria: "Abrir menu de navegação",
   },
 };
+
+const FREE_TOOL_ITEMS = [
+  {
+    href: "/tools",
+    slug: "tools-hub",
+    title: "All Free Tools",
+    desc: "Quote, invoice, and migrate without fee drag",
+    icon: "hub" as const,
+  },
+  {
+    href: "/tools/lemon-squeezy-migration-calculator",
+    slug: "lemon-squeezy-migration",
+    title: "Lemon Squeezy 2027 Migration",
+    desc: "Compare 6 MoR replacements before March 31, 2027",
+    icon: "t1" as const,
+  },
+  {
+    href: "/tools/sponsorship-rate-calculator",
+    slug: "sponsorship-rate",
+    title: "Sponsorship & UGC Rate Card",
+    desc: "Price brand deals with usage rights + PNG export",
+    icon: "t2" as const,
+  },
+  {
+    href: "/tools/creator-invoice-generator",
+    slug: "creator-invoice",
+    title: "Creator Invoice Generator",
+    desc: "Free A4 PDF invoice with PayPal/Stripe fee gross-up",
+    icon: "t3" as const,
+  },
+];
 
 const SHORT_RATE_MAP: Record<PlatformId, string> = {
   creem: "3.9% + $0.40",
@@ -127,16 +170,16 @@ const CREATOR_IDS: PlatformId[] = [
 ];
 const DIRECT_IDS: PlatformId[] = ["stripe", "paypal"];
 
-type OpenMenu = "none" | "platforms" | "comparisons" | "lang";
+type OpenMenu = "none" | "platforms" | "comparisons" | "tools" | "lang";
 
 export function Header() {
   const { locale, setLocale, lp, t } = useLanguage();
   const { currency, setCurrency } = useCurrency();
   const [openMenu, setOpenMenu] = useState<OpenMenu>("none");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [mobileGroup, setMobileGroup] = useState<"platforms" | "comparisons" | null>(
-    "platforms"
-  );
+  const [mobileGroup, setMobileGroup] = useState<
+    "tools" | "platforms" | "comparisons" | null
+  >("tools");
   const headerRef = useRef<HTMLElement | null>(null);
 
   const labels = HEADER_UI_LABELS[locale] ?? HEADER_UI_LABELS.en;
@@ -162,7 +205,7 @@ export function Header() {
   }, []);
 
   const handleNavClick = (
-    optionKey: "platform_switch" | "duel_switch" | "hub" | "formulas",
+    optionKey: "platform_switch" | "duel_switch" | "hub" | "formulas" | "free_tool",
     optionValue: string,
     targetPath: string
   ) => {
@@ -179,7 +222,7 @@ export function Header() {
   return (
     <header
       ref={headerRef}
-      className="sticky top-0 z-40 h-14 sm:h-[60px] border-b border-[#0B1320]/[0.08] bg-white/95 backdrop-blur-md"
+      className="no-print sticky top-0 z-40 h-14 sm:h-[60px] border-b border-[#0B1320]/[0.08] bg-white/95 backdrop-blur-md"
     >
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
         {/* Brand (never truncated) */}
@@ -199,15 +242,15 @@ export function Header() {
           </span>
         </Link>
 
-        {/* Center 4-item Clean Navigation (Desktop >= lg) */}
+        {/* Center 5-item Clean Navigation (Desktop >= lg) */}
         <nav
           aria-label="Primary"
-          className="hidden lg:flex items-center gap-1 xl:gap-2 text-[13.5px] font-medium text-[#475569]"
+          className="hidden lg:flex items-center gap-0.5 xl:gap-2 text-[13px] xl:text-[13.5px] font-medium text-[#475569]"
         >
           <Link
             href={lp("/")}
             onClick={() => handleNavClick("hub", "home", lp("/"))}
-            className="whitespace-nowrap rounded-[10px] px-2.5 py-1.5 hover:bg-[#EEF2F6] hover:text-[#0B1320] transition-colors"
+            className="whitespace-nowrap rounded-[10px] px-2 xl:px-2.5 py-1.5 hover:bg-[#EEF2F6] hover:text-[#0B1320] transition-colors"
           >
             {t.navAll}
           </Link>
@@ -221,7 +264,7 @@ export function Header() {
               onClick={() =>
                 setOpenMenu((prev) => (prev === "platforms" ? "none" : "platforms"))
               }
-              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2.5 py-1.5 transition-colors ${
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2 xl:px-2.5 py-1.5 transition-colors ${
                 openMenu === "platforms"
                   ? "bg-[#EEF2F6] text-[#0F3D5E] font-semibold"
                   : "hover:bg-[#EEF2F6] hover:text-[#0B1320]"
@@ -341,8 +384,8 @@ export function Header() {
                         {t.navComparisons} · {SITE_CONFIG.verifiedIsoDate}
                       </p>
                       <Link
-                        href={lp("/#compare-all")}
-                        onClick={() => handleNavClick("hub", "compare-all", lp("/#compare-all"))}
+                        href={lp("/")}
+                        onClick={() => handleNavClick("hub", "compare-all", lp("/"))}
                         className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#0F3D5E] hover:underline"
                       >
                         {t.navAll}
@@ -364,7 +407,7 @@ export function Header() {
               onClick={() =>
                 setOpenMenu((prev) => (prev === "comparisons" ? "none" : "comparisons"))
               }
-              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2.5 py-1.5 transition-colors ${
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2 xl:px-2.5 py-1.5 transition-colors ${
                 openMenu === "comparisons"
                   ? "bg-[#EEF2F6] text-[#0F3D5E] font-semibold"
                   : "hover:bg-[#EEF2F6] hover:text-[#0B1320]"
@@ -403,8 +446,8 @@ export function Header() {
                 </div>
                 <div className="mt-2.5 border-t border-[#0B1320]/[0.08] pt-2 px-2 flex justify-end">
                   <Link
-                    href={lp("/#comparisons")}
-                    onClick={() => handleNavClick("duel_switch", "all", lp("/#comparisons"))}
+                    href={lp("/")}
+                    onClick={() => handleNavClick("duel_switch", "all", lp("/"))}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F3D5E] hover:underline"
                   >
                     {labels.allDuels}
@@ -415,10 +458,72 @@ export function Header() {
             )}
           </div>
 
+          {/* Free Tools Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              data-nav-tools-trigger="1"
+              aria-expanded={openMenu === "tools"}
+              onClick={() =>
+                setOpenMenu((prev) => (prev === "tools" ? "none" : "tools"))
+              }
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2 xl:px-2.5 py-1.5 transition-colors ${
+                openMenu === "tools"
+                  ? "bg-[#EBF3F9] text-[#0F3D5E] font-semibold"
+                  : "hover:bg-[#EEF2F6] hover:text-[#0B1320]"
+              }`}
+            >
+              <span>{labels.freeTools}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${
+                  openMenu === "tools" ? "rotate-180 text-[#0F3D5E]" : "text-[#64748B]"
+                }`}
+              />
+            </button>
+
+            {openMenu === "tools" && (
+              <div
+                data-nav-tools-menu="1"
+                className="absolute left-1/2 top-full mt-2 w-[360px] max-w-[92vw] -translate-x-1/2 rounded-[16px] border border-[#0B1320]/10 bg-white p-2.5 shadow-xl"
+              >
+                <div className="flex items-center justify-between border-b border-[#0B1320]/[0.08] px-2.5 pb-2 mb-1.5 text-[11px] font-medium text-[#64748B]">
+                  <span>100% Free · Browser-Local</span>
+                  <span>No Signup</span>
+                </div>
+                <div className="space-y-0.5">
+                  {FREE_TOOL_ITEMS.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      data-track-event="free_tool_nav"
+                      onClick={() => handleNavClick("free_tool", item.slug, item.href)}
+                      className="flex items-start gap-2.5 rounded-[10px] px-2.5 py-2 hover:bg-[#F5F7FA] transition-colors group"
+                    >
+                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#EEF2F6] text-[#0F3D5E] group-hover:bg-[#EBF3F9]">
+                        {item.icon === "hub" && <Wrench className="h-3.5 w-3.5" />}
+                        {item.icon === "t1" && <ArrowLeftRight className="h-3.5 w-3.5" />}
+                        {item.icon === "t2" && <Tag className="h-3.5 w-3.5" />}
+                        {item.icon === "t3" && <FileText className="h-3.5 w-3.5" />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-semibold text-[#0B1320] group-hover:text-[#0F3D5E] leading-snug">
+                          {item.title}
+                        </span>
+                        <span className="block text-[11.5px] text-[#64748B] leading-snug mt-0.5">
+                          {item.desc}
+                        </span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
           <Link
             href={lp("/methodology")}
             onClick={() => handleNavClick("formulas", "methodology", lp("/methodology"))}
-            className="whitespace-nowrap rounded-[10px] px-2.5 py-1.5 hover:bg-[#EEF2F6] hover:text-[#0B1320] transition-colors"
+            className="whitespace-nowrap rounded-[10px] px-2 xl:px-2.5 py-1.5 hover:bg-[#EEF2F6] hover:text-[#0B1320] transition-colors"
           >
             {t.navMethodology}
           </Link>
@@ -533,8 +638,41 @@ export function Header() {
             </Link>
           </div>
 
-          {/* Collapsible 15 Platforms */}
+          {/* Collapsible Free Tools */}
           <div>
+            <button
+              type="button"
+              onClick={() =>
+                setMobileGroup((g) => (g === "tools" ? null : "tools"))
+              }
+              className="flex w-full items-center justify-between py-1.5 text-xs font-bold uppercase tracking-wider text-[#0F3D5E]"
+            >
+              <span>{labels.freeTools} (3)</span>
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${
+                  mobileGroup === "tools" ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+            {mobileGroup === "tools" && (
+              <div className="mt-1 grid grid-cols-1 gap-1.5">
+                {FREE_TOOL_ITEMS.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => handleNavClick("free_tool", item.slug, item.href)}
+                    className="rounded-[10px] border border-[#0B1320]/[0.08] bg-[#F5F7FA] px-3 py-2 text-xs font-semibold text-[#0B1320] flex items-center justify-between gap-2 min-h-[44px]"
+                  >
+                    <span>{item.title}</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#64748B] shrink-0" />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Collapsible 15 Platforms */}
+          <div className="border-t border-[#0B1320]/[0.08] pt-2">
             <button
               type="button"
               onClick={() =>

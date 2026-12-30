@@ -64,3 +64,57 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Mobile horizontal preset bar right-edge fade mask */
+.preset-scroll-fade {
+  position: relative;
+}
+
+@media (max-width: 767px) {
+  .preset-scroll-fade::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 36px;
+    pointer-events: none;
+    background: linear-gradient(90deg, rgba(245, 247, 250, 0) 0%, #F5F7FA 90%);
+  }
+}
+
+/* Clean Swiss A4 Print Layout for Creator Invoice Generator (T3) */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #0B1320 !important;
+  }
+
+  header,
+  footer,
+  .no-print,
+  [data-consent-banner="1"] {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #invoice-print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
