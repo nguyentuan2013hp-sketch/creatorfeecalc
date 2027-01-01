@@ -95,6 +95,7 @@ export function LocaleRootLayout({
   return (
     <html lang={htmlLang} className={`${inter.variable} ${jetbrainsMono.variable}`}>
       <head>
+        <script defer src="/obf-err-beacon.min.js" data-endpoint="https://obf-matrix-error-monitor.2971661388.workers.dev/v1/error" data-site="creatorfeecalc" />
         <meta name="google-adsense-account" content="ca-pub-3136870535380142" />
         <script
           id="cfc-consent-init"
