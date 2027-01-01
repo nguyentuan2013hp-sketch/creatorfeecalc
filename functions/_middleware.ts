@@ -1,6 +1,7 @@
 interface PagesMiddlewareContext {
   request: Request;
   next: () => Promise<Response>;
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 /**
@@ -9,7 +10,15 @@ interface PagesMiddlewareContext {
  * completely untouched.
  */
 export async function onRequest(context: PagesMiddlewareContext): Promise<Response> {
-  const response = await context.next();
+  let response: Response;
+  try {
+    response = await context.next();
+  } catch (error) {
+    const { reportServer5xx } = await import("./server-error-helper");
+    const report = reportServer5xx({ endpoint: "https://obf-matrix-error-monitor.2971661388.workers.dev/v1/error", ingestKey: (globalThis as any).OBF_INGEST_KEY || "", siteSlug: "creatorfeecalc", domain: new URL(context.request.url).hostname }, { route: new URL(context.request.url).pathname, error });
+    context.waitUntil?.(report);
+    throw error;
+  }
   const hostname = new URL(context.request.url).hostname.toLowerCase();
 
   if (!hostname.endsWith(".pages.dev")) {
