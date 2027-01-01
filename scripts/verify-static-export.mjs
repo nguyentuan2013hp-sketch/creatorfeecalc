@@ -143,6 +143,33 @@ if (errors.length === 0) {
         `Wrong <html lang> in ${rel}: expected "${loc.htmlLang}", got "${actualLang}"`
       );
 
+      // 1b. Check robots meta & canonical / hreflang SEO indexing policy
+      if (loc.code === "en") {
+        assert(
+          /<meta\s+name="robots"\s+content="index,\s*follow"\s*\/?>/i.test(html),
+          `English page ${rel} must include <meta name="robots" content="index, follow"/>`
+        );
+        assert(
+          !/<meta\s+name="robots"\s+content="[^"]*noindex/i.test(html),
+          `English page ${rel} must not contain noindex`
+        );
+        assert(
+          !/<link\s+rel="alternate"\s+hrefLang="/i.test(html),
+          `English page ${rel} must not emit hreflang alternates pointing to noindex locales`
+        );
+        if (route.kind === "home") {
+          assert(
+            /<link\s+rel="canonical"\s+href="https:\/\/www\.creatorfeecalc\.com\/"\s*\/?>/i.test(html),
+            `Homepage ${rel} must have canonical="https://www.creatorfeecalc.com/" (with trailing slash)`
+          );
+        }
+      } else {
+        assert(
+          /<meta\s+name="robots"\s+content="noindex,\s*follow"\s*\/?>/i.test(html),
+          `Non-English page ${rel} must include <meta name="robots" content="noindex, follow"/>`
+        );
+      }
+
       // 2. Check Consent Mode v2 + GTM gtm.start + static AdSense verification/auto-ads present, and Clarity NOT unconditionally embedded
       assert(
         html.includes("cfc-consent-init") && html.includes("gtm.start"),
@@ -241,6 +268,14 @@ if (errors.length === 0) {
       `Wrong <html lang> in ${rel}: expected "en"`
     );
     assert(
+      /<meta\s+name="robots"\s+content="index,\s*follow"\s*\/?>/i.test(html),
+      `Tool page ${rel} must include <meta name="robots" content="index, follow"/>`
+    );
+    assert(
+      new RegExp(`<link\\s+rel="canonical"\\s+href="https://www\\.creatorfeecalc\\.com/${toolSlug}"\\s*/?>`, "i").test(html),
+      `Tool page ${rel} must have canonical="https://www.creatorfeecalc.com/${toolSlug}"`
+    );
+    assert(
       html.includes('<meta name="google-adsense-account" content="ca-pub-3136870535380142"'),
       `Missing static AdSense account meta verification tag in ${rel}`
     );
@@ -277,11 +312,12 @@ if (errors.length === 0) {
     `Expected 4 EN-only /tools* pages, verified ${checkedToolPages}`
   );
 
-  // 6. Check 404.html, robots.txt, sitemap.xml, rates.json, tracking.json, ads.txt
+  // 6. Check 404.html, robots.txt, sitemap.xml, llms.txt, rates.json, tracking.json, ads.txt
   for (const requiredFile of [
     "404.html",
     "robots.txt",
     "sitemap.xml",
+    "llms.txt",
     "rates.json",
     "tracking.json",
     "ads.txt",
@@ -289,6 +325,24 @@ if (errors.length === 0) {
     assert(
       fs.existsSync(path.join(OUT_DIR, requiredFile)),
       `Missing required static output file: out/${requiredFile}`
+    );
+  }
+
+  // 6a-llms. Verify out/llms.txt is present, populated, and free of internal domain leaks
+  const llmsTxtPath = path.join(OUT_DIR, "llms.txt");
+  if (fs.existsSync(llmsTxtPath)) {
+    const llmsTxt = fs.readFileSync(llmsTxtPath, "utf8");
+    assert(
+      llmsTxt.includes("https://www.creatorfeecalc.com/"),
+      "out/llms.txt must reference canonical https://www.creatorfeecalc.com/"
+    );
+    assert(
+      llmsTxt.includes("https://www.creatorfeecalc.com/tools/lemon-squeezy-migration-calculator"),
+      "out/llms.txt must list /tools/lemon-squeezy-migration-calculator"
+    );
+    assert(
+      !/sites\.wuxiaoyu\.net|\.pages\.dev|workers\.dev/i.test(llmsTxt),
+      "out/llms.txt must not leak internal or staging domains"
     );
   }
 
@@ -369,11 +423,32 @@ if (errors.length === 0) {
     );
   }
 
-  // 7. Verify sitemap.xml has all 242 URLs (238 localized + 4 EN tools) and deterministic verified date
+  // 7. Verify sitemap.xml contains ONLY the 38 indexed English core URLs (0 noindex locales, 0 non-EN hreflangs)
   if (fs.existsSync(path.join(OUT_DIR, "sitemap.xml"))) {
     const sitemapXml = fs.readFileSync(path.join(OUT_DIR, "sitemap.xml"), "utf8");
-    const locCount = (sitemapXml.match(/<loc>/g) || []).length;
-    assert(locCount === 242, `Expected 242 <loc> entries in sitemap.xml, found ${locCount}`);
+    const locMatches = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    assert(locMatches.length === 38, `Expected 38 English core <loc> entries in sitemap.xml, found ${locMatches.length}`);
+    assert(
+      locMatches.includes("https://www.creatorfeecalc.com/"),
+      "sitemap.xml must include homepage https://www.creatorfeecalc.com/ with trailing slash"
+    );
+    const nonEnLocs = locMatches.filter((u) =>
+      /^https:\/\/www\.creatorfeecalc\.com\/(zh|es|ja|de|fr|pt)(\/|$)/.test(u)
+    );
+    assert(
+      nonEnLocs.length === 0,
+      `sitemap.xml must not include any noindex non-EN locale URLs, found ${nonEnLocs.length}: ${nonEnLocs.slice(0, 3).join(", ")}`
+    );
+    assert(
+      !/xhtml:link[^>]*hreflang=/i.test(sitemapXml),
+      "sitemap.xml must not emit hreflang alternates when only English is indexed"
+    );
+    for (const toolSlug of EN_ONLY_TOOL_SLUGS) {
+      assert(
+        locMatches.includes(`https://www.creatorfeecalc.com/${toolSlug}`),
+        `sitemap.xml missing tool URL: https://www.creatorfeecalc.com/${toolSlug}`
+      );
+    }
     const ratesJson = JSON.parse(fs.readFileSync(path.join(OUT_DIR, "rates.json"), "utf8"));
     assert(
       /^\d{4}-\d{2}-\d{2}$/.test(ratesJson.verifiedAt),
@@ -409,7 +484,7 @@ if (errors.length === 0) {
         `<html lang> 100% accurate, 404.html single-<html> verified, 0 UI_COPY client bundle leaks, ` +
         `Clarity unmask/mask verified, ads.txt present, ` +
         `JSON-LD valid, ${bannedWordHits} banned AI words, ` +
-        `apple-touch-icon.png 180x180 (${iconBuf.length} bytes), sitemap.xml 242 URLs.`
+        `apple-touch-icon.png 180x180 (${iconBuf.length} bytes), llms.txt verified, sitemap.xml 38 EN core URLs.`
     );
   }
 }

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description:
     "Generate clean A4 brand-deal and UGC PDF invoices locally in your browser with automatic PayPal and Stripe reverse fee gross-up so your payout matches your agreed rate.",
   alternates: {
-    canonical: "/tools/creator-invoice-generator",
+    canonical: PAGE_URL,
   },
   openGraph: {
     title: "Free Creator Invoice Generator | CreatorFeeCalc",
@@ -34,7 +34,7 @@ const JSON_LD = [
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_CONFIG.url },
+      { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_CONFIG.url}/` },
       {
         "@type": "ListItem",
         position: 2,

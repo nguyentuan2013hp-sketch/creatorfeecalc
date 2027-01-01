@@ -3,6 +3,8 @@ import { SITE_CONFIG } from "@/lib/site";
 import {
   LOCALE_META,
   buildAlternates,
+  buildCanonicalUrl,
+  isIndexedLocale,
   localizePath,
   type Locale,
 } from "@/lib/locales";
@@ -13,7 +15,7 @@ export function formatTitle(rawTitle: string): Metadata["title"] {
 
 export function fullPageUrl(enPath: string, locale: Locale): string {
   const locPath = localizePath(enPath, locale);
-  return locPath === "/" ? SITE_CONFIG.url : `${SITE_CONFIG.url}${locPath}`;
+  return buildCanonicalUrl(locPath, SITE_CONFIG.url);
 }
 
 export function buildLocalizedMetadata(
@@ -26,11 +28,28 @@ export function buildLocalizedMetadata(
   const fullDisplayTitle = rawTitle.includes(SITE_CONFIG.name)
     ? rawTitle
     : `${rawTitle} | ${SITE_CONFIG.name}`;
+  const indexed = isIndexedLocale(locale);
+
+  const alternates = buildAlternates(enPath, locale, SITE_CONFIG.url);
+  // Next.js 15's Metadata API strips the trailing slash from root canonical URLs
+  // when trailingSlash is false, causing a mismatch with Google's selected
+  // canonical ("https://www.creatorfeecalc.com/"). For the EN homepage we omit
+  // alternates.canonical here and emit <link rel="canonical" href=".../" />
+  // directly in renderHomePage (hoisted to <head> by React 19 verbatim).
+  const isEnHome = enPath === "/" && locale === "en";
+  const resolvedAlternates = isEnHome
+    ? alternates.languages
+      ? { languages: alternates.languages }
+      : undefined
+    : alternates;
 
   return {
     title: formatTitle(rawTitle),
     description,
-    alternates: buildAlternates(enPath, locale, SITE_CONFIG.url),
+    ...(resolvedAlternates ? { alternates: resolvedAlternates } : {}),
+    robots: indexed
+      ? { index: true, follow: true }
+      : { index: false, follow: true },
     openGraph: {
       type: "website",
       siteName: SITE_CONFIG.name,

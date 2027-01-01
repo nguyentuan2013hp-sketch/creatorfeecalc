@@ -21,6 +21,19 @@ export const NON_DEFAULT_LOCALES: readonly Exclude<Locale, "en">[] = [
   "pt",
 ] as const;
 
+/**
+ * SEO indexing switch: while the site builds initial domain authority and steady
+ * organic traffic on English core pages, keep non-English localized routes live
+ * (HTTP 200) with `<meta name="robots" content="noindex, follow" />` and exclude
+ * them from sitemap.xml and hreflang alternates. Add locales back here one by one
+ * (e.g. `["en", "es"]`) once English pages achieve stable organic traffic.
+ */
+export const INDEXED_LOCALES: readonly Locale[] = ["en"] as const;
+
+export function isIndexedLocale(locale: Locale): boolean {
+  return (INDEXED_LOCALES as readonly string[]).includes(locale);
+}
+
 export interface LocaleMeta {
   code: Locale;
   shortLabel: string;
@@ -146,20 +159,38 @@ export function localizePath(path: string, locale: Locale): string {
   return `/${locale}${basePath}${suffix}`;
 }
 
+export function buildCanonicalUrl(path: string, baseUrl: string): string {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  if (!path || path === "/") {
+    return `${cleanBase}/`;
+  }
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  return `${cleanBase}${normalized}`;
+}
+
 export function buildAlternates(enPath: string, currentLocale: Locale, baseUrl: string) {
   const normalized = stripLocalePrefix(enPath);
   const canonicalPath = localizePath(normalized, currentLocale);
-  const languages: Record<string, string> = {};
+  const canonical = buildCanonicalUrl(canonicalPath, baseUrl);
 
-  for (const loc of SUPPORTED_LOCALES) {
+  // Only emit hreflang alternates when more than one locale is indexed;
+  // never point hreflang at noindex locales.
+  if (INDEXED_LOCALES.length <= 1) {
+    return {
+      canonical,
+    };
+  }
+
+  const languages: Record<string, string> = {};
+  for (const loc of INDEXED_LOCALES) {
     const meta = LOCALE_META[loc];
     const locPath = localizePath(normalized, loc);
-    languages[meta.hreflang] = locPath === "/" ? baseUrl : `${baseUrl}${locPath}`;
+    languages[meta.hreflang] = buildCanonicalUrl(locPath, baseUrl);
   }
-  languages["x-default"] = normalized === "/" ? baseUrl : `${baseUrl}${normalized}`;
+  languages["x-default"] = buildCanonicalUrl(normalized, baseUrl);
 
   return {
-    canonical: canonicalPath,
+    canonical,
     languages,
   };
 }

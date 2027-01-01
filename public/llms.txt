@@ -1,0 +1,66 @@
+# CreatorFeeCalc
+
+> Free, browser-local payment fee calculator and creator finance toolkit comparing net take-home pay, hidden surcharges, reverse list prices, and annual savings across 15 creator, SaaS, and Merchant of Record (MoR) platforms.
+
+CreatorFeeCalc models verified official fee schedules (including international card surcharges, recurring subscription fees, PayPal/payout surcharges, monthly plan tiers, and sales tax/VAT handling) so indie developers, SaaS founders, and digital creators can compare real take-home revenue without creating an account.
+
+- Canonical Site: https://www.creatorfeecalc.com/
+- Fee Schedule Verification Date: 2026-12-06
+- Methodology & Formulas: https://www.creatorfeecalc.com/methodology
+- Contact: hello@creatorfeecalc.com (https://www.creatorfeecalc.com/contact)
+
+## Platform Fee Calculators (15 Covered Platforms)
+
+### Merchant of Record (MoR)
+- [Creem Fee Calculator](https://www.creatorfeecalc.com/creem-fee-calculator): 3.9% + $0.40 all-in MoR rate ($0/mo).
+- [Dodo Payments Fee Calculator](https://www.creatorfeecalc.com/dodo-payments-fee-calculator): 4.0% + $0.40 base MoR rate plus international, subscription, and PayPal surcharges.
+- [Paddle Fee Calculator](https://www.creatorfeecalc.com/paddle-fee-calculator): 5% + $0.50 all-in MoR rate ($0/mo).
+- [Polar.sh Fee Calculator](https://www.creatorfeecalc.com/polar-fee-calculator): 5% + $0.50 down to 3.4% + $0.30 across volume plans.
+- [Lemon Squeezy Fee Calculator](https://www.creatorfeecalc.com/lemon-squeezy-fee-calculator): 5% + $0.50 base MoR rate plus international, subscription, and PayPal surcharges.
+- [Gumroad Fee Calculator](https://www.creatorfeecalc.com/gumroad-fee-calculator): 10% + $0.50 (+ card processing) for direct sales or 30% for Discover sales.
+
+### Creator Storefronts
+- [Stan Store Fee Calculator](https://www.creatorfeecalc.com/stan-store-fee-calculator): 0% platform fee on Creator ($29/mo), Pro ($99/mo), and Enterprise ($299/mo) plans plus card processing.
+- [Payhip Fee Calculator](https://www.creatorfeecalc.com/payhip-fee-calculator): 5% Free ($0/mo), 2% Plus ($29/mo), or 0% Pro ($99/mo) plus card processing.
+- [Whop Fee Calculator](https://www.creatorfeecalc.com/whop-fee-calculator): 2.7% + $0.30 base processing plus optional add-ons.
+
+### Newsletter & Membership Platforms
+- [Buy Me a Coffee Fee Calculator](https://www.creatorfeecalc.com/buy-me-a-coffee-fee-calculator): 5% platform fee plus Stripe card processing.
+- [Ko-fi Fee Calculator](https://www.creatorfeecalc.com/kofi-fee-calculator): 0% on tips, 5% on shop/memberships (or 0% with $12/mo Gold) plus payment processing.
+- [Patreon Fee Calculator](https://www.creatorfeecalc.com/patreon-fee-calculator): 10% Standard platform fee plus payment processing and payout fees.
+- [Substack Fee Calculator](https://www.creatorfeecalc.com/substack-fee-calculator): 10% platform fee plus Stripe processing and billing fees on web, plus iOS app store fees where applicable.
+
+### Direct Payment Processors
+- [Stripe Fee Calculator](https://www.creatorfeecalc.com/stripe-fee-calculator): 2.9% + $0.30 domestic card base plus optional Stripe Billing, Stripe Tax, and international card surcharges.
+- [PayPal Fee Calculator](https://www.creatorfeecalc.com/paypal-fee-calculator): 3.49% + $0.49 PayPal Checkout or 2.89% + $0.29 card rates plus international and currency conversion fees.
+
+## Free Creator Finance Tools
+
+- [Free Creator Finance Tools Hub](https://www.creatorfeecalc.com/tools): Directory of browser-local financial calculators for creators and indie SaaS founders.
+- [Lemon Squeezy Migration Calculator](https://www.creatorfeecalc.com/tools/lemon-squeezy-migration-calculator): 12-month net savings comparison across Creem, Polar.sh, Paddle, Dodo Payments, Payhip, and Stripe Direct.
+- [Creator Sponsorship & UGC Rate Calculator](https://www.creatorfeecalc.com/tools/sponsorship-rate-calculator): Brand-deal pricing for YouTube, TikTok, Instagram, Newsletter, Podcast, and UGC with usage rights, exclusivity, rush multipliers, and 1080x1350 PNG rate card export.
+- [Creator Invoice Generator](https://www.creatorfeecalc.com/tools/creator-invoice-generator): Browser-local A4 PDF invoice builder with cent-verified PayPal and Stripe reverse fee gross-up.
+
+## Side-by-Side Platform Comparisons
+
+- [Creem vs Paddle](https://www.creatorfeecalc.com/compare/creem-vs-paddle)
+- [Dodo Payments vs Lemon Squeezy](https://www.creatorfeecalc.com/compare/dodo-payments-vs-lemon-squeezy)
+- [Lemon Squeezy vs Paddle](https://www.creatorfeecalc.com/compare/lemon-squeezy-vs-paddle)
+- [Polar.sh vs Paddle](https://www.creatorfeecalc.com/compare/polar-vs-paddle)
+- [Gumroad vs Lemon Squeezy](https://www.creatorfeecalc.com/compare/gumroad-vs-lemon-squeezy)
+- [Stan Store vs Gumroad](https://www.creatorfeecalc.com/compare/stan-store-vs-gumroad)
+- [Gumroad vs Payhip](https://www.creatorfeecalc.com/compare/gumroad-vs-payhip)
+- [Buy Me a Coffee vs Ko-fi](https://www.creatorfeecalc.com/compare/buy-me-a-coffee-vs-kofi)
+- [Substack vs Patreon](https://www.creatorfeecalc.com/compare/substack-vs-patreon)
+- [Stripe vs PayPal](https://www.creatorfeecalc.com/compare/stripe-vs-paypal)
+- [Stripe vs Paddle](https://www.creatorfeecalc.com/compare/stripe-vs-paddle)
+- [Whop vs Gumroad](https://www.creatorfeecalc.com/compare/whop-vs-gumroad)
+- [Whop vs Stan Store](https://www.creatorfeecalc.com/compare/whop-vs-stan-store)
+
+## Methodology & Documentation
+
+- [Methodology](https://www.creatorfeecalc.com/methodology): Exact fee formulas, surcharge stacking rules, reverse-pricing math, and verification dates.
+- [About](https://www.creatorfeecalc.com/about): Project scope and editorial independence.
+- [Contact](https://www.creatorfeecalc.com/contact): Fee schedule corrections and inquiries (`hello@creatorfeecalc.com`).
+- [Privacy Policy](https://www.creatorfeecalc.com/privacy-policy): Browser-local calculation privacy details.
+- [Terms of Use](https://www.creatorfeecalc.com/terms): Usage terms and calculation disclaimers.

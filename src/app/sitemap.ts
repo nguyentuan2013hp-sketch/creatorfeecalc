@@ -3,8 +3,9 @@ import { SITE_CONFIG } from "@/lib/site";
 import { STANDALONE_PLATFORMS } from "@/data/platforms";
 import { COMPARISONS } from "@/data/comparisons";
 import {
-  SUPPORTED_LOCALES,
+  INDEXED_LOCALES,
   buildAlternates,
+  buildCanonicalUrl,
   localizePath,
 } from "@/lib/locales";
 
@@ -41,16 +42,16 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const entries: MetadataRoute.Sitemap = [];
 
   for (const route of baseRoutes) {
-    const languages = buildAlternates(route.enPath, "en", SITE_CONFIG.url).languages;
-    for (const locale of SUPPORTED_LOCALES) {
+    const alternates = buildAlternates(route.enPath, "en", SITE_CONFIG.url);
+    for (const locale of INDEXED_LOCALES) {
       const locPath = localizePath(route.enPath, locale);
-      const url = locPath === "/" ? SITE_CONFIG.url : `${SITE_CONFIG.url}${locPath}`;
+      const url = buildCanonicalUrl(locPath, SITE_CONFIG.url);
       entries.push({
         url,
         lastModified,
         changeFrequency: route.changeFrequency,
         priority: locale === "en" ? route.priority : Number((route.priority * 0.95).toFixed(2)),
-        alternates: { languages },
+        ...(alternates.languages ? { alternates: { languages: alternates.languages } } : {}),
       });
     }
   }

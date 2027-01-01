@@ -17,10 +17,13 @@ import { PLATFORMS } from "../src/data/platforms.ts";
 import {
   SUPPORTED_LOCALES,
   NON_DEFAULT_LOCALES,
+  INDEXED_LOCALES,
+  isIndexedLocale,
   LOCALE_META,
   getLocaleFromPathname,
   stripLocalePrefix,
   localizePath,
+  buildCanonicalUrl,
   buildAlternates,
 } from "../src/lib/locales.ts";
 import { COMPARISONS } from "../src/data/comparisons.ts";
@@ -565,12 +568,41 @@ test("Locale routing helpers handle root EN, prefixes, hashes, and alternates cl
   assert.equal(localizePath("/paddle-fee-calculator?price=29", "ja"), "/ja/paddle-fee-calculator?price=29");
   assert.equal(localizePath("/es/#compare-all", "de"), "/de#compare-all");
 
-  const homeAlt = buildAlternates("/", "es", "https://www.creatorfeecalc.com");
-  assert.equal(homeAlt.canonical, "/es");
-  assert.equal(homeAlt.languages["en"], "https://www.creatorfeecalc.com");
-  assert.equal(homeAlt.languages["zh-Hans"], "https://www.creatorfeecalc.com/zh");
-  assert.equal(homeAlt.languages["x-default"], "https://www.creatorfeecalc.com");
-  assert.equal(Object.keys(homeAlt.languages).length, 8);
+  assert.deepEqual([...INDEXED_LOCALES], ["en"]);
+  assert.equal(isIndexedLocale("en"), true);
+  for (const loc of NON_DEFAULT_LOCALES) {
+    assert.equal(isIndexedLocale(loc), false, `${loc} should be non-indexed while EN-only mode is active`);
+  }
+
+  assert.equal(buildCanonicalUrl("/", "https://www.creatorfeecalc.com"), "https://www.creatorfeecalc.com/");
+  assert.equal(
+    buildCanonicalUrl("/kofi-fee-calculator", "https://www.creatorfeecalc.com"),
+    "https://www.creatorfeecalc.com/kofi-fee-calculator"
+  );
+
+  const enHomeAlt = buildAlternates("/", "en", "https://www.creatorfeecalc.com");
+  assert.equal(enHomeAlt.canonical, "https://www.creatorfeecalc.com/");
+  assert.equal(enHomeAlt.languages, undefined);
+
+  const esHomeAlt = buildAlternates("/", "es", "https://www.creatorfeecalc.com");
+  assert.equal(esHomeAlt.canonical, "https://www.creatorfeecalc.com/es");
+  assert.equal(esHomeAlt.languages, undefined);
+
+  const llmsTxt = fs.readFileSync(path.join(process.cwd(), "public/llms.txt"), "utf8");
+  assert.ok(llmsTxt.includes("https://www.creatorfeecalc.com/"));
+  assert.ok(llmsTxt.includes("https://www.creatorfeecalc.com/methodology"));
+  assert.ok(llmsTxt.includes("https://www.creatorfeecalc.com/tools"));
+  assert.ok(llmsTxt.includes("https://www.creatorfeecalc.com/tools/lemon-squeezy-migration-calculator"));
+  assert.ok(llmsTxt.includes("https://www.creatorfeecalc.com/tools/sponsorship-rate-calculator"));
+  assert.ok(llmsTxt.includes("https://www.creatorfeecalc.com/tools/creator-invoice-generator"));
+  assert.ok(llmsTxt.includes("hello@creatorfeecalc.com"));
+  assert.doesNotMatch(llmsTxt, /sites\.wuxiaoyu\.net|\.pages\.dev|workers\.dev/i);
+  for (const id of ALL_PLATFORM_IDS) {
+    assert.ok(
+      llmsTxt.includes(`https://www.creatorfeecalc.com/${PLATFORMS[id].slug}`),
+      `public/llms.txt missing platform URL for ${id}`
+    );
+  }
 });
 
 test("All 7 locales provide complete SEO, 15 platforms, 13 comparisons, and 5 trust pages without 2026", () => {

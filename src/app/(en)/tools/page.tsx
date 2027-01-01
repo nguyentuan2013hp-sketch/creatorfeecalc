@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description:
     "100% free, browser-local finance tools for creators: Lemon Squeezy 2027 migration calculator, sponsorship & UGC rate card generator, and fee-protected A4 PDF invoice builder.",
   alternates: {
-    canonical: "/tools",
+    canonical: `${SITE_CONFIG.url}/tools`,
   },
   openGraph: {
     title: "Free Creator Finance Tools | CreatorFeeCalc",
@@ -30,7 +30,7 @@ const JSON_LD = [
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_CONFIG.url },
+      { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_CONFIG.url}/` },
       {
         "@type": "ListItem",
         position: 2,

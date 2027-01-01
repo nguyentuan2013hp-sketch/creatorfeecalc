@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description:
     "Model 12-month net savings before Lemon Squeezy stops processing on March 31, 2027. Compare Creem, Polar.sh, Paddle, Dodo Payments, Payhip, and Stripe Direct side by side.",
   alternates: {
-    canonical: "/tools/lemon-squeezy-migration-calculator",
+    canonical: PAGE_URL,
   },
   openGraph: {
     title: "Lemon Squeezy 2027 Migration Calculator | CreatorFeeCalc",
@@ -34,7 +34,7 @@ const JSON_LD = [
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_CONFIG.url },
+      { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_CONFIG.url}/` },
       {
         "@type": "ListItem",
         position: 2,

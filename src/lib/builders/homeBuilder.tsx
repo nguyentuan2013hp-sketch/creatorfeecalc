@@ -31,6 +31,9 @@ export function renderHomePage(locale: Locale) {
 
   return (
     <div className="mx-auto max-w-7xl px-3.5 py-3 sm:px-6 sm:py-5 space-y-4 sm:space-y-6">
+      {locale === "en" && (
+        <link rel="canonical" href={`${SITE_CONFIG.url}/`} />
+      )}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}

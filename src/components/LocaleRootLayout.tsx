@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "@/app/globals.css";
 import { SITE_CONFIG } from "@/lib/site";
-import { LOCALE_META, type Locale } from "@/lib/locales";
+import { LOCALE_META, isIndexedLocale, type Locale } from "@/lib/locales";
 import { UI_COPY } from "@/data/locales/ui";
 import { LanguageProvider } from "@/lib/i18n";
 import { CurrencyProvider } from "@/lib/currency";
@@ -44,7 +44,7 @@ export const ROOT_METADATA: Metadata = {
     siteName: SITE_CONFIG.name,
     title: `${SITE_CONFIG.name} — ${SITE_CONFIG.tagline}`,
     description: SITE_CONFIG.description,
-    url: SITE_CONFIG.url,
+    url: `${SITE_CONFIG.url}/`,
     images: [
       {
         url: "/og-image.jpg",
@@ -65,6 +65,15 @@ export const ROOT_METADATA: Metadata = {
     follow: true,
   },
 };
+
+export function buildRootMetadata(locale: Locale): Metadata {
+  return {
+    ...ROOT_METADATA,
+    robots: isIndexedLocale(locale)
+      ? { index: true, follow: true }
+      : { index: false, follow: true },
+  };
+}
 
 const CONSENT_AND_TAG_BOOTSTRAP = [
   "window.dataLayer=window.dataLayer||[];",

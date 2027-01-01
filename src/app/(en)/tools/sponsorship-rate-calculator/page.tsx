@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description:
     "Calculate YouTube, TikTok, Instagram, Newsletter, Podcast, and UGC sponsorship quotes with paid-ads usage rights, exclusivity, and instant 1080×1350 Rate Card PNG export.",
   alternates: {
-    canonical: "/tools/sponsorship-rate-calculator",
+    canonical: PAGE_URL,
   },
   openGraph: {
     title: "Creator Sponsorship & UGC Rate Calculator | CreatorFeeCalc",
@@ -34,7 +34,7 @@ const JSON_LD = [
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_CONFIG.url },
+      { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_CONFIG.url}/` },
       {
         "@type": "ListItem",
         position: 2,
