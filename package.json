@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/fees.test.mjs tests/tools.test.mjs tests/deploy.test.mjs"
+    "deploy:cf-pages": "npm run build && node scripts/verify-static-export.mjs && wrangler pages deploy out --project-name=obf-creatorfeecalc",
+    "test": "node --test tests/fees.test.mjs tests/tools.test.mjs tests/deploy.test.mjs tests/cf-pages.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",
