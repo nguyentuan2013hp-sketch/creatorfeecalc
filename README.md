@@ -6,10 +6,16 @@ Static-exported Next.js 15 fee intelligence & calculator suite covering **15 cre
 - Product Requirements Document: [docs/PRD.md](docs/PRD.md) (and [Day 1 MVP PRD](docs/day1-creator-fee-calc-prd.md))
 
 ## Commands
-- `npm test` — Run fee engine, reverse-pricing, and 7-locale unit tests (`tests/fees.test.mjs`)
+- `npm test` — Run fee engine, reverse-pricing, 7-locale, deploy, and Cloudflare Pages unit tests
 - `./node_modules/.bin/tsc --noEmit` — TypeScript check
 - `npm run dev` — Local development server
 - `npm run build` — Generate 100% static export in `out/`
+- `npm run deploy:cf-pages` — Build, verify static export, and deploy `out/` + `functions/` to Cloudflare Pages project `obf-creatorfeecalc`
+
+## Cloudflare Pages Deployment
+- Manual / CI workflow: `.github/workflows/deploy-cf-pages.yml` (`workflow_dispatch`, ready for automatic `push` trigger after DNS cutover)
+- Required GitHub Actions secrets: `CLOUDFLARE_API_TOKEN` (Cloudflare Pages Edit permission) and `CLOUDFLARE_ACCOUNT_ID`
+- Edge configuration: `public/_redirects`, `public/_headers`, and `functions/` (`_middleware.ts` adds `X-Robots-Tag: noindex, nofollow` on `*.pages.dev` only; `api/event.ts` & `api/waitlist.ts` replicate the stateless 204 endpoints)
 
 ## Architecture
 - `src/lib/fees.ts` — 15-platform fee engine, mixed Card/PayPal blending, US ACH, inclusive/exclusive buyer tax, reverse pricing solver, and break-even crossover solver

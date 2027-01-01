@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/fees.test.mjs tests/tools.test.mjs tests/deploy.test.mjs tests/obf-beacon.test.mjs"
+    "deploy:cf-pages": "npm run build && node scripts/verify-static-export.mjs && wrangler pages deploy out --project-name=obf-creatorfeecalc",
+    "test": "node --test tests/fees.test.mjs tests/tools.test.mjs tests/deploy.test.mjs tests/obf-beacon.test.mjs tests/cf-pages.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",
@@ -21,6 +22,6 @@
     "autoprefixer": "^10.4.21",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
-    "typescript": "5.8.2"
+    "typescript": "^5.8.3"
   }
 }
